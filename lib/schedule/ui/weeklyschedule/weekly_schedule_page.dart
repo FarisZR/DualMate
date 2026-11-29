@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:developer' as developer;
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/colors.dart';
+import 'package:dualmate/common/ui/notification_api.dart';
 import 'package:dualmate/common/ui/widgets/error_display.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
+import 'package:dualmate/native/widget/widget_helper.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
@@ -174,15 +177,121 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     );
   }
 
-  void _onScheduleEntryTap(BuildContext context, ScheduleEntry entry) {
-    showModalBottomSheet(
+  Future<void> _onScheduleEntryTap(
+    BuildContext context,
+    ScheduleEntry entry,
+  ) async {
+    final canHide = viewModel.scheduleSourceProvider.timetableRepository != null;
+    await showModalBottomSheet<bool>(
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,
-      builder: (context) =>
-          ScheduleEntryDetailBottomSheet(scheduleEntry: entry),
+      clipBehavior: Clip.antiAlias,
+      builder: (_) => ScheduleEntryDetailBottomSheet(
+        scheduleEntry: entry,
+        onHideClass: canHide ? () => _setClassHidden(entry, hidden: true) : null,
+      ),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(12.0)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28.0)),
+      ),
+    );
+  }
+
+  Future<bool> _setClassHidden(
+    ScheduleEntry entry, {
+    required bool hidden,
+  }) async {
+    try {
+      final changed = await viewModel.scheduleSourceProvider.setModuleIncluded(
+        entry,
+        !hidden,
+      );
+      if (!changed) return false;
+    } catch (error, trace) {
+      developer.log(
+        'Failed to update module visibility',
+        name: 'weekly_schedule_page',
+        error: error,
+        stackTrace: trace,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(L.of(context).timetableSaveError)),
+        );
+      }
+      return false;
+    }
+
+    viewModel.scheduleProvider.invalidateScheduleCache();
+    unawaited(_syncHiddenClassSideEffects());
+    if (hidden && mounted) {
+      _showClassHiddenSnackBar(entry);
+    }
+    return true;
+  }
+
+  Future<void> _syncHiddenClassSideEffects() async {
+    final container = KiwiContainer();
+    Future<void> run(String name, Future<void> Function() action) async {
+      try {
+        await action();
+      } catch (error, trace) {
+        developer.log(
+          'Failed to sync $name after visibility change',
+          name: 'weekly_schedule_page',
+          error: error,
+          stackTrace: trace,
+        );
+      }
+    }
+
+    if (container.isRegistered<NotificationApi>()) {
+      await run(
+        'notifications',
+        () => container
+            .resolve<NotificationApi>()
+            .cancelScheduleInformationNotifications(),
+      );
+    }
+    final reminders = _reminderController;
+    if (reminders != null) {
+      await run('reminders', () async {
+        await reminders.waitForSourceChange();
+        await reminders.reconcileUpcoming(waitForCompletion: true);
+      });
+    }
+    if (container.isRegistered<WidgetHelper>()) {
+      await run(
+        'widgets',
+        () => container.resolve<WidgetHelper>().requestWidgetRefresh(),
+      );
+    }
+  }
+
+  void _showClassHiddenSnackBar(ScheduleEntry entry) {
+    final strings = L.of(context);
+    final theme = Theme.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        content: Text(
+          strings.scheduleEntryDetailClassHidden.replaceAll(
+            '{className}',
+            entry.title,
+          ),
+        ),
+        action: SnackBarAction(
+          label: strings.scheduleEntryDetailUndo,
+          textColor: theme.brightness == Brightness.dark
+              ? theme.colorScheme.onSurface
+              : ColorPalettes.main[700],
+          onPressed: () {
+            unawaited(_setClassHidden(entry, hidden: false));
+          },
+        ),
       ),
     );
   }

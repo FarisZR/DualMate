@@ -1,4 +1,8 @@
+import 'dart:async';
+
+import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/schedule_entry_detail_bottom_sheet.dart';
 import 'package:flutter/material.dart';
@@ -256,8 +260,137 @@ void main() {
     expect(find.text('Math'), findsOneWidget);
     expect(find.text('Prof Test'), findsOneWidget);
     expect(find.text('Bring laptop'), findsOneWidget);
+    expect(find.byKey(const ValueKey('hide-class-button')), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'hiding a class disables the action while saving and closes on success',
+    (tester) async {
+      final completer = Completer<bool>();
+      var calls = 0;
+      bool? sheetResult;
+
+      await tester.pumpWidget(
+        _buildApp(
+          entry: _entry(title: 'Math'),
+          onHideClass: () {
+            calls += 1;
+            return completer.future;
+          },
+          onSheetClosed: (result) => sheetResult = result,
+        ),
+      );
+      await _showSheet(tester);
+      await tester.pumpAndSettle();
+
+      final buttonFinder = find.byKey(const ValueKey('hide-class-button'));
+      expect(buttonFinder, findsOneWidget);
+      expect(find.text('Hide class'), findsOneWidget);
+
+      await tester.tap(buttonFinder);
+      await tester.pump();
+      expect(calls, 1);
+
+      await tester.tap(buttonFinder);
+      await tester.pump();
+      expect(calls, 1);
+
+      completer.complete(true);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ScheduleEntryDetailBottomSheet), findsNothing);
+      expect(sheetResult, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('keeps sheet open when hiding a class fails', (tester) async {
+    await tester.pumpWidget(
+      _buildApp(
+        entry: _entry(title: 'Math'),
+        onHideClass: () async => false,
+      ),
+    );
+    await _showSheet(tester);
+    await tester.pumpAndSettle();
+
+    final buttonFinder = find.byKey(const ValueKey('hide-class-button'));
+    await tester.tap(buttonFinder);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ScheduleEntryDetailBottomSheet), findsOneWidget);
+    expect(
+      tester.widget<ButtonStyleButton>(buttonFinder).onPressed,
+      isNotNull,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'does not pop the underlying route if dismissed while hiding',
+    (tester) async {
+      final completer = Completer<bool>();
+      await tester.pumpWidget(
+        _buildApp(
+          entry: _entry(title: 'Math'),
+          onHideClass: () => completer.future,
+        ),
+      );
+      await _showSheet(tester);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('hide-class-button')));
+      await tester.pump();
+
+      // Dismiss the sheet while the hide callback is still in flight.
+      Navigator.of(
+        tester.element(find.byType(ScheduleEntryDetailBottomSheet)),
+      ).pop();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      completer.complete(true);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ScheduleEntryDetailBottomSheet), findsNothing);
+      expect(find.text('show'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final theme in [AppTheme.Light, AppTheme.Dark]) {
+    for (final language in ['en', 'de']) {
+      testWidgets('detail sheet fits $theme / $language at large text scale', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          _buildApp(
+            entry: _entry(
+              title: 'Datenbanksysteme und betriebliche Informationssysteme',
+              details: 'Bring your student ID.',
+            ),
+            theme: ColorPalettes.buildTheme(theme),
+            locale: Locale(language),
+            textScale: 1.5,
+            onHideClass: () async => true,
+          ),
+        );
+        await _showSheet(tester);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(language == 'en' ? 'Hide class' : 'Kurs ausblenden'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
 }
 
 double _currentSheetSize(WidgetTester tester) {
@@ -284,8 +417,17 @@ ScheduleEntry _entry({String title = 'Title', String details = ''}) {
   );
 }
 
-Widget _buildApp({required ScheduleEntry entry}) {
+Widget _buildApp({
+  required ScheduleEntry entry,
+  Future<bool> Function()? onHideClass,
+  ValueChanged<bool?>? onSheetClosed,
+  ThemeData? theme,
+  Locale locale = const Locale('en'),
+  double textScale = 1.0,
+}) {
   return MaterialApp(
+    theme: theme,
+    locale: locale,
     localizationsDelegates: const [
       LocalizationDelegate(),
       GlobalMaterialLocalizations.delegate,
@@ -293,22 +435,34 @@ Widget _buildApp({required ScheduleEntry entry}) {
       GlobalCupertinoLocalizations.delegate,
     ],
     supportedLocales: const [Locale('en'), Locale('de')],
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(
+        context,
+      ).copyWith(textScaler: TextScaler.linear(textScale)),
+      child: child!,
+    ),
     home: Scaffold(
       body: SafeArea(
         child: Builder(
           builder: (context) => Center(
             child: ElevatedButton(
-              onPressed: () => showModalBottomSheet(
-                context: context,
-                isScrollControlled: true,
-                builder: (_) =>
-                    ScheduleEntryDetailBottomSheet(scheduleEntry: entry),
-                shape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(12.0),
+              onPressed: () async {
+                final result = await showModalBottomSheet<bool>(
+                  context: context,
+                  isScrollControlled: true,
+                  clipBehavior: Clip.antiAlias,
+                  builder: (_) => ScheduleEntryDetailBottomSheet(
+                    scheduleEntry: entry,
+                    onHideClass: onHideClass,
                   ),
-                ),
-              ),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(28.0),
+                    ),
+                  ),
+                );
+                onSheetClosed?.call(result);
+              },
               child: const Text('show'),
             ),
           ),

@@ -295,31 +295,75 @@ class ScheduleSourceProvider {
     return _scheduleSourceFromIcalUrl(config.value);
   }
 
+  Future<bool> setModuleIncluded(ScheduleEntry entry, bool included) async {
+    final repository = timetableRepository;
+    if (repository == null) return false;
+    final changed = await _configurationMutex.protect(() async {
+      final sources = await repository.load();
+      final target = _sourceForEntry(sources, entry);
+      if (target == null || target.includes(entry.title) == included) {
+        return false;
+      }
+      await _persistTimetablesLocked([
+        for (final source in sources)
+          source.id == target.id
+              ? source.withModule(entry.title, included)
+              : source,
+      ]);
+      return true;
+    });
+    if (!changed) return false;
+    FilterViewModel.invalidateCache();
+    await setupScheduleSource();
+    return true;
+  }
+
+  TimetableConfiguration? _sourceForEntry(
+    List<TimetableConfiguration> sources,
+    ScheduleEntry entry,
+  ) {
+    for (final source in sources) {
+      if (source.id == entry.sourceIdentity) return source;
+    }
+    if (entry.sourceIdentity.isEmpty && sources.isNotEmpty) {
+      return sources.first;
+    }
+    return null;
+  }
+
   Future<void> saveTimetables(
     List<TimetableConfiguration> configurations, {
     Credentials? dualisCredentials,
   }) async {
-    await _configurationMutex.protect(() async {
-      _sourceGeneration++;
-      final previousCredentials = dualisCredentials == null
-          ? null
-          : await _preferencesProvider.loadDualisCredentials();
-      try {
-        if (dualisCredentials != null) {
-          await _preferencesProvider.storeDualisCredentials(dualisCredentials);
-        }
-        await timetableRepository!.save(configurations);
-      } catch (_) {
-        if (previousCredentials != null) {
-          await _preferencesProvider.storeDualisCredentials(
-            previousCredentials,
-          );
-        }
-        rethrow;
-      }
-    });
+    await _configurationMutex.protect(
+      () => _persistTimetablesLocked(
+        configurations,
+        dualisCredentials: dualisCredentials,
+      ),
+    );
     FilterViewModel.invalidateCache();
     await setupScheduleSource();
+  }
+
+  Future<void> _persistTimetablesLocked(
+    List<TimetableConfiguration> configurations, {
+    Credentials? dualisCredentials,
+  }) async {
+    _sourceGeneration++;
+    final previousCredentials = dualisCredentials == null
+        ? null
+        : await _preferencesProvider.loadDualisCredentials();
+    try {
+      if (dualisCredentials != null) {
+        await _preferencesProvider.storeDualisCredentials(dualisCredentials);
+      }
+      await timetableRepository!.save(configurations);
+    } catch (_) {
+      if (previousCredentials != null) {
+        await _preferencesProvider.storeDualisCredentials(previousCredentials);
+      }
+      rethrow;
+    }
   }
 
   Future<T> withConfiguration<T>(int generation, Future<T> Function() action) =>

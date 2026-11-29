@@ -1,7 +1,5 @@
 import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/common/ui/schedule_entry_type_mappings.dart';
-import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/reminders/class_reminder.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
@@ -25,11 +23,13 @@ import 'package:kiwi/kiwi.dart';
 class ScheduleEntryDetailBottomSheet extends StatefulWidget {
   final ScheduleEntry scheduleEntry;
   final ClassReminderController? reminderController;
+  final Future<bool> Function()? onHideClass;
 
   const ScheduleEntryDetailBottomSheet({
     Key? key,
     required this.scheduleEntry,
     this.reminderController,
+    this.onHideClass,
   }) : super(key: key);
 
   @override
@@ -40,7 +40,7 @@ class ScheduleEntryDetailBottomSheet extends StatefulWidget {
 class _ScheduleEntryDetailBottomSheetState
     extends State<ScheduleEntryDetailBottomSheet> {
   static const double _minChildSize = 0.25;
-  static const double _initialChildSize = 0.4; // standard state
+  static const double _initialChildSize = 0.45; // standard state
   static const double _maxChildSize = 0.9; // fully expanded state
 
   // A release below this snaps back to standard; above it snaps to expanded.
@@ -57,6 +57,7 @@ class _ScheduleEntryDetailBottomSheetState
   final DraggableScrollableController _controller =
       DraggableScrollableController();
   bool _isSnapping = false;
+  bool _hiding = false;
   ClassReminderController? _reminderController;
 
   // The state the sheet currently sits within tolerance of, so a haptic fires
@@ -148,6 +149,22 @@ class _ScheduleEntryDetailBottomSheetState
     HapticFeedback.selectionClick().catchError((Object _) {});
   }
 
+  Future<void> _hideClass() async {
+    final onHideClass = widget.onHideClass;
+    if (_hiding || onHideClass == null) return;
+    setState(() => _hiding = true);
+    try {
+      final hidden = await onHideClass();
+      if (hidden && mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop(true);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _hiding = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return NotificationListener<ScrollNotification>(
@@ -177,14 +194,42 @@ class _ScheduleEntryDetailBottomSheetState
         maxChildSize: _maxChildSize,
         snap: false,
         builder: (context, scrollController) {
-          return ColoredBox(
-            color: Theme.of(context).colorScheme.surface,
-            child: SingleChildScrollView(
-              controller: scrollController,
+          final hasHideAction = widget.onHideClass != null;
+          final scrollContent = SingleChildScrollView(
+            controller: scrollController,
+            child: SafeArea(
+              top: false,
+              bottom: !hasHideAction,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  12,
+                  24,
+                  hasHideAction ? 16 : 24,
+                ),
                 child: _buildContent(context),
               ),
+            ),
+          );
+          if (!hasHideAction) {
+            return ColoredBox(
+              color: Theme.of(context).colorScheme.surface,
+              child: scrollContent,
+            );
+          }
+          return ColoredBox(
+            color: Theme.of(context).colorScheme.surface,
+            child: Column(
+              children: [
+                Expanded(child: scrollContent),
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                    child: _buildHideClassButton(context),
+                  ),
+                ),
+              ],
             ),
           );
         },
@@ -193,119 +238,118 @@ class _ScheduleEntryDetailBottomSheetState
   }
 
   Widget _buildContent(BuildContext context) {
-    var formatter = DateFormat.Hm(L.of(context).locale.languageCode);
-    var timeStart = formatter.format(widget.scheduleEntry.start);
-    var timeEnd = formatter.format(widget.scheduleEntry.end);
-
-    var typeString = scheduleEntryTypeToReadableString(
-      context,
-      widget.scheduleEntry.type,
-    );
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final entry = widget.scheduleEntry;
+    final locale = L.of(context).locale.languageCode;
+    final timeFormatter = DateFormat.Hm(locale);
+    final timeRange =
+        '${timeFormatter.format(entry.start)} – ${timeFormatter.format(entry.end)}';
+    final dateLabel = DateFormat.MMMEd(locale).format(entry.start);
+    final typeString = scheduleEntryTypeToReadableString(context, entry.type);
+    final entryColor = scheduleEntryTypeToColor(context, entry.type);
 
     return Column(
-      mainAxisAlignment: MainAxisAlignment.start,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
-          child: Center(
-            child: Container(
-              height: 8,
-              width: 30,
-              decoration: BoxDecoration(
-                color: colorSeparator(),
-                borderRadius: const BorderRadius.all(Radius.circular(4)),
-              ),
-              child: null,
+        Center(
+          child: Container(
+            width: 32,
+            height: 4,
+            decoration: BoxDecoration(
+              color: colors.onSurfaceVariant.withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(2),
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(0, 0, 0, 16.0),
-          child: ScheduleEntryDetailHeaderLayout(
-            leading: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: <Widget>[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: <Widget>[
-                    Text(
-                      L.of(context).scheduleEntryDetailFrom,
-                      style: textStyleScheduleEntryBottomPageTimeFromTo(
-                        context,
-                      ),
-                    ),
-                    Text(
-                      timeStart,
-                      style: textStyleScheduleEntryBottomPageTime(context),
-                    ),
-                  ],
-                ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: <Widget>[
-                    Text(
-                      L.of(context).scheduleEntryDetailTo,
-                      style: textStyleScheduleEntryBottomPageTimeFromTo(
-                        context,
-                      ),
-                    ),
-                    Text(
-                      timeEnd,
-                      style: textStyleScheduleEntryBottomPageTime(context),
-                    ),
-                  ],
-                ),
+        const SizedBox(height: 16),
+        ScheduleEntryDetailHeaderLayout(
+          leading: const SizedBox.shrink(),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (typeString.isNotEmpty) ...[
+                _EntryTypePill(label: typeString, accentColor: entryColor),
+                const SizedBox(height: 8),
               ],
-            ),
-            title: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 0, 0),
-              child: Text(
-                widget.scheduleEntry.title,
-                softWrap: true,
-                style: textStyleScheduleEntryBottomPageTitle(context),
-              ),
-            ),
-            trailing: _reminderController == null
-                ? null
-                : _buildReminderButton(context),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(0, 8, 0, 0),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: <Widget>[
-              Expanded(child: Text(widget.scheduleEntry.professor)),
               Text(
-                typeString,
-                style: textStyleScheduleEntryBottomPageType(context),
+                entry.title,
+                softWrap: true,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
+                ),
               ),
             ],
           ),
+          trailing: _reminderController == null
+              ? null
+              : _buildReminderButton(context),
         ),
-        widget.scheduleEntry.room.isEmpty
-            ? Container()
-            : Padding(
-                padding: const EdgeInsets.fromLTRB(0, 8, 0, 0),
-                child: Text(widget.scheduleEntry.room.replaceAll(",", "\n")),
-              ),
-        widget.scheduleEntry.details.isEmpty
-            ? Container()
-            : Padding(
-                padding: const EdgeInsets.fromLTRB(0, 16, 0, 16),
-                child: Container(color: colorSeparator(), height: 1),
-              ),
-        widget.scheduleEntry.details.isEmpty
-            ? Container()
-            : Text(widget.scheduleEntry.details),
+        const SizedBox(height: 16),
+        _DetailInfoCard(
+          timeRange: timeRange,
+          dateLabel: dateLabel,
+          professor: entry.professor.trim(),
+          room: entry.room.trim(),
+        ),
+        if (entry.details.trim().isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _DetailSectionContainer(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.notes_rounded,
+                  size: 20,
+                  color: colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    entry.details,
+                    style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
 
+  Widget _buildHideClassButton(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    return FilledButton.tonalIcon(
+      key: const ValueKey('hide-class-button'),
+      onPressed: _hiding ? null : _hideClass,
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(48),
+        shape: const StadiumBorder(),
+        backgroundColor: colors.onSurface.withValues(
+          alpha: isDark ? 0.10 : 0.07,
+        ),
+        foregroundColor: colors.onSurface,
+        elevation: 0,
+      ),
+      icon: _hiding
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.visibility_off_outlined),
+      label: Text(L.of(context).scheduleEntryDetailHideClass),
+    );
+  }
+
   Widget _buildReminderButton(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final controller = _reminderController!;
     final rule = controller.ruleFor(widget.scheduleEntry);
     final paused = rule != null && controller.remindersPaused;
@@ -314,13 +358,26 @@ class _ScheduleEntryDetailBottomSheetState
         : rule == null
         ? Icons.notifications_none_outlined
         : Icons.notifications;
-    return IconButton(
+    final backgroundColor = paused
+        ? colors.tertiary.withValues(alpha: isDark ? 0.24 : 0.14)
+        : rule != null
+        ? colors.primary.withValues(alpha: isDark ? 0.24 : 0.12)
+        : colors.onSurface.withValues(alpha: isDark ? 0.10 : 0.06);
+    final foregroundColor = paused
+        ? colors.tertiary
+        : rule != null
+        ? colors.primary
+        : colors.onSurfaceVariant;
+    return IconButton.filledTonal(
       key: const ValueKey('class-reminder-button'),
       onPressed: controller.isInitialized
           ? () => _openReminderConfiguration(context, rule)
           : null,
       icon: Icon(icon),
-      color: paused ? Theme.of(context).colorScheme.tertiary : null,
+      style: IconButton.styleFrom(
+        backgroundColor: backgroundColor,
+        foregroundColor: foregroundColor,
+      ),
       tooltip: rule == null
           ? L.of(context).classReminderTooltipAdd
           : L.of(context).classReminderTooltipEdit,
@@ -390,6 +447,167 @@ class _ScheduleEntryDetailBottomSheetState
         onRemove: existingRule == null
             ? null
             : () => controller.removeReminder(widget.scheduleEntry),
+      ),
+    );
+  }
+}
+
+class _EntryTypePill extends StatelessWidget {
+  final String label;
+  final Color accentColor;
+
+  const _EntryTypePill({required this.label, required this.accentColor});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: accentColor.withValues(alpha: isDark ? 0.24 : 0.15),
+        shape: const StadiumBorder(),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: accentColor,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailInfoCard extends StatelessWidget {
+  final String timeRange;
+  final String dateLabel;
+  final String professor;
+  final String room;
+
+  const _DetailInfoCard({
+    required this.timeRange,
+    required this.dateLabel,
+    required this.professor,
+    required this.room,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return _DetailSectionContainer(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _InfoRow(
+            icon: Icons.schedule_rounded,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  timeRange,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  dateLabel,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (professor.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _InfoRow(
+              icon: Icons.person_outline_rounded,
+              child: Text(professor, style: theme.textTheme.bodyMedium),
+            ),
+          ],
+          if (room.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _InfoRow(
+              icon: Icons.location_on_outlined,
+              child: Text(
+                room.replaceAll(',', '\n'),
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  final IconData icon;
+  final Widget child;
+
+  const _InfoRow({required this.icon, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(
+            icon,
+            size: 20,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(child: child),
+      ],
+    );
+  }
+}
+
+class _DetailSectionContainer extends StatelessWidget {
+  final Widget child;
+
+  const _DetailSectionContainer({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.onSurface.withValues(
+          alpha: isDark ? 0.06 : 0.045,
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: child,
       ),
     );
   }
