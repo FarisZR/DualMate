@@ -370,7 +370,7 @@ class _ScheduleEntryDetailBottomSheetState
         : colors.onSurfaceVariant;
     return IconButton.filledTonal(
       key: const ValueKey('class-reminder-button'),
-      onPressed: controller.isInitialized
+      onPressed: controller.isInitialized && !_hiding
           ? () => _openReminderConfiguration(context, rule)
           : null,
       icon: Icon(icon),
