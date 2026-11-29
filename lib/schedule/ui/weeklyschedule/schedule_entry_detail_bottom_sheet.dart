@@ -1,5 +1,4 @@
 import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/ui/schedule_entry_type_mappings.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/reminders/class_reminder.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
@@ -194,42 +193,17 @@ class _ScheduleEntryDetailBottomSheetState
         maxChildSize: _maxChildSize,
         snap: false,
         builder: (context, scrollController) {
-          final hasHideAction = widget.onHideClass != null;
-          final scrollContent = SingleChildScrollView(
-            controller: scrollController,
-            child: SafeArea(
-              top: false,
-              bottom: !hasHideAction,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  24,
-                  12,
-                  24,
-                  hasHideAction ? 16 : 24,
-                ),
-                child: _buildContent(context),
-              ),
-            ),
-          );
-          if (!hasHideAction) {
-            return ColoredBox(
-              color: Theme.of(context).colorScheme.surface,
-              child: scrollContent,
-            );
-          }
           return ColoredBox(
             color: Theme.of(context).colorScheme.surface,
-            child: Column(
-              children: [
-                Expanded(child: scrollContent),
-                SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                    child: _buildHideClassButton(context),
-                  ),
+            child: SingleChildScrollView(
+              controller: scrollController,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+                  child: _buildContent(context),
                 ),
-              ],
+              ),
             ),
           );
         },
@@ -246,8 +220,10 @@ class _ScheduleEntryDetailBottomSheetState
     final timeRange =
         '${timeFormatter.format(entry.start)} – ${timeFormatter.format(entry.end)}';
     final dateLabel = DateFormat.MMMEd(locale).format(entry.start);
-    final typeString = scheduleEntryTypeToReadableString(context, entry.type);
-    final entryColor = scheduleEntryTypeToColor(context, entry.type);
+    final headerActions = <Widget>[
+      if (widget.onHideClass != null) _buildHideClassButton(context),
+      if (_reminderController != null) _buildReminderButton(context),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -265,26 +241,20 @@ class _ScheduleEntryDetailBottomSheetState
         const SizedBox(height: 16),
         ScheduleEntryDetailHeaderLayout(
           leading: const SizedBox.shrink(),
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (typeString.isNotEmpty) ...[
-                _EntryTypePill(label: typeString, accentColor: entryColor),
-                const SizedBox(height: 8),
-              ],
-              Text(
-                entry.title,
-                softWrap: true,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  height: 1.2,
-                ),
-              ),
-            ],
+          trailingExtent: headerActions.isEmpty
+              ? 0
+              : headerActions.length * 48.0 + 8.0,
+          title: Text(
+            entry.title,
+            softWrap: true,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+              height: 1.25,
+            ),
           ),
-          trailing: _reminderController == null
+          trailing: headerActions.isEmpty
               ? null
-              : _buildReminderButton(context),
+              : Row(mainAxisSize: MainAxisSize.min, children: headerActions),
         ),
         const SizedBox(height: 16),
         _DetailInfoCard(
@@ -323,17 +293,14 @@ class _ScheduleEntryDetailBottomSheetState
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    return FilledButton.tonalIcon(
+    return IconButton.filledTonal(
       key: const ValueKey('hide-class-button'),
       onPressed: _hiding ? null : _hideClass,
-      style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(48),
-        shape: const StadiumBorder(),
+      style: IconButton.styleFrom(
         backgroundColor: colors.onSurface.withValues(
-          alpha: isDark ? 0.10 : 0.07,
+          alpha: isDark ? 0.10 : 0.06,
         ),
-        foregroundColor: colors.onSurface,
-        elevation: 0,
+        foregroundColor: colors.onSurfaceVariant,
       ),
       icon: _hiding
           ? const SizedBox(
@@ -342,7 +309,7 @@ class _ScheduleEntryDetailBottomSheetState
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : const Icon(Icons.visibility_off_outlined),
-      label: Text(L.of(context).scheduleEntryDetailHideClass),
+      tooltip: L.of(context).scheduleEntryDetailHideClass,
     );
   }
 
@@ -452,51 +419,6 @@ class _ScheduleEntryDetailBottomSheetState
   }
 }
 
-class _EntryTypePill extends StatelessWidget {
-  final String label;
-  final Color accentColor;
-
-  const _EntryTypePill({required this.label, required this.accentColor});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: accentColor.withValues(alpha: isDark ? 0.24 : 0.15),
-        shape: const StadiumBorder(),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                color: accentColor,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _DetailInfoCard extends StatelessWidget {
   final String timeRange;
   final String dateLabel;
@@ -552,7 +474,11 @@ class _DetailInfoCard extends StatelessWidget {
             _InfoRow(
               icon: Icons.location_on_outlined,
               child: Text(
-                room.replaceAll(',', '\n'),
+                room
+                    .split(',')
+                    .map((part) => part.trim())
+                    .where((part) => part.isNotEmpty)
+                    .join('\n'),
                 style: theme.textTheme.bodyMedium,
               ),
             ),
@@ -613,38 +539,45 @@ class _DetailSectionContainer extends StatelessWidget {
   }
 }
 
-/// Keeps the detail action independent from the title's intrinsic width.
+/// Keeps the detail action(s) independent from the title's intrinsic width.
 ///
 /// The trailing action is overlaid at the header's top-right edge while the
-/// content reserves one Material touch-target width for it.
+/// content reserves [trailingExtent] width for it.
 class ScheduleEntryDetailHeaderLayout extends StatelessWidget {
-  static const double _trailingExtent = 48;
+  static const double _defaultTrailingExtent = 48;
 
   final Widget leading;
   final Widget title;
   final Widget? trailing;
+  final double trailingExtent;
 
   const ScheduleEntryDetailHeaderLayout({
     super.key,
     required this.leading,
     required this.title,
     this.trailing,
+    this.trailingExtent = _defaultTrailingExtent,
   });
 
   @override
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        Padding(
-          padding: EdgeInsets.only(
-            right: trailing == null ? 0 : _trailingExtent,
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: trailing == null ? 0 : _defaultTrailingExtent,
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              leading,
-              Expanded(child: title),
-            ],
+          child: Padding(
+            padding: EdgeInsets.only(
+              right: trailing == null ? 0 : trailingExtent,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                leading,
+                Expanded(child: title),
+              ],
+            ),
           ),
         ),
         if (trailing != null) Positioned(top: 0, right: 0, child: trailing!),

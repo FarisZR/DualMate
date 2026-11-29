@@ -93,6 +93,28 @@ void main() {
     expect(longTitlePosition.dx, headerRight.dx);
   });
 
+  testWidgets('short single-line title does not clip header action buttons', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _buildApp(
+        entry: _entry(title: 'Math'),
+        onHideClass: () async => true,
+      ),
+    );
+    await _showSheet(tester);
+    await tester.pumpAndSettle();
+
+    final headerRect = tester.getRect(
+      find.byType(ScheduleEntryDetailHeaderLayout),
+    );
+    final buttonRect = tester.getRect(
+      find.byKey(const ValueKey('hide-class-button')),
+    );
+    expect(headerRect.height, greaterThanOrEqualTo(48));
+    expect(buttonRect.bottom, lessThanOrEqualTo(headerRect.bottom));
+  });
+
   testWidgets('starts at the medium size and is configured to expand', (
     tester,
   ) async {
@@ -286,7 +308,10 @@ void main() {
 
       final buttonFinder = find.byKey(const ValueKey('hide-class-button'));
       expect(buttonFinder, findsOneWidget);
-      expect(find.text('Hide class'), findsOneWidget);
+      expect(
+        tester.widget<IconButton>(buttonFinder).tooltip,
+        'Hide class',
+      );
 
       await tester.tap(buttonFinder);
       await tester.pump();
@@ -320,10 +345,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ScheduleEntryDetailBottomSheet), findsOneWidget);
-    expect(
-      tester.widget<ButtonStyleButton>(buttonFinder).onPressed,
-      isNotNull,
-    );
+    expect(tester.widget<IconButton>(buttonFinder).onPressed, isNotNull);
     expect(tester.takeException(), isNull);
   });
 
@@ -371,7 +393,8 @@ void main() {
         await tester.pumpWidget(
           _buildApp(
             entry: _entry(
-              title: 'Datenbanksysteme und betriebliche Informationssysteme',
+              title:
+                  'Klausur Signale und Systeme  KA-TINF25B1, KA-TINF25B2, KA-TINF25B4, KA-TINF25B5, KA-TINF25B6, KA-TINF25B3',
               details: 'Bring your student ID.',
             ),
             theme: ColorPalettes.buildTheme(theme),
@@ -384,8 +407,12 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.text(language == 'en' ? 'Hide class' : 'Kurs ausblenden'),
-          findsOneWidget,
+          tester
+              .widget<IconButton>(
+                find.byKey(const ValueKey('hide-class-button')),
+              )
+              .tooltip,
+          language == 'en' ? 'Hide class' : 'Kurs ausblenden',
         );
         expect(tester.takeException(), isNull);
       });
