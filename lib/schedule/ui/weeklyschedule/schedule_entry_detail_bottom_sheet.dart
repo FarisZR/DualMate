@@ -1,4 +1,5 @@
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/reminders/class_reminder.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
@@ -57,6 +58,7 @@ class _ScheduleEntryDetailBottomSheetState
       DraggableScrollableController();
   bool _isSnapping = false;
   bool _hiding = false;
+  bool _hideFailed = false;
   ClassReminderController? _reminderController;
 
   // The state the sheet currently sits within tolerance of, so a haptic fires
@@ -111,16 +113,13 @@ class _ScheduleEntryDetailBottomSheetState
     }
   }
 
-  /// Target settle state for a released [size]: standard or fully expanded.
-  double _targetForSize(double size) {
-    return size < _expandThreshold ? _initialChildSize : _maxChildSize;
-  }
+  double _targetForSize(double size) =>
+      size < _expandThreshold ? _initialChildSize : _maxChildSize;
 
-  bool _isAtSnap(double size) {
-    return (size - _minChildSize).abs() <= _stateTolerance ||
-        (size - _initialChildSize).abs() <= _stateTolerance ||
-        (size - _maxChildSize).abs() <= _stateTolerance;
-  }
+  bool _isAtSnap(double size) =>
+      (size - _minChildSize).abs() <= _stateTolerance ||
+      (size - _initialChildSize).abs() <= _stateTolerance ||
+      (size - _maxChildSize).abs() <= _stateTolerance;
 
   void _onScrollEnd() {
     if (!mounted || !_controller.isAttached || _isSnapping) return;
@@ -133,17 +132,11 @@ class _ScheduleEntryDetailBottomSheetState
     if (!mounted || !_controller.isAttached || _isSnapping) return;
     _isSnapping = true;
     // Fire-and-forget: animateTo's returned future never completes when the
-    // user interrupts the snap (AnimationController.stop() cancels the ticker,
-    // leaving the primary TickerFuture pending), so we cannot rely on awaiting
-    // it to clear the guard. The guard is cleared from cancellation-safe
-    // paths instead: when the sheet arrives at a state (_onSizeChanged) or
+    // user interrupts the snap, so the guard is cleared in _onSizeChanged or
     // when a new drag starts (ScrollStartNotification in build).
     _controller.animateTo(target, duration: _snapDuration, curve: _snapCurve);
   }
 
-  // Fire-and-forget: haptics are a best-effort enhancement and must never
-  // block or break the snap animation (e.g. when the platform call fails or
-  // no handler is available, such as in tests without a mock channel).
   void _triggerHaptic() {
     HapticFeedback.selectionClick().catchError((Object _) {});
   }
@@ -151,15 +144,22 @@ class _ScheduleEntryDetailBottomSheetState
   Future<void> _hideClass() async {
     final onHideClass = widget.onHideClass;
     if (_hiding || onHideClass == null) return;
-    setState(() => _hiding = true);
+    setState(() {
+      _hiding = true;
+      _hideFailed = false;
+    });
+    var hidden = false;
     try {
-      final hidden = await onHideClass();
+      hidden = await onHideClass();
       if (hidden && mounted && ModalRoute.of(context)?.isCurrent == true) {
         Navigator.of(context).pop(true);
       }
     } finally {
       if (mounted) {
-        setState(() => _hiding = false);
+        setState(() {
+          _hiding = false;
+          _hideFailed = !hidden;
+        });
       }
     }
   }
@@ -168,16 +168,10 @@ class _ScheduleEntryDetailBottomSheetState
   Widget build(BuildContext context) {
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
-        // When the user takes over mid-snap, Flutter cancels the running
-        // animateTo, so clear the guard here — otherwise the (never-completing)
-        // snap would leave it stuck and block all later snaps.
         if (notification is ScrollStartNotification &&
             notification.depth == 0) {
           _isSnapping = false;
         }
-        // ScrollEndNotification fires when the user lifts their finger. Defer
-        // the snap to a post-frame callback so it runs after the scrollable's
-        // own ballistic activity has started; animateTo() then cancels it.
         if (notification is ScrollEndNotification &&
             notification.depth == 0 &&
             !_isSnapping) {
@@ -192,21 +186,19 @@ class _ScheduleEntryDetailBottomSheetState
         minChildSize: _minChildSize,
         maxChildSize: _maxChildSize,
         snap: false,
-        builder: (context, scrollController) {
-          return ColoredBox(
-            color: Theme.of(context).colorScheme.surface,
-            child: SingleChildScrollView(
-              controller: scrollController,
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-                  child: _buildContent(context),
-                ),
+        builder: (context, scrollController) => ColoredBox(
+          color: Theme.of(context).colorScheme.surface,
+          child: SingleChildScrollView(
+            controller: scrollController,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+                child: _buildContent(context),
               ),
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
@@ -216,18 +208,21 @@ class _ScheduleEntryDetailBottomSheetState
     final colors = theme.colorScheme;
     final entry = widget.scheduleEntry;
     final locale = L.of(context).locale.languageCode;
-    final timeFormatter = DateFormat.Hm(locale);
+    final timeFormat = DateFormat.Hm(locale);
+    final dateFormat = DateFormat.MMMEd(locale);
     final timeRange =
-        '${timeFormatter.format(entry.start)} – ${timeFormatter.format(entry.end)}';
-    final dateLabel = DateFormat.MMMEd(locale).format(entry.start);
-    final headerActions = <Widget>[
+        '${timeFormat.format(entry.start)} – ${timeFormat.format(entry.end)}';
+    final dateLabel = isAtSameDay(entry.start, entry.end)
+        ? dateFormat.format(entry.start)
+        : '${dateFormat.format(entry.start)} – ${dateFormat.format(entry.end)}';
+    final actions = <Widget>[
       if (widget.onHideClass != null) _buildHideClassButton(context),
       if (_reminderController != null) _buildReminderButton(context),
     ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
+      children: [
         Center(
           child: Container(
             width: 32,
@@ -241,9 +236,7 @@ class _ScheduleEntryDetailBottomSheetState
         const SizedBox(height: 16),
         ScheduleEntryDetailHeaderLayout(
           leading: const SizedBox.shrink(),
-          trailingExtent: headerActions.isEmpty
-              ? 0
-              : headerActions.length * 48.0 + 8.0,
+          trailingExtent: actions.isEmpty ? 0 : actions.length * 48.0 + 8.0,
           title: Text(
             entry.title,
             softWrap: true,
@@ -252,42 +245,131 @@ class _ScheduleEntryDetailBottomSheetState
               height: 1.25,
             ),
           ),
-          trailing: headerActions.isEmpty
+          trailing: actions.isEmpty
               ? null
-              : Row(mainAxisSize: MainAxisSize.min, children: headerActions),
+              : Row(mainAxisSize: MainAxisSize.min, children: actions),
         ),
+        if (_hideFailed) ...[
+          const SizedBox(height: 8),
+          Text(
+            L.of(context).timetableSaveError,
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
+          ),
+        ],
         const SizedBox(height: 16),
-        _DetailInfoCard(
-          timeRange: timeRange,
-          dateLabel: dateLabel,
-          professor: entry.professor.trim(),
-          room: entry.room.trim(),
-        ),
+        _buildInfoCard(context, timeRange, dateLabel, entry),
         if (entry.details.trim().isNotEmpty) ...[
           const SizedBox(height: 12),
-          _DetailSectionContainer(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.notes_rounded,
-                  size: 20,
-                  color: colors.onSurfaceVariant,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    entry.details,
-                    style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
-                  ),
-                ),
-              ],
+          _sectionCard(
+            context,
+            _infoRow(
+              context,
+              Icons.notes_rounded,
+              Text(
+                entry.details,
+                style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
+              ),
             ),
           ),
         ],
       ],
     );
   }
+
+  Widget _buildInfoCard(
+    BuildContext context,
+    String timeRange,
+    String dateLabel,
+    ScheduleEntry entry,
+  ) {
+    final theme = Theme.of(context);
+    final professor = entry.professor.trim();
+    final room = entry.room
+        .split(',')
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .join('\n');
+    return _sectionCard(
+      context,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _infoRow(
+            context,
+            Icons.schedule_rounded,
+            Wrap(
+              spacing: 8,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  timeRange,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  dateLabel,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (professor.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _infoRow(
+              context,
+              Icons.person_outline_rounded,
+              Text(professor, style: theme.textTheme.bodyMedium),
+            ),
+          ],
+          if (room.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _infoRow(
+              context,
+              Icons.location_on_outlined,
+              Text(room, style: theme.textTheme.bodyMedium),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionCard(BuildContext context, Widget child) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.onSurface.withValues(
+          alpha: isDark ? 0.06 : 0.045,
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _infoRow(BuildContext context, IconData icon, Widget child) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 1),
+        child: Icon(
+          icon,
+          size: 20,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(child: child),
+    ],
+  );
 
   Widget _buildHideClassButton(BuildContext context) {
     final theme = Theme.of(context);
@@ -325,12 +407,12 @@ class _ScheduleEntryDetailBottomSheetState
         : rule == null
         ? Icons.notifications_none_outlined
         : Icons.notifications;
-    final backgroundColor = paused
+    final background = paused
         ? colors.tertiary.withValues(alpha: isDark ? 0.24 : 0.14)
         : rule != null
         ? colors.primary.withValues(alpha: isDark ? 0.24 : 0.12)
         : colors.onSurface.withValues(alpha: isDark ? 0.10 : 0.06);
-    final foregroundColor = paused
+    final foreground = paused
         ? colors.tertiary
         : rule != null
         ? colors.primary
@@ -342,8 +424,8 @@ class _ScheduleEntryDetailBottomSheetState
           : null,
       icon: Icon(icon),
       style: IconButton.styleFrom(
-        backgroundColor: backgroundColor,
-        foregroundColor: foregroundColor,
+        backgroundColor: background,
+        foregroundColor: foreground,
       ),
       tooltip: rule == null
           ? L.of(context).classReminderTooltipAdd
@@ -372,10 +454,7 @@ class _ScheduleEntryDetailBottomSheetState
           if (!sheetContext.mounted) return;
           switch (result) {
             case ReminderActivationResult.active:
-              return;
             case ReminderActivationResult.ignoredPastEvent:
-              // The configuration sheet closes after this callback. Past
-              // events intentionally need no additional message.
               return;
             case ReminderActivationResult.permissionsRequired:
               break;
@@ -414,126 +493,6 @@ class _ScheduleEntryDetailBottomSheetState
         onRemove: existingRule == null
             ? null
             : () => controller.removeReminder(widget.scheduleEntry),
-      ),
-    );
-  }
-}
-
-class _DetailInfoCard extends StatelessWidget {
-  final String timeRange;
-  final String dateLabel;
-  final String professor;
-  final String room;
-
-  const _DetailInfoCard({
-    required this.timeRange,
-    required this.dateLabel,
-    required this.professor,
-    required this.room,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return _DetailSectionContainer(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _InfoRow(
-            icon: Icons.schedule_rounded,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 2,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  timeRange,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  dateLabel,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (professor.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            _InfoRow(
-              icon: Icons.person_outline_rounded,
-              child: Text(professor, style: theme.textTheme.bodyMedium),
-            ),
-          ],
-          if (room.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            _InfoRow(
-              icon: Icons.location_on_outlined,
-              child: Text(
-                room
-                    .split(',')
-                    .map((part) => part.trim())
-                    .where((part) => part.isNotEmpty)
-                    .join('\n'),
-                style: theme.textTheme.bodyMedium,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  final IconData icon;
-  final Widget child;
-
-  const _InfoRow({required this.icon, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 1),
-          child: Icon(
-            icon,
-            size: 20,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(child: child),
-      ],
-    );
-  }
-}
-
-class _DetailSectionContainer extends StatelessWidget {
-  final Widget child;
-
-  const _DetailSectionContainer({required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.onSurface.withValues(
-          alpha: isDark ? 0.06 : 0.045,
-        ),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: child,
       ),
     );
   }

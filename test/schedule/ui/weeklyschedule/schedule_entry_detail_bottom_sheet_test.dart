@@ -346,6 +346,33 @@ void main() {
 
     expect(find.byType(ScheduleEntryDetailBottomSheet), findsOneWidget);
     expect(tester.widget<IconButton>(buttonFinder).onPressed, isNotNull);
+    expect(
+      find.text('Could not finish saving. Please try again.'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shows both start and end dates for multi-day entries', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _buildApp(
+        entry: ScheduleEntry(
+          start: DateTime(2026, 6, 24, 8, 0),
+          end: DateTime(2026, 6, 26, 17, 0),
+          title: 'Project Week',
+          details: '',
+          professor: '',
+          room: '',
+          type: ScheduleEntryType.SpecialEvent,
+        ),
+      ),
+    );
+    await _showSheet(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Wed, Jun 24 – Fri, Jun 26'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

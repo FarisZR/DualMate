@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:developer' as developer;
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/colors.dart';
-import 'package:dualmate/common/ui/notification_api.dart';
 import 'package:dualmate/common/ui/widgets/error_display.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
@@ -214,7 +213,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
         error: error,
         stackTrace: trace,
       );
-      if (mounted) {
+      if (!hidden && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(L.of(context).timetableSaveError)),
         );
@@ -223,47 +222,42 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     }
 
     viewModel.scheduleProvider.invalidateScheduleCache();
-    unawaited(_syncHiddenClassSideEffects());
+    unawaited(_runVisibilitySync('widgets', () async {
+      final container = KiwiContainer();
+      if (container.isRegistered<WidgetHelper>()) {
+        await container.resolve<WidgetHelper>().requestWidgetRefresh();
+      }
+    }));
     if (hidden && mounted) {
       _showClassHiddenSnackBar(entry);
+    } else {
+      unawaited(_reconcileRemindersAfterVisibilityChange());
     }
     return true;
   }
 
-  Future<void> _syncHiddenClassSideEffects() async {
-    final container = KiwiContainer();
-    Future<void> run(String name, Future<void> Function() action) async {
-      try {
-        await action();
-      } catch (error, trace) {
-        developer.log(
-          'Failed to sync $name after visibility change',
-          name: 'weekly_schedule_page',
-          error: error,
-          stackTrace: trace,
-        );
-      }
-    }
+  Future<void> _reconcileRemindersAfterVisibilityChange() => _runVisibilitySync(
+    'reminders',
+    () async {
+      final reminders = _reminderController;
+      if (reminders == null) return;
+      await reminders.waitForSourceChange();
+      await reminders.reconcileUpcoming(waitForCompletion: true);
+    },
+  );
 
-    if (container.isRegistered<NotificationApi>()) {
-      await run(
-        'notifications',
-        () => container
-            .resolve<NotificationApi>()
-            .cancelScheduleInformationNotifications(),
-      );
-    }
-    final reminders = _reminderController;
-    if (reminders != null) {
-      await run('reminders', () async {
-        await reminders.waitForSourceChange();
-        await reminders.reconcileUpcoming(waitForCompletion: true);
-      });
-    }
-    if (container.isRegistered<WidgetHelper>()) {
-      await run(
-        'widgets',
-        () => container.resolve<WidgetHelper>().requestWidgetRefresh(),
+  Future<void> _runVisibilitySync(
+    String target,
+    Future<void> Function() action,
+  ) async {
+    try {
+      await action();
+    } catch (error, trace) {
+      developer.log(
+        'Failed to sync $target after visibility change',
+        name: 'weekly_schedule_page',
+        error: error,
+        stackTrace: trace,
       );
     }
   }
@@ -273,7 +267,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     final theme = Theme.of(context);
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
+    final controller = messenger.showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -293,6 +287,13 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
           },
         ),
       ),
+    );
+    unawaited(
+      controller.closed.then((reason) {
+        if (reason != SnackBarClosedReason.action) {
+          unawaited(_reconcileRemindersAfterVisibilityChange());
+        }
+      }),
     );
   }
 
