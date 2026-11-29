@@ -1,38 +1,60 @@
 import 'package:dualmate/canteen/business/canteen_location_service.dart';
+import 'package:dualmate/canteen/data/canteen_meal_repository.dart';
 import 'package:dualmate/canteen/model/canteen_location.dart';
+import 'package:dualmate/common/data/database_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 
 class TestCanteenLocationService extends CanteenLocationService {
-  String? _cachedLocationId;
+  TestCanteenLocationService({
+    CanteenLocation? initialLocation,
+    String? legacySelected,
+    String? legacyCache,
+    CanteenMealRepository? repository,
+  }) : super(
+         _LegacyCanteenPreferences(
+           legacySelected ?? initialLocation?.id,
+           legacyCache,
+         ),
+         repository ?? _InMemorySelectionRepository(),
+       );
+}
 
-  TestCanteenLocationService({CanteenLocation? initialLocation})
-    : super(_InMemoryPreferencesProvider(initialLocation?.id));
+class _InMemorySelectionRepository extends CanteenMealRepository {
+  _InMemorySelectionRepository() : super(DatabaseAccess());
+
+  CanteenCacheSelection? _selection;
 
   @override
-  Future<String?> getCachedLocationId() async {
-    return _cachedLocationId;
+  Future<CanteenCacheSelection?> readLocation() async => _selection;
+
+  @override
+  Future<CanteenCacheSelection> initializeLocation(
+    String? configuredId,
+    String? legacyCacheId,
+  ) async {
+    return _selection ??= (configuredId: configuredId, revision: 0);
   }
 
   @override
-  Future<void> setCachedLocation(CanteenLocation location) async {
-    _cachedLocationId = location.id;
+  Future<void> selectLocation(String locationId) async {
+    final current = _selection!;
+    if (current.configuredId != locationId) {
+      _selection = (configuredId: locationId, revision: current.revision + 1);
+    }
   }
 }
 
-class _InMemoryPreferencesProvider implements PreferencesProvider {
-  String? selectedCanteenLocationId;
+class _LegacyCanteenPreferences implements PreferencesProvider {
+  final String? selectedLocationId;
+  final String? cachedLocationId;
 
-  _InMemoryPreferencesProvider(this.selectedCanteenLocationId);
-
-  @override
-  Future<String?> getSelectedCanteenLocationId() async {
-    return selectedCanteenLocationId;
-  }
+  _LegacyCanteenPreferences(this.selectedLocationId, this.cachedLocationId);
 
   @override
-  Future<void> setSelectedCanteenLocationId(String id) async {
-    selectedCanteenLocationId = id;
-  }
+  Future<String?> getSelectedCanteenLocationId() async => selectedLocationId;
+
+  @override
+  Future<String?> getCachedCanteenLocationId() async => cachedLocationId;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

@@ -9,9 +9,7 @@ import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
-import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
-import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
@@ -58,7 +56,6 @@ void main() {
     final c = KiwiContainer();
     final repository = c.resolve<TimetableRepository>();
     final sources = c.resolve<ScheduleSourceProvider>();
-    final entries = c.resolve<ScheduleEntryRepository>();
     final provider = c.resolve<ScheduleProvider>();
     final database = c.resolve<DatabaseAccess>();
     await repository.save([]);
@@ -70,10 +67,10 @@ void main() {
       value: 'https://rapla.example/rapla?key=b4',
       includeAll: true,
     );
-    await sources.saveTimetables([primary]);
     final now = DateTime.now();
-    await entries.saveSchedule(
-      Schedule.fromList([
+    await sources.saveTimetables(
+      [primary],
+      seedEntries: [
         for (final title in [
           'Software Engineering',
           'Database Systems',
@@ -90,7 +87,7 @@ void main() {
             room: 'A1',
             type: ScheduleEntryType.Class,
           ),
-      ]),
+      ],
     );
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final date =
@@ -110,8 +107,6 @@ void main() {
     TimetableCustomizationViewModel model() => TimetableCustomizationViewModel(
       repository: repository,
       sourceProvider: sources,
-      scheduleProvider: provider,
-      entryRepository: entries,
     );
     await tester.pumpWidget(
       ValueListenableBuilder(

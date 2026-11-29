@@ -1,14 +1,11 @@
-import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/onboarding_view_model_base.dart';
 
 class SelectSourceViewModel extends OnboardingStepViewModel {
-  final PreferencesProvider _preferencesProvider;
-
   ScheduleSourceType _scheduleSourceType = ScheduleSourceType.Rapla;
   ScheduleSourceType get scheduleSourceType => _scheduleSourceType;
 
-  SelectSourceViewModel(this._preferencesProvider) {
+  SelectSourceViewModel() {
     setIsValid(true);
   }
 
@@ -20,9 +17,7 @@ class SelectSourceViewModel extends OnboardingStepViewModel {
   }
 
   @override
-  Future<void> save() async {
-    await _preferencesProvider.setScheduleSourceType(scheduleSourceType.index);
-  }
+  Future<void> save() async {}
 
   String nextStep() {
     switch (_scheduleSourceType) {

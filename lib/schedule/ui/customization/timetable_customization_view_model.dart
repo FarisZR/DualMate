@@ -1,9 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
-import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
-import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/service/schedule_prettifier.dart';
@@ -16,8 +14,6 @@ import 'package:dualmate/schedule/model/schedule_source_type.dart';
 class TimetableCustomizationViewModel extends ChangeNotifier {
   final TimetableRepository repository;
   final ScheduleSourceProvider sourceProvider;
-  final ScheduleProvider scheduleProvider;
-  final ScheduleEntryRepository entryRepository;
   final ClassReminderController? reminders;
   final WidgetHelper? widgets;
   final NotificationApi? notifications;
@@ -40,8 +36,6 @@ class TimetableCustomizationViewModel extends ChangeNotifier {
   TimetableCustomizationViewModel({
     required this.repository,
     required this.sourceProvider,
-    required this.scheduleProvider,
-    required this.entryRepository,
     this.reminders,
     this.widgets,
     this.notifications,
@@ -173,19 +167,17 @@ class TimetableCustomizationViewModel extends ChangeNotifier {
       await sourceProvider.saveTimetables(
         sources,
         dualisCredentials: _draftDualisCredentials,
+        seedEntries: _previews.values
+            .expand((preview) => preview.entries)
+            .toList(),
       );
       _savedDualisCredentials = dualisCredentials;
       _draftDualisCredentials = null;
-      for (final preview in _previews.entries) {
-        if (sources.any((s) => s.id == preview.key))
-          await entryRepository.saveSchedule(preview.value);
-      }
-      scheduleProvider.invalidateScheduleCache();
+      _previews.clear();
       await notifications?.cancelScheduleInformationNotifications();
       await reminders?.waitForSourceChange();
       await reminders?.reconcileUpcoming(waitForCompletion: true);
       await widgets?.requestWidgetRefresh();
-      sourceProvider.fireScheduleSourceChanged();
       dirty = false;
     } finally {
       saving = false;

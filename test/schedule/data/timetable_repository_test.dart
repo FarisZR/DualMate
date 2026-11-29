@@ -1,3 +1,5 @@
+import 'package:dualmate/schedule/model/schedule_query_information.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,12 +11,14 @@ import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/schedule/business/schedule_filter.dart';
 import 'package:dualmate/schedule/business/schedule_source_identity.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
-import 'package:dualmate/schedule/data/schedule_filter_repository.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import '../schedule_test_data.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
@@ -38,23 +42,37 @@ void main() {
   const url = 'https://rapla.example/rapla?page=calendar&file=B4&user=test';
   setUp(() async {
     sqfliteFfiInit();
-    db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
-    access = DatabaseAccess(database: db);
-    for (final migration in SqlScripts.databaseMigrationScripts.take(5)) {
-      for (final statement in migration) {
-        await db.execute(statement);
-      }
-    }
-    await db.insert('ScheduleEntryFilters', {'title': 'Math'});
-    await db.insert('ScheduleEntries', {
+    final directory = await Directory.systemTemp.createTemp(
+      'dualmate-upgrade-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final path = '${directory.path}/Database.db';
+    final legacy = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 5,
+        onCreate: (db, version) async {
+          for (final migration in SqlScripts.databaseMigrationScripts.take(
+            version,
+          )) {
+            for (final statement in migration) {
+              await db.execute(statement);
+            }
+          }
+        },
+      ),
+    );
+    await legacy.insert('ScheduleEntryFilters', {'title': 'Math'});
+    await legacy.insert('ScheduleEntries', {
       'title': 'Math',
       'start': 1,
       'end': 2,
       'type': 1,
     });
-    for (final statement in SqlScripts.databaseMigrationScripts[5]) {
-      await db.execute(statement);
-    }
+    await legacy.close();
+    db = await DatabaseAccess.open(path, factory: databaseFactoryFfi);
+    access = DatabaseAccess(database: db);
+    addTearDown(db.close);
     SharedPreferences.setMockInitialValues({
       PreferencesProvider.ScheduleSourceType: ScheduleSourceType.Rapla.index,
       PreferencesProvider.RaplaUrlKey: url,
@@ -64,7 +82,105 @@ void main() {
       SecureStorageAccess(),
     );
   });
-  tearDown(() => db.close());
+
+  test(
+    'version 6 upgrade removes obsolete sources and keeps supported rows',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('dualmate-v6-');
+      addTearDown(() => directory.delete(recursive: true));
+      final path = '${directory.path}/Database.db';
+      final legacy = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 6,
+          onCreate: (db, version) async {
+            for (final migration in SqlScripts.databaseMigrationScripts.take(
+              version,
+            )) {
+              for (final statement in migration) {
+                await db.execute(statement);
+              }
+            }
+          },
+        ),
+      );
+      await legacy.insert('TimetableConfigurationState', {
+        'id': 1,
+        'revision': 2,
+      });
+      for (final (id, type) in [
+        ('supported', ScheduleSourceType.Rapla.index),
+        ('obsolete', 99),
+      ]) {
+        await legacy.insert('TimetableSources', {
+          'id': id,
+          'label': id,
+          'type': type,
+          'value': url,
+          'includeAll': 1,
+          'position': 0,
+        });
+        await legacy.insert('ScheduleEntries', {
+          'sourceIdentity': id,
+          'start': 1,
+          'end': 2,
+          'title': id,
+          'type': 1,
+        });
+        await legacy.insert('TimetableModuleSelections', {
+          'sourceIdentity': id,
+          'title': id,
+          'selected': 0,
+        });
+      }
+      await legacy.insert('ScheduleQueryInformation', {
+        'start': 0,
+        'end': 2,
+        'queryTime': 1,
+      });
+      await legacy.close();
+
+      final upgraded = await DatabaseAccess.open(
+        path,
+        factory: databaseFactoryFfi,
+      );
+      addTearDown(upgraded.close);
+      final repository = TimetableRepository(
+        DatabaseAccess(database: upgraded),
+        preferences,
+      );
+      final snapshot = await repository.loadSnapshot();
+
+      expect(
+        await upgraded.getVersion(),
+        SqlScripts.databaseMigrationScripts.length,
+      );
+      expect(snapshot.revision, 3);
+      expect(snapshot.sources.single.id, 'supported');
+      expect(snapshot.sources.single.exceptions, {'supported'});
+      expect(
+        (await upgraded.query('ScheduleEntries')).single['title'],
+        'supported',
+      );
+      expect(await upgraded.query('ScheduleQueryInformation'), isEmpty);
+    },
+  );
+
+  test(
+    'selecting no timetable clears persisted sources and their cache',
+    () async {
+      final repository = TimetableRepository(access, preferences);
+      final sources = ScheduleSourceProvider(preferences, true, repository);
+      await sources.setupScheduleSource();
+
+      await sources.setupWithoutSchedule();
+
+      expect(sources.currentScheduleSourceType, ScheduleSourceType.None);
+      expect(sources.didSetupCorrectly(), isFalse);
+      expect(await repository.load(), isEmpty);
+      expect(await db.query('ScheduleEntries'), isEmpty);
+    },
+  );
 
   test(
     'same-name reminders stay source scoped and hidden alarms are cancelled',
@@ -80,24 +196,14 @@ void main() {
       );
       final entries = ScheduleEntryRepository(access);
       final information = ScheduleQueryInformationRepository(access);
-      final sources = ScheduleSourceProvider(
-        preferences,
-        true,
-        entries,
-        information,
-        timetableRepository: repository,
-      );
+      final sources = ScheduleSourceProvider(preferences, true, repository);
       await sources.saveTimetables([primary, additional]);
       final provider = ScheduleProvider(
         sources,
         entries,
         information,
         preferences,
-        ScheduleFilterRepository(access),
-        timetables: repository,
-      );
-      sources.addDidChangeScheduleSourceCallback(
-        (_, __) => provider.invalidateScheduleCache(),
+        repository,
       );
       final now = DateTime(2026, 10, 23, 8);
       final lessons = [
@@ -113,7 +219,7 @@ void main() {
             type: ScheduleEntryType.Class,
           ),
       ];
-      await entries.saveSchedule(Schedule.fromList(lessons));
+      await insertScheduleRows(access, lessons);
       final scheduler = _Scheduler();
       final rules = ClassReminderRepository(access);
       final controller = ClassReminderController(
@@ -161,12 +267,65 @@ void main() {
     },
   );
 
+  test('window replacement returns the previous snapshot and never duplicates a spanning entry', () async {
+    final repository = TimetableRepository(access, preferences);
+    final migrated = await repository.loadSnapshot();
+    final start = DateTime(2026, 11, 25);
+    final end = start.add(const Duration(days: 1));
+    final lesson = ScheduleEntry(
+      start: start.subtract(const Duration(hours: 1)),
+      end: start.add(const Duration(hours: 1)),
+      title: 'Spanning class',
+      details: '',
+      professor: '',
+      room: '',
+      type: ScheduleEntryType.Class,
+      sourceIdentity: migrated.sources.single.id,
+    );
+    final first = await repository.persistSchedule(
+      Schedule.fromList([lesson]),
+      start,
+      end,
+      migrated.revision,
+    );
+    expect(first.schedule.entries, isEmpty);
+    expect(first.coverage, isEmpty);
+    final second = await repository.persistSchedule(
+      Schedule.fromList([lesson]),
+      start,
+      end,
+      migrated.revision,
+    );
+    expect(second.schedule.entries.single.title, lesson.title);
+    expect(second.coverage, hasLength(1));
+    final entries = ScheduleEntryRepository(access);
+    expect(
+      (await entries.queryScheduleBetweenDates(start, end)).entries,
+      hasLength(1),
+    );
+
+    await repository.clearSchedule();
+    await expectLater(
+      repository.persistSchedule(Schedule(), start, end, migrated.revision),
+      throwsA(isA<OperationCancelledException>()),
+    );
+    expect(
+      (await entries.queryScheduleBetweenDates(start, end)).entries,
+      isEmpty,
+    );
+    expect(
+      await ScheduleQueryInformationRepository(access)
+          .getQueryInformationBetweenDates(start, end),
+      isEmpty,
+    );
+  });
+
   test(
     'obsolete background writes are rejected after a selection change',
     () async {
       final repository = TimetableRepository(access, preferences);
       final primary = (await repository.load()).single;
-      final revision = await repository.currentRevision();
+      final revision = (await repository.loadSnapshot()).revision;
       await repository.save([primary.withModule('Math', true)]);
       await expectLater(
         repository.persistSchedule(
@@ -186,13 +345,7 @@ void main() {
     final primary = (await repository.load()).single;
     final entries = ScheduleEntryRepository(access);
     final information = ScheduleQueryInformationRepository(access);
-    final sources = ScheduleSourceProvider(
-      preferences,
-      true,
-      entries,
-      information,
-      timetableRepository: repository,
-    );
+    final sources = ScheduleSourceProvider(preferences, true, repository);
     await sources.setupScheduleSource();
     final remote = _MutableSource(primary.id);
     sources.usePerformanceFixtureSource(remote);
@@ -201,8 +354,7 @@ void main() {
       entries,
       information,
       preferences,
-      ScheduleFilterRepository(access),
-      timetables: repository,
+      repository,
     );
     final changed = <String>[];
     provider.addScheduleEntryChangedCallback((diff, _) async {
@@ -290,6 +442,140 @@ void main() {
     },
   );
 
+  test(
+    'an unreadable event does not block saving the rest of the window',
+    () async {
+      final repository = TimetableRepository(access, preferences);
+      final entries = ScheduleEntryRepository(access);
+      final information = ScheduleQueryInformationRepository(access);
+      final sources = ScheduleSourceProvider(preferences, true, repository);
+      await sources.setupScheduleSource();
+      final remote = _MutableSource(sources.timetables.single.id)
+        ..entryError = ParseError('one bad cell', StackTrace.empty);
+      sources.usePerformanceFixtureSource(remote);
+      final provider = ScheduleProvider(
+        sources,
+        entries,
+        information,
+        preferences,
+        repository,
+      );
+      final start = DateTime(2026, 11, 25);
+      final end = start.add(const Duration(days: 1));
+
+      final result = await provider.getUpdatedSchedule(
+        start,
+        end,
+        CancellationToken(),
+      );
+
+      expect(result.hasError, isTrue);
+      expect(
+        (await entries.queryScheduleBetweenDates(
+          start,
+          end,
+        )).entries.map((entry) => entry.title),
+        unorderedEquals(['Math', 'Visible']),
+      );
+      expect(await provider.getLastQueryTimeForWindow(start, end), isNotNull);
+    },
+  );
+
+  test(
+    'an incomplete response retains cached spanning entries and coverage',
+    () async {
+      final repository = TimetableRepository(access, preferences);
+      final entries = ScheduleEntryRepository(access);
+      final information = ScheduleQueryInformationRepository(access);
+      final sources = ScheduleSourceProvider(preferences, true, repository);
+      await sources.setupScheduleSource();
+      final remote = _MutableSource(sources.timetables.single.id);
+      sources.usePerformanceFixtureSource(remote);
+      final provider = ScheduleProvider(
+        sources,
+        entries,
+        information,
+        preferences,
+        repository,
+      );
+      final start = DateTime(2026, 11, 25);
+      final end = start.add(const Duration(days: 1));
+      final spanning = ScheduleEntry(
+        start: start.subtract(const Duration(hours: 1)),
+        end: start.add(const Duration(hours: 1)),
+        title: 'Spanning class',
+        details: '',
+        professor: '',
+        room: 'A 101',
+        type: ScheduleEntryType.Class,
+        sourceIdentity: remote.id,
+      );
+      final previousQuery = DateTime(2026, 11, 24);
+      await insertScheduleRows(access, [
+        spanning,
+      ], coverage: ScheduleQueryInformation(start, end, previousQuery));
+      remote.incomplete = Schedule.fromList([spanning.copyWith(room: 'B 202')]);
+
+      final result = await provider.getUpdatedSchedule(
+        start,
+        end,
+        CancellationToken(),
+      );
+
+      expect(result.hasError, isTrue);
+      expect(result.schedule.entries.single.title, spanning.title);
+      expect(result.schedule.entries.single.room, 'A 101');
+      expect(
+        (await entries.queryScheduleBetweenDates(
+          start,
+          end,
+        )).entries.single.title,
+        spanning.title,
+      );
+      expect(
+        await provider.getLastQueryTimeForWindow(start, end),
+        previousQuery,
+      );
+    },
+  );
+
+  test(
+    'a rejected preview leaves configuration and prior entries intact',
+    () async {
+      final repository = TimetableRepository(access, preferences);
+      final before = await repository.loadSnapshot();
+      final source = before.sources.single;
+      final entry = ScheduleEntry(
+        start: DateTime(2026, 11, 25, 9),
+        end: DateTime(2026, 11, 25, 10),
+        title: 'Preview',
+        details: '',
+        professor: '',
+        room: '',
+        type: ScheduleEntryType.Class,
+        sourceIdentity: source.id,
+      );
+      await db.execute("""
+      CREATE TRIGGER reject_preview BEFORE INSERT ON ScheduleEntries
+      WHEN NEW.title = 'Preview'
+      BEGIN SELECT RAISE(ABORT, 'test rejection'); END
+    """);
+
+      await expectLater(
+        repository.save(
+          [source.withModule('Math', true)],
+          seedEntries: [entry],
+        ),
+        throwsA(isA<DatabaseException>()),
+      );
+
+      final after = await repository.loadSnapshot();
+      expect(after.revision, before.revision);
+      expect(after.sources.single.includes('Math'), isFalse);
+      expect((await db.query('ScheduleEntries')).single['title'], 'Math');
+    },
+  );
+
   test('source scoped selections agree with the native widget query and survive restart', () async {
     final repository = TimetableRepository(access, preferences);
     final primary = (await repository.load()).single;
@@ -320,10 +606,7 @@ void main() {
           DateTime.fromMillisecondsSinceEpoch(0),
           DateTime.fromMillisecondsSinceEpoch(3),
         );
-    final filtered = await ScheduleFilter(
-      ScheduleFilterRepository(access),
-      timetables: repository,
-    ).filter(schedule);
+    final filtered = await ScheduleFilter(repository).filter(schedule);
     expect(filtered.entries.map((e) => '${e.sourceIdentity}/${e.title}'), [
       'ical:b6/Math',
     ]);
@@ -354,6 +637,8 @@ void main() {
 
 class _MutableSource implements ScheduleSource {
   final String id;
+  Schedule? incomplete;
+  ParseError? entryError;
   List<String> names = ['Math', 'Visible'];
   _MutableSource(this.id);
   @override
@@ -363,22 +648,26 @@ class _MutableSource implements ScheduleSource {
     DateTime from,
     DateTime to, [
     CancellationToken? token,
-  ]) async => ScheduleQueryResult(
-    Schedule.fromList([
-      for (var i = 0; i < names.length; i++)
-        ScheduleEntry(
-          sourceIdentity: id,
-          title: names[i],
-          start: from.add(Duration(hours: 9 + i)),
-          end: from.add(Duration(hours: 10 + i)),
-          details: '',
-          professor: '',
-          room: '',
-          type: ScheduleEntryType.Class,
-        ),
-    ]),
-    [],
-  );
+  ]) async => incomplete != null
+      ? ScheduleQueryResult(incomplete!, [
+          ParseError.missingRange('malformed', StackTrace.empty),
+        ])
+      : ScheduleQueryResult(
+          Schedule.fromList([
+            for (var i = 0; i < names.length; i++)
+              ScheduleEntry(
+                sourceIdentity: id,
+                title: names[i],
+                start: from.add(Duration(hours: 9 + i)),
+                end: from.add(Duration(hours: 10 + i)),
+                details: '',
+                professor: '',
+                room: '',
+                type: ScheduleEntryType.Class,
+              ),
+          ]),
+          [?entryError],
+        );
 }
 
 class _Scheduler implements ClassReminderScheduler {

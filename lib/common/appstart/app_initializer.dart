@@ -1,3 +1,5 @@
+import 'package:dualmate/canteen/business/canteen_location_service.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -36,7 +38,6 @@ bool shouldAutoRequestNotificationPermissionAtStartup() {
   return false;
 }
 
-/// Helper that wraps reportCaughtException to ensure reporting failures never throw.
 Future<void> _reportNonFatalInitException(
   Object error,
   StackTrace trace, {
@@ -118,7 +119,13 @@ Future<void> initializeAppBase(bool isBackground) async {
     if (!isBackground) {
       final overrides = DebugStartupOverrides.fromEnvironment();
       if (overrides.isActive) {
-        await overrides.apply(KiwiContainer().resolve<PreferencesProvider>());
+        await overrides.apply(
+          KiwiContainer().resolve<PreferencesProvider>(),
+          KiwiContainer().resolve<ScheduleSourceProvider>(),
+          selectCanteenLocation: (location) => KiwiContainer()
+              .resolve<CanteenLocationService>()
+              .setSelectedLocation(location),
+        );
       }
     }
     final scheduleSourceProvider = KiwiContainer()
@@ -169,7 +176,10 @@ Future<void> initializeAppBackground(bool isBackground) async {
 
   var widgetUpdateCallback = WidgetUpdateCallback(KiwiContainer().resolve());
   widgetUpdateCallback.registerScheduleCallback(KiwiContainer().resolve());
-  widgetUpdateCallback.registerCanteenCallback(KiwiContainer().resolve());
+  widgetUpdateCallback.registerCanteenCallback(
+    KiwiContainer().resolve(),
+    KiwiContainer().resolve(),
+  );
   print("Background init: widgets ${stopwatch.elapsedMilliseconds}ms");
 
   final notificationSettingsState = KiwiContainer()
@@ -416,10 +426,6 @@ Future<void> _setupCalendarSyncInBackground(Stopwatch stopwatch) async {
   }
 }
 
-///
-/// Initializes the app for foreground or background use. After this call
-/// everything will be loaded and the startup process is completed
-///
 Future<void> initializeApp(bool isBackground) async {
   await initializeAppBackground(isBackground);
 }

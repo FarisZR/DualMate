@@ -4,9 +4,6 @@ import 'package:dualmate/schedule/service/rapla/rapla_several_months_response_pa
 import 'package:dualmate/schedule/service/rapla/rapla_week_response_parser.dart';
 import 'package:html/parser.dart' show parse;
 
-///
-/// Parsing implementation which parses the response of the rapla schedule source.
-///
 class RaplaResponseParser {
   ScheduleQueryResult parseSchedule(String responseBody) {
     var document = parse(responseBody);
@@ -27,7 +24,7 @@ class RaplaResponseParser {
     }
 
     return ScheduleQueryResult(Schedule(), [
-      ParseError(
+      ParseError.missingRange(
         "Did not find a week_table and month_table class",
         StackTrace.current,
       ),

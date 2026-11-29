@@ -509,12 +509,8 @@ class L {
   String get selectThemeDark => _getValue("selectThemeDark");
   String get selectThemeSystem => _getValue("selectThemeSystem");
 
-  String get filterDisplayedClasses => _getValue("filterDisplayedClasses");
-  String get filterDescription => _getValue("filterDescription");
   String get filterTitle => _getValue("filterTitle");
-  String get filterSaveError => _getValue("filterSaveError");
 
-  String get filterLoadError => _getValue("filterLoadError");
   String get filterReminderHideTitle => _getValue("filterReminderHideTitle");
   String get filterReminderHideMessage =>
       _getValue("filterReminderHideMessage");

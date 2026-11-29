@@ -1,4 +1,3 @@
-import 'package:dualmate/canteen/business/canteen_location_service.dart';
 import 'package:dualmate/common/background/task_callback.dart';
 import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
@@ -6,6 +5,8 @@ import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/ui/notification_api.dart';
 import 'package:dualmate/ui/settings/viewmodels/settings_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../../canteen/test_canteen_location_service.dart';
 
 void main() {
   test('enabling next-day notifications requests runtime permission', () async {
@@ -21,7 +22,7 @@ void main() {
 
     final viewModel = SettingsViewModel(
       preferencesProvider,
-      CanteenLocationService(preferencesProvider),
+      TestCanteenLocationService(),
       task,
       notificationApi,
     );
@@ -49,7 +50,7 @@ void main() {
 
       final viewModel = SettingsViewModel(
         preferencesProvider,
-        CanteenLocationService(preferencesProvider),
+        TestCanteenLocationService(),
         task,
         notificationApi,
       );
@@ -78,7 +79,7 @@ void main() {
 
       final viewModel = SettingsViewModel(
         preferencesProvider,
-        CanteenLocationService(preferencesProvider),
+        TestCanteenLocationService(),
         task,
         notificationApi,
       );

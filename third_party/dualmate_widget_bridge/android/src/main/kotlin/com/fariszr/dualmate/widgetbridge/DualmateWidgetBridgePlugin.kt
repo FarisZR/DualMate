@@ -2,7 +2,6 @@ package com.fariszr.dualmate.widgetbridge
 
 import android.app.AlarmManager
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -38,7 +37,7 @@ class DualmateWidgetBridgePlugin : FlutterPlugin, MethodChannel.MethodCallHandle
         }
 
         when (call.method) {
-            "requestWidgetRefresh", "requestWidgetLaunchIntent" -> {
+            "requestWidgetRefresh" -> {
                 refreshAllWidgets(ctx)
                 result.success(null)
             }
@@ -93,39 +92,24 @@ class DualmateWidgetBridgePlugin : FlutterPlugin, MethodChannel.MethodCallHandle
     }
 
     private fun refreshAllWidgets(context: Context) {
-        refreshWidgetProvider(context, "${context.packageName}.widget.now.ScheduleNowWidget")
-        refreshWidgetProvider(context, "${context.packageName}.widget.canteen.CanteenTodayWidget")
-    }
-
-    private fun refreshWidgetProvider(context: Context, providerClassName: String) {
-        try {
-            val widgetClass =
-                Class
-                    .forName(providerClassName)
-                    .asSubclass(AppWidgetProvider::class.java)
-
-            val appWidgetManager = AppWidgetManager.getInstance(context.applicationContext)
-            val component = ComponentName(context, widgetClass)
-            val widgetIds = appWidgetManager.getAppWidgetIds(component)
-            if (widgetIds.isEmpty()) {
-                return
-            }
-
-            val updateIntent = Intent(context, widgetClass).apply {
-                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, widgetIds)
-            }
-
-            context.sendBroadcast(updateIntent)
-        } catch (_: ClassNotFoundException) {
-            // Optional widget provider for this build flavor.
-        } catch (_: IllegalArgumentException) {
-            // Provider type mismatch.
+        val manager = AppWidgetManager.getInstance(context)
+        for (className in WIDGET_CLASS_NAMES) {
+            val provider = ComponentName(context.packageName, className)
+            val widgetIds = manager.getAppWidgetIds(provider)
+            if (widgetIds.isEmpty()) continue
+            val update = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                .setComponent(provider)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, widgetIds)
+            context.sendBroadcast(update)
         }
     }
 
     companion object {
         private const val CHANNEL_NAME = "com.fariszr.dualmate/widget"
+        private val WIDGET_CLASS_NAMES = listOf(
+            "com.fariszr.dualmate.widget.now.ScheduleNowWidget",
+            "com.fariszr.dualmate.widget.canteen.CanteenTodayWidget",
+        )
         private const val TAG = "DualmateWidgetBridge"
     }
 }

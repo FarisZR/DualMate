@@ -7,8 +7,6 @@ import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/dualis/model/credentials.dart';
 import 'package:dualmate/dualis/service/fake_account_dualis_scraper_decorator.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
-import 'package:dualmate/schedule/business/schedule_provider.dart';
-import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
@@ -56,8 +54,6 @@ void main() {
       final model = TimetableCustomizationViewModel(
         repository: repository,
         sourceProvider: sources,
-        scheduleProvider: c.resolve<ScheduleProvider>(),
-        entryRepository: c.resolve<ScheduleEntryRepository>(),
       );
       addTearDown(model.dispose);
       final navigator = GlobalKey<NavigatorState>();

@@ -19,13 +19,12 @@ import 'package:dualmate/date_management/model/date_search_parameters.dart';
 import 'package:dualmate/date_management/model/important_event.dart';
 import 'package:dualmate/date_management/model/important_event_section.dart';
 import 'package:dualmate/schedule/ui/viewmodels/schedule_freshness_gate.dart';
-import 'package:dualmate/schedule/service/rapla/rapla_schedule_source.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 
 class DateManagementViewModel extends BaseViewModel {
-  final ScheduleSourceProvider? timetableSourceProvider;
+  final ScheduleSourceProvider timetableSourceProvider;
   final DateEntryProvider _dateEntryProvider;
   final PreferencesProvider _preferencesProvider;
   final RaplaImportantEventsProvider _raplaImportantEventsProvider;
@@ -171,20 +170,20 @@ class DateManagementViewModel extends BaseViewModel {
   DateManagementViewModel(
     this._dateEntryProvider,
     this._preferencesProvider,
-    this._raplaImportantEventsProvider, {
+    this._raplaImportantEventsProvider,
     this.timetableSourceProvider,
-  }) {
+  ) {
     _buildYearsArray();
     _currentSelectedYear = DateTime.now().year.toString();
     _currentDateDatabase = _allDateDatabases.first;
-    timetableSourceProvider?.addDidChangeScheduleSourceCallback(
+    timetableSourceProvider.addDidChangeScheduleSourceCallback(
       _timetableChanged,
     );
   }
 
   void _timetableChanged(ScheduleSource _, bool __) {
     if (_isDisposed) return;
-    final provider = timetableSourceProvider!;
+    final provider = timetableSourceProvider;
     final identities = provider.activeSourceIdentities.toSet();
     final previousRevision = _timetableRevision;
     final unchanged =
@@ -203,13 +202,7 @@ class DateManagementViewModel extends BaseViewModel {
   }
 
   Future<bool> _hasTimetable() async {
-    final repository = timetableSourceProvider?.timetableRepository;
-    if (repository == null) {
-      return RaplaScheduleSource.isValidUrl(
-        await _preferencesProvider.getRaplaUrl(),
-      );
-    }
-    final snapshot = await repository.loadSnapshot();
+    final snapshot = await timetableSourceProvider.loadTimetables();
     if (_timetableRevision == null) {
       _timetableRevision = snapshot.revision;
       _timetableIdentities = snapshot.sources
@@ -983,7 +976,7 @@ class DateManagementViewModel extends BaseViewModel {
 
   @override
   void dispose() {
-    timetableSourceProvider?.removeDidChangeScheduleSourceCallback(
+    timetableSourceProvider.removeDidChangeScheduleSourceCallback(
       _timetableChanged,
     );
     _isDisposed = true;

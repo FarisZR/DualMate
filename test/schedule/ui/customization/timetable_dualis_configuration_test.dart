@@ -1,10 +1,7 @@
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/dualis/model/credentials.dart';
-import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
-import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
-import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
@@ -19,7 +16,6 @@ void main() {
   late _Preferences preferences;
   late _Timetables repository;
   late _Sources sources;
-  late _Entries entries;
   late TimetableCustomizationViewModel model;
   final primary = _configuration('rapla:b4', ScheduleSourceType.Rapla, true);
   final additional = _configuration('ical:b6', ScheduleSourceType.Ical, false);
@@ -35,13 +31,10 @@ void main() {
   setUp(() async {
     preferences = _Preferences();
     repository = _Timetables(preferences, [primary, additional]);
-    entries = _Entries();
-    sources = _Sources(preferences, entries, repository);
+    sources = _Sources(preferences, repository);
     model = TimetableCustomizationViewModel(
       repository: repository,
       sourceProvider: sources,
-      scheduleProvider: _ScheduleProvider(),
-      entryRepository: entries,
     );
     await model.load();
   });
@@ -71,7 +64,7 @@ void main() {
       ]);
       expect(repository.configurations.first.includes('Math'), isTrue);
       expect(repository.configurations.last.includes('Math'), isFalse);
-      expect(entries.previews.single.entries.single.sourceIdentity, dualis.id);
+      expect(repository.seededEntries.single.sourceIdentity, dualis.id);
     },
   );
 
@@ -167,6 +160,7 @@ class _Timetables implements TimetableRepository {
   final PreferencesProvider preferences;
   List<TimetableConfiguration> configurations;
   bool failSave = false;
+  List<ScheduleEntry> seededEntries = [];
   _Timetables(this.preferences, this.configurations);
   @override
   Future<List<TimetableConfiguration>> load() async => configurations;
@@ -176,9 +170,13 @@ class _Timetables implements TimetableRepository {
   @override
   Future<Map<String, List<String>>> moduleNames() async => {};
   @override
-  Future<void> save(List<TimetableConfiguration> value) async {
+  Future<void> save(
+    List<TimetableConfiguration> value, {
+    List<ScheduleEntry> seedEntries = const [],
+  }) async {
     if (failSave) throw StateError('save failed');
     configurations = List.of(value);
+    seededEntries = List.of(seedEntries);
   }
 
   @override
@@ -188,14 +186,8 @@ class _Timetables implements TimetableRepository {
 class _Sources extends ScheduleSourceProvider {
   Credentials? previewCredentials;
   bool failPreview = false;
-  _Sources(_Preferences preferences, _Entries entries, _Timetables repository)
-    : super(
-        preferences,
-        false,
-        entries,
-        _Queries(),
-        timetableRepository: repository,
-      );
+  _Sources(_Preferences preferences, _Timetables repository)
+    : super(preferences, false, repository);
   @override
   Future<ScheduleSource> createSource(
     TimetableConfiguration source, {
@@ -233,24 +225,4 @@ class _Preview implements ScheduleSource {
       [],
     );
   }
-}
-
-class _Entries implements ScheduleEntryRepository {
-  final List<Schedule> previews = [];
-  @override
-  Future<void> saveSchedule(Schedule schedule) async => previews.add(schedule);
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _Queries implements ScheduleQueryInformationRepository {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _ScheduleProvider implements ScheduleProvider {
-  @override
-  void invalidateScheduleCache() {}
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

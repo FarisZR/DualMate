@@ -1,4 +1,4 @@
-import 'package:dualmate/common/data/preferences/preferences_provider.dart';
+import 'package:dualmate/schedule/business/schedule_source_identity.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/service/ical/ical_schedule_source.dart';
@@ -8,16 +8,14 @@ import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/ui/widgets/schedule_source_change_confirmation.dart';
 
 class EnterIcalDialog extends EnterUrlDialog {
-  final PreferencesProvider _preferencesProvider;
   final ScheduleSourceProvider _scheduleSource;
-  String _previousSourceIdentity = 'none';
+  String _previousSourceIdentity = ScheduleSourceIdentity.none;
 
-  EnterIcalDialog(this._preferencesProvider, this._scheduleSource);
+  EnterIcalDialog(this._scheduleSource);
 
   @override
-  Future<String> loadUrl() {
-    return _preferencesProvider.getIcalUrl();
-  }
+  Future<String> loadUrl() async =>
+      _scheduleSource.configuredValue(ScheduleSourceType.Ical);
 
   @override
   Future saveUrl(String url) async {

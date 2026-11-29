@@ -20,92 +20,34 @@ class DateEntryRepository {
     return _rowsToDateEntries(rows);
   }
 
-  Future<List<DateEntry>> queryDateEntriesBetween(
+  Future<void> replaceDateEntries(
     String databaseName,
     String year,
-    DateTime start,
-    DateTime end,
-  ) async {
-    var rows = await _database.queryRows(
-      DateEntryEntity.tableName(),
-      where: "date>=? AND date<=? AND databaseName=? AND year=?",
-      whereArgs: [
-        start.millisecondsSinceEpoch,
-        end.millisecondsSinceEpoch,
-        databaseName,
-        year,
-      ],
+    List<DateEntry> entries,
+  ) {
+    final table = DateEntryEntity.tableName();
+    final rows = entries.map(
+      (entry) => DateEntryEntity.fromModel(entry).toMap(),
     );
-
-    return _rowsToDateEntries(rows);
-  }
-
-  Future<List<DateEntry>> queryDateEntriesAfter(
-    String databaseName,
-    String year,
-    DateTime date,
-  ) async {
-    var rows = await _database.queryRows(
-      DateEntryEntity.tableName(),
-      where: "date>=? AND databaseName=? AND year=?",
-      whereArgs: [
-        date.millisecondsSinceEpoch,
-        databaseName,
-        year,
-      ],
-    );
-
-    return _rowsToDateEntries(rows);
-  }
-
-  Future<List<DateEntry>> queryDateEntriesBefore(
-    String databaseName,
-    String year,
-    DateTime date,
-  ) async {
-    var rows = await _database.queryRows(
-      DateEntryEntity.tableName(),
-      where: "date<=? AND databaseName=? AND year=?",
-      whereArgs: [
-        date.millisecondsSinceEpoch,
-        databaseName,
-        year,
-      ],
-    );
-
-    return _rowsToDateEntries(rows);
-  }
-
-  Future saveDateEntry(DateEntry entry) async {
-    var row = DateEntryEntity.fromModel(entry).toMap();
-    await _database.insert(DateEntryEntity.tableName(), row);
-  }
-
-  Future saveDateEntries(List<DateEntry> entries) async {
-    for (var entry in entries) {
-      await saveDateEntry(entry);
-    }
-  }
-
-  Future deleteAllDateEntries(
-    String databaseName,
-    String year,
-  ) async {
-    await _database.deleteWhere(DateEntryEntity.tableName(),
-        where: "databaseName=? AND year=?",
-        whereArgs: [
-          databaseName,
-          year,
-        ]);
+    return _database.transaction((tx) async {
+      final batch = tx.batch();
+      batch.delete(
+        table,
+        where: 'databaseName=? AND year=?',
+        whereArgs: [databaseName, year],
+      );
+      for (final row in rows) {
+        batch.insert(table, row);
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   List<DateEntry> _rowsToDateEntries(List<Map<String, dynamic>> rows) {
     var dateEntries = <DateEntry>[];
 
     for (var row in rows) {
-      dateEntries.add(
-        DateEntryEntity.fromMap(row).asDateEntry(),
-      );
+      dateEntries.add(DateEntryEntity.fromMap(row).asDateEntry());
     }
 
     return dateEntries;

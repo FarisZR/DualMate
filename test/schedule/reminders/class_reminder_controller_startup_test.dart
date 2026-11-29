@@ -7,9 +7,7 @@ import 'package:dualmate/common/ui/notification_api.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
-import 'package:dualmate/schedule/data/schedule_filter_repository.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
-import 'package:dualmate/schedule/data/timetable_repository.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
@@ -22,6 +20,8 @@ import 'package:dualmate/schedule/reminders/reminder_sync_queue.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../schedule_test_data.dart';
+
 void main() {
   test(
     'cold startup retains persisted timetable rules before source setup',
@@ -30,9 +30,15 @@ void main() {
       final source = ScheduleSourceProvider(
         _FakePreferencesProvider(),
         false,
-        _FakeScheduleEntryRepository(),
-        _FakeScheduleQueryInformationRepository(),
-        timetableRepository: _SavedTimetables(),
+        TestTimetables([
+          for (final id in ['rapla:a', 'ical:b'])
+            TimetableConfiguration(
+              id: id,
+              label: id,
+              type: ScheduleSourceType.Ical,
+              value: 'https://example.com/$id.ics',
+            ),
+        ]),
       );
       expect(source.activeSourceIdentities, isEmpty);
       final controller = ClassReminderController(
@@ -555,21 +561,6 @@ void main() {
   });
 }
 
-class _SavedTimetables implements TimetableRepository {
-  @override
-  Future<List<TimetableConfiguration>> load() async => [
-    for (final id in ['rapla:a', 'ical:b'])
-      TimetableConfiguration(
-        id: id,
-        label: id,
-        type: ScheduleSourceType.Ical,
-        value: 'https://example.com/$id.ics',
-      ),
-  ];
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 class _ColdReminderRepository extends _MemoryReminderRepository {
   final List<String> cleared = [];
   final List<String> loaded = [];
@@ -780,6 +771,10 @@ class _MemoryReminderRepository extends ClassReminderRepository {
   int manifestWindowReads = 0;
 
   @override
+  Future<Set<String>> loadSourceIdentities() async =>
+      rules.map((rule) => rule.sourceIdentity).toSet();
+
+  @override
   Future<ExpiredReminderDeletionCount> deleteExpired(DateTime now) async {
     return const ExpiredReminderDeletionCount(oneTimeRules: 0, manifestRows: 0);
   }
@@ -827,7 +822,7 @@ class _FakeScheduleProvider extends ScheduleProvider {
         _FakeScheduleEntryRepository(),
         _FakeScheduleQueryInformationRepository(),
         _FakePreferencesProvider(),
-        _FakeScheduleFilterRepository(),
+        TestTimetables(),
       );
 
   @override
@@ -849,13 +844,18 @@ class _TrackingScheduleProvider extends _FakeScheduleProvider {
 }
 
 class _FakeScheduleSourceProvider extends ScheduleSourceProvider {
+  static final _source = TimetableConfiguration(
+    id: 'rapla:a',
+    label: 'A',
+    type: ScheduleSourceType.Rapla,
+    value: 'https://rapla.example/rapla?key=a',
+    includeAll: true,
+  );
+
   _FakeScheduleSourceProvider()
-    : super(
-        _FakePreferencesProvider(),
-        false,
-        _FakeScheduleEntryRepository(),
-        _FakeScheduleQueryInformationRepository(),
-      );
+    : super(_FakePreferencesProvider(), false, TestTimetables([_source])) {
+    timetables = [_source];
+  }
 
   @override
   String get currentSourceIdentity => 'rapla:a';
@@ -879,9 +879,6 @@ class _FakeScheduleEntryRepository extends Fake
 
 class _FakeScheduleQueryInformationRepository extends Fake
     implements ScheduleQueryInformationRepository {}
-
-class _FakeScheduleFilterRepository extends Fake
-    implements ScheduleFilterRepository {}
 
 class _UnusedDatabaseAccess extends DatabaseAccess {}
 
@@ -951,6 +948,12 @@ class _TrackingReminderRepository extends ClassReminderRepository {
   }) : rules = rules ?? <ClassReminderRule>[],
        manifest = manifest ?? <ScheduledClassNotification>[],
        super(_UnusedDatabaseAccess());
+
+  @override
+  Future<Set<String>> loadSourceIdentities() async => {
+    for (final rule in rules) rule.sourceIdentity,
+    for (final row in manifest) row.sourceIdentity,
+  };
 
   @override
   Future<List<ClassReminderRule>> loadRelevantRules({

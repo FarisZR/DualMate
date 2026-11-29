@@ -1,7 +1,7 @@
 package com.fariszr.dualmate.widget
 
 import org.threeten.bp.LocalDate
-import org.threeten.bp.LocalDateTime
+import org.threeten.bp.Instant
 import kotlin.math.max
 import kotlin.math.min
 
@@ -100,9 +100,9 @@ object MultiDayWidgetHelper {
     }
 
     fun resolveItemState(
-        start: LocalDateTime,
-        end: LocalDateTime,
-        now: LocalDateTime
+        start: Instant,
+        end: Instant,
+        now: Instant
     ): WidgetItemState {
         return when {
             now.isAfter(end) -> WidgetItemState.PAST

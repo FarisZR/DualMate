@@ -11,12 +11,8 @@ import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:dualmate/schedule/business/schedule_filter.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
-import 'package:dualmate/schedule/data/schedule_filter_repository.dart';
 
-///
-/// Initializes the background scheduler and schedules all tasks.
-/// Note: More or less reliable background scheduling only works on android
-///
+/// Reliable background scheduling only works on Android.
 class BackgroundInitialize {
   final WorkSchedulerService Function()? _schedulerFactory;
 
@@ -53,14 +49,7 @@ class BackgroundInitialize {
         container.resolve(),
         container.resolve(),
         container.resolve(),
-        scheduleFilter: container.isRegistered<ScheduleFilterRepository>()
-            ? ScheduleFilter(
-                container.resolve(),
-                timetables: container.isRegistered<TimetableRepository>()
-                    ? container.resolve<TimetableRepository>()
-                    : null,
-              )
-            : null,
+        ScheduleFilter(container.resolve<TimetableRepository>()),
       ),
     ];
 

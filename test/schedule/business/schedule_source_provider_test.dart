@@ -1,7 +1,7 @@
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
+import 'package:dualmate/schedule/business/schedule_source_identity.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
-import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
-import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
+import 'package:dualmate/schedule/model/schedule_query_information.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
@@ -11,6 +11,8 @@ import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../schedule_test_data.dart';
 
 void main() {
   test(
@@ -82,21 +84,73 @@ void main() {
       expect(notified, [same(fixture)]);
     },
   );
+  test(
+    'choosing an additional timetable as primary keeps its module choices',
+    () async {
+      const primaryUrl = 'https://example.com/primary.ics';
+      const secondaryUrl = 'https://example.com/secondary.ics';
+      final secondary = TimetableConfiguration(
+        id: ScheduleSourceIdentity.create(
+          ScheduleSourceType.Ical,
+          secondaryUrl,
+        ),
+        label: 'B6',
+        type: ScheduleSourceType.Ical,
+        value: secondaryUrl,
+        exceptions: {'Math'},
+      );
+      final configs = _Timetables([
+        TimetableConfiguration(
+          id: ScheduleSourceIdentity.create(
+            ScheduleSourceType.Ical,
+            primaryUrl,
+          ),
+          label: 'B4',
+          type: ScheduleSourceType.Ical,
+          value: primaryUrl,
+          includeAll: true,
+        ),
+        secondary,
+      ]);
+
+      await _provider(configs).setupForIcal(secondaryUrl);
+
+      final primary = configs.configurations.first;
+      expect(primary.id, secondary.id);
+      expect(primary.label, 'B6');
+      expect(primary.includes('Math'), isTrue);
+      expect(primary.includes('Physics'), isFalse);
+    },
+  );
+
   group('clearScheduleCache', () {
     test('deletes entries and query information', () async {
-      final entryRepo = _RecordingEntryRepository();
-      final queryRepo = _RecordingQueryInformationRepository();
-      final provider = ScheduleSourceProvider(
-        _FakePreferencesProvider(),
-        false,
-        entryRepo,
-        queryRepo,
+      final stack = await ScheduleTestStack.open(_Fixture());
+      final start = DateTime(2026, 11, 23);
+      final end = DateTime(2026, 11, 30);
+      await insertScheduleRows(stack.access, [
+        ScheduleEntry(
+          start: start,
+          end: start.add(const Duration(hours: 1)),
+          title: 'Math',
+          details: '',
+          professor: '',
+          room: '',
+          type: ScheduleEntryType.Class,
+          sourceIdentity: ScheduleTestStack.sourceId,
+        ),
+      ], coverage: ScheduleQueryInformation(start, end, start));
+
+      await stack.sources.clearScheduleCache();
+
+      expect(
+        (await stack.provider.getUnfilteredCachedSchedule(start, end)).entries,
+        isEmpty,
       );
-
-      await provider.clearScheduleCache();
-
-      expect(entryRepo.deleteAllCalls, 1);
-      expect(queryRepo.deleteAllCalls, 1);
+      expect(
+        await stack.provider.getLastQueryTimeForWindow(start, end),
+        isNull,
+      );
     });
   });
 
@@ -105,8 +159,7 @@ void main() {
         ScheduleSourceProvider(
           _FakePreferencesProvider(),
           false,
-          _RecordingEntryRepository(),
-          _RecordingQueryInformationRepository(),
+          _Timetables([]),
         );
 
     test('reports no change for None type with empty value', () {
@@ -237,42 +290,40 @@ void main() {
       },
     );
 
-    test('serializes overlapping visibility updates without losing either', () async {
-      final primary = TimetableConfiguration(
-        id: 'rapla:b4',
-        label: 'TINF25B4',
-        type: ScheduleSourceType.Rapla,
-        value: 'https://example.com/rapla?key=b4',
-        includeAll: true,
-      );
-      final configs = _Timetables([primary]);
-      final provider = _provider(configs);
+    test(
+      'serializes overlapping visibility updates without losing either',
+      () async {
+        final primary = TimetableConfiguration(
+          id: 'rapla:b4',
+          label: 'TINF25B4',
+          type: ScheduleSourceType.Rapla,
+          value: 'https://example.com/rapla?key=b4',
+          includeAll: true,
+        );
+        final configs = _Timetables([primary]);
+        final provider = _provider(configs);
 
-      final results = await Future.wait([
-        provider.setModuleIncluded(
-          makeEntry('Math', sourceIdentity: 'rapla:b4'),
-          false,
-        ),
-        provider.setModuleIncluded(
-          makeEntry('Physics', sourceIdentity: 'rapla:b4'),
-          false,
-        ),
-      ]);
+        final results = await Future.wait([
+          provider.setModuleIncluded(
+            makeEntry('Math', sourceIdentity: 'rapla:b4'),
+            false,
+          ),
+          provider.setModuleIncluded(
+            makeEntry('Physics', sourceIdentity: 'rapla:b4'),
+            false,
+          ),
+        ]);
 
-      expect(results, [true, true]);
-      expect(configs.configurations.single.includes('Math'), isFalse);
-      expect(configs.configurations.single.includes('Physics'), isFalse);
-    });
+        expect(results, [true, true]);
+        expect(configs.configurations.single.includes('Math'), isFalse);
+        expect(configs.configurations.single.includes('Physics'), isFalse);
+      },
+    );
   });
 }
 
-ScheduleSourceProvider _provider(_Timetables configs) => ScheduleSourceProvider(
-  _FakePreferencesProvider(),
-  true,
-  _RecordingEntryRepository(),
-  _RecordingQueryInformationRepository(),
-  timetableRepository: configs,
-);
+ScheduleSourceProvider _provider(_Timetables configs) =>
+    ScheduleSourceProvider(_FakePreferencesProvider(), true, configs);
 TimetableConfiguration _configuration(ScheduleSourceType type, String value) =>
     TimetableConfiguration(
       id: type.name,
@@ -291,10 +342,14 @@ class _Timetables implements TimetableRepository {
   Future<TimetableSnapshot> loadSnapshot() async =>
       TimetableSnapshot(configurations, 1);
   @override
-  Future<void> save(List<TimetableConfiguration> value) async {
+  Future<void> save(
+    List<TimetableConfiguration> value, {
+    List<ScheduleEntry> seedEntries = const [],
+  }) async {
     saveCalls += 1;
     configurations = value;
   }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -311,31 +366,6 @@ class _Fixture implements ScheduleSource {
 }
 
 class _FakePreferencesProvider implements PreferencesProvider {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _RecordingEntryRepository implements ScheduleEntryRepository {
-  int deleteAllCalls = 0;
-
-  @override
-  Future<void> deleteAllScheduleEntries() async {
-    deleteAllCalls += 1;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _RecordingQueryInformationRepository
-    implements ScheduleQueryInformationRepository {
-  int deleteAllCalls = 0;
-
-  @override
-  Future<void> deleteAllQueryInformation() async {
-    deleteAllCalls += 1;
-  }
-
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

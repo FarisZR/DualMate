@@ -5,6 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.threeten.bp.LocalDate
 import org.threeten.bp.LocalDateTime
+import org.threeten.bp.ZoneOffset
 
 class MultiDayWidgetHelperTest {
     private val metrics = MultiDayWidgetHelper.RowMetrics(
@@ -122,20 +123,20 @@ class MultiDayWidgetHelperTest {
 
     @Test
     fun resolveItemState_respectsPastCurrentFuture() {
-        val start = LocalDateTime.of(2026, 1, 21, 9, 0)
-        val end = LocalDateTime.of(2026, 1, 21, 10, 0)
+        val start = LocalDateTime.of(2026, 1, 21, 9, 0).toInstant(ZoneOffset.UTC)
+        val end = LocalDateTime.of(2026, 1, 21, 10, 0).toInstant(ZoneOffset.UTC)
 
         assertEquals(
             WidgetItemState.FUTURE,
-            MultiDayWidgetHelper.resolveItemState(start, end, LocalDateTime.of(2026, 1, 21, 8, 0))
+            MultiDayWidgetHelper.resolveItemState(start, end, LocalDateTime.of(2026, 1, 21, 8, 0).toInstant(ZoneOffset.UTC))
         )
         assertEquals(
             WidgetItemState.CURRENT,
-            MultiDayWidgetHelper.resolveItemState(start, end, LocalDateTime.of(2026, 1, 21, 9, 30))
+            MultiDayWidgetHelper.resolveItemState(start, end, LocalDateTime.of(2026, 1, 21, 9, 30).toInstant(ZoneOffset.UTC))
         )
         assertEquals(
             WidgetItemState.PAST,
-            MultiDayWidgetHelper.resolveItemState(start, end, LocalDateTime.of(2026, 1, 21, 10, 30))
+            MultiDayWidgetHelper.resolveItemState(start, end, LocalDateTime.of(2026, 1, 21, 10, 30).toInstant(ZoneOffset.UTC))
         )
     }
 }

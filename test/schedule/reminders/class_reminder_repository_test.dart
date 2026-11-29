@@ -2,212 +2,133 @@ import 'package:dualmate/common/data/database_access.dart';
 import 'package:dualmate/schedule/reminders/class_reminder.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
-  group('ClassReminderRepository', () {
-    test('loads recurring and upcoming one-time rules in one query', () async {
-      final database = _RecordingDatabase()
-        ..queryResult = [
-          {
-            'id': 'recurring',
-            'scope': 1,
-            'canonicalTitle': 'Recht',
-            'offsetMinutes': 15,
-            'sourceIdentity': 'rapla:a',
-            'occurrenceStart': null,
-            'occurrenceEnd': null,
-          },
-          {
-            'id': 'one-time',
-            'scope': 0,
-            'canonicalTitle': 'Mathematik',
-            'offsetMinutes': 30,
-            'sourceIdentity': 'rapla:a',
-            'occurrenceStart': DateTime(2026, 7, 21, 9).millisecondsSinceEpoch,
-            'occurrenceEnd': DateTime(2026, 7, 21, 11).millisecondsSinceEpoch,
-          },
-        ];
-      final repository = ClassReminderRepository(database);
+  late Database db;
+  late ClassReminderRepository repository;
+  final now = DateTime(2026, 7, 20, 10);
+  final later = now.add(const Duration(days: 1));
 
+  setUpAll(sqfliteFfiInit);
+  setUp(() async {
+    db = await DatabaseAccess.open(
+      inMemoryDatabasePath,
+      factory: databaseFactoryFfi,
+    );
+    repository = ClassReminderRepository(DatabaseAccess(database: db));
+  });
+  tearDown(() => db.close());
+
+  ClassReminderRule rule(
+    String id, {
+    DateTime? start,
+    String source = 'rapla:a',
+  }) {
+    return ClassReminderRule(
+      id: id,
+      scope: start == null
+          ? ClassReminderScope.recurring
+          : ClassReminderScope.oneTime,
+      canonicalTitle: 'Mathematik',
+      offset: const Duration(minutes: 15),
+      sourceIdentity: source,
+      occurrenceStart: start,
+      occurrenceEnd: start?.add(const Duration(hours: 1)),
+    );
+  }
+
+  ScheduledClassNotification notification(String id, DateTime start) {
+    return ScheduledClassNotification(
+      ruleId: id,
+      occurrenceIdentity: 'occurrence',
+      sourceIdentity: 'rapla:a',
+      notificationId: 42,
+      scheduledTime: start.subtract(const Duration(minutes: 15)),
+      classStart: start,
+      contentFingerprint: 'fingerprint',
+    );
+  }
+
+  test(
+    'expiry removes past occurrence data and keeps recurring rules',
+    () async {
+      for (final entry in [
+        rule('expired', start: now),
+        rule('upcoming', start: later),
+        rule('recurring'),
+        rule('unrelated', source: 'ical:b'),
+      ]) {
+        await repository.saveRule(entry);
+      }
+      await repository.applyManifestChanges(
+        upserts: [
+          notification('expired', now),
+          notification('upcoming', later),
+        ],
+        removals: [],
+      );
+
+      final result = await repository.deleteExpired(now);
+
+      expect(result.oneTimeRules, 1);
+      expect(result.manifestRows, 1);
       final rules = await repository.loadRelevantRules(
         sourceIdentity: 'rapla:a',
-        now: DateTime(2026, 7, 20),
+        now: now,
       );
+      expect(
+        rules.map((entry) => entry.id),
+        unorderedEquals(['upcoming', 'recurring']),
+      );
+      expect(
+        (await repository.loadManifestForSource('rapla:a')).single.ruleId,
+        'upcoming',
+      );
+    },
+  );
 
-      expect(rules, hasLength(2));
-      expect(rules.first.scope, ClassReminderScope.recurring);
-      expect(database.queries, hasLength(1));
-      expect(database.queries.single.where, contains('sourceIdentity=?'));
-      expect(database.queries.single.where, contains('occurrenceStart>?'));
-    });
+  test('source cleanup preserves rules if manifest deletion fails', () async {
+    await repository.saveRule(rule('recurring'));
+    await repository.applyManifestChanges(
+      upserts: [notification('recurring', later)],
+      removals: [],
+    );
+    await db.execute("""
+      CREATE TRIGGER reject_manifest_delete BEFORE DELETE ON ScheduledClassNotifications
+      BEGIN SELECT RAISE(ABORT, 'test rejection'); END
+    """);
 
-    test(
-      'cleanup bulk-deletes past occurrence data and keeps recurring rules',
-      () async {
-        final database = _RecordingDatabase()..deleteResults.addAll([2, 3]);
-        final repository = ClassReminderRepository(database);
-        final now = DateTime(2026, 7, 20, 10);
-
-        final result = await repository.deleteExpired(now);
-
-        expect(result.oneTimeRules, 2);
-        expect(result.manifestRows, 3);
-        expect(database.deletes, hasLength(2));
-        expect(database.deletes.first.where, 'scope=? AND occurrenceStart<=?');
-        expect(database.deletes.first.whereArgs, [
-          0,
-          now.millisecondsSinceEpoch,
-        ]);
-        expect(database.deletes.last.where, 'classStart<=?');
-      },
+    await expectLater(
+      repository.clearSource('rapla:a'),
+      throwsA(isA<DatabaseException>()),
     );
 
-    test('manifest changes are persisted with bulk operations', () async {
-      final database = _RecordingDatabase();
-      final repository = ClassReminderRepository(database);
-      final row = ScheduledClassNotification(
-        ruleId: 'rule',
-        occurrenceIdentity: 'occurrence',
-        sourceIdentity: 'rapla:a',
-        notificationId: 42,
-        scheduledTime: DateTime(2026, 7, 21, 8, 45),
-        classStart: DateTime(2026, 7, 21, 9),
-        contentFingerprint: 'fingerprint',
-      );
-
-      final old = ScheduledClassNotification(
-        ruleId: 'old-rule',
-        occurrenceIdentity: 'old-occurrence',
-        sourceIdentity: 'rapla:a',
-        notificationId: 41,
-        scheduledTime: DateTime(2026, 7, 20, 8, 45),
-        classStart: DateTime(2026, 7, 20, 9),
-        contentFingerprint: 'old',
-      );
-
-      await repository.applyManifestChanges(upserts: [row], removals: [old]);
-
-      expect(database.batch.inserts, hasLength(1));
-      expect(database.batch.deletes.single.where, contains('ruleId=?'));
-      expect(database.batch.deletes.single.whereArgs, [
-        'old-rule',
-        'old-occurrence',
-      ]);
-    });
+    expect(
+      await repository.loadRelevantRules(sourceIdentity: 'rapla:a', now: now),
+      hasLength(1),
+    );
+    expect(await repository.loadManifestForSource('rapla:a'), hasLength(1));
   });
-}
 
-class _QueryCall {
-  final String table;
-  final String? where;
-  final List<dynamic>? whereArgs;
+  test('manifest replacement removes only the matching occurrence', () async {
+    final earlier = notification('previous', now);
+    final upcoming = notification('retained', later);
+    final added = notification('new', later);
+    await repository.applyManifestChanges(
+      upserts: [earlier, upcoming],
+      removals: [],
+    );
 
-  _QueryCall(this.table, this.where, this.whereArgs);
-}
+    await repository.applyManifestChanges(
+      upserts: [added],
+      removals: [earlier],
+    );
 
-class _DeleteCall {
-  final String table;
-  final String? where;
-  final List<dynamic>? whereArgs;
-
-  _DeleteCall(this.table, this.where, this.whereArgs);
-}
-
-class _ReplaceBatchCall {
-  final String table;
-  final List<Map<String, dynamic>> rows;
-
-  _ReplaceBatchCall(this.table, this.rows);
-}
-
-class _RecordingDatabase extends DatabaseAccess {
-  List<Map<String, dynamic>> queryResult = [];
-  final List<int> deleteResults = [];
-  final List<_QueryCall> queries = [];
-  final List<_DeleteCall> deletes = [];
-  final List<_ReplaceBatchCall> replaceBatches = [];
-  final _RecordingBatch batch = _RecordingBatch();
-
-  @override
-  Future<T> transaction<T>(
-    Future<T> Function(DatabaseExecutor executor) action,
-  ) => action(_RecordingExecutor(batch));
-
-  @override
-  Future<List<Map<String, dynamic>>> queryRows(
-    String table, {
-    bool? distinct,
-    List<String>? columns,
-    String? where,
-    List<dynamic>? whereArgs,
-    String? groupBy,
-    String? having,
-    String? orderBy,
-    int? limit,
-    int? offset,
-  }) async {
-    queries.add(_QueryCall(table, where, whereArgs));
-    return queryResult;
-  }
-
-  @override
-  Future<int> deleteWhere(
-    String table, {
-    String? where,
-    List<dynamic>? whereArgs,
-  }) async {
-    deletes.add(_DeleteCall(table, where, whereArgs));
-    return deleteResults.isEmpty ? 0 : deleteResults.removeAt(0);
-  }
-
-  @override
-  Future<void> insertOrReplaceBatch(
-    String table,
-    List<Map<String, dynamic>> rows,
-  ) async {
-    replaceBatches.add(_ReplaceBatchCall(table, rows));
-  }
-}
-
-class _RecordingExecutor implements DatabaseExecutor {
-  final _RecordingBatch recordingBatch;
-
-  _RecordingExecutor(this.recordingBatch);
-
-  @override
-  Batch batch() => recordingBatch;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _RecordingBatch implements Batch {
-  final List<_DeleteCall> deletes = [];
-  final List<Map<String, dynamic>> inserts = [];
-
-  @override
-  void delete(String table, {String? where, List<Object?>? whereArgs}) {
-    deletes.add(_DeleteCall(table, where, whereArgs));
-  }
-
-  @override
-  void insert(
-    String table,
-    Map<String, Object?> values, {
-    String? nullColumnHack,
-    ConflictAlgorithm? conflictAlgorithm,
-  }) {
-    inserts.add(values);
-  }
-
-  @override
-  Future<List<Object?>> commit({
-    bool? exclusive,
-    bool? noResult,
-    bool? continueOnError,
-  }) async => [];
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+    final manifest = await repository.loadManifestForSource('rapla:a');
+    expect(
+      manifest.map((row) => row.ruleId),
+      unorderedEquals(['new', 'retained']),
+    );
+  });
 }

@@ -5,7 +5,7 @@ import android.widget.AdapterView
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import org.threeten.bp.LocalDate
-import org.threeten.bp.LocalDateTime
+import org.threeten.bp.Instant
 
 abstract class MultiDayViewsFactory<T>(
     protected val context: Context,
@@ -48,7 +48,7 @@ abstract class MultiDayViewsFactory<T>(
             return views
         }
 
-        val now = LocalDateTime.now()
+        val now = Instant.now()
         visibleItems.items.forEach { item ->
             views.addView(getRowItemsContainerId(), buildItemView(item, getItemState(item, now)))
         }
@@ -84,7 +84,7 @@ abstract class MultiDayViewsFactory<T>(
     protected abstract fun buildItemView(item: T, state: WidgetItemState): RemoteViews
     protected abstract fun buildOverflowView(date: LocalDate, overflowCount: Int): RemoteViews
     protected abstract fun buildEmptyView(isToday: Boolean, isDataUnavailable: Boolean): RemoteViews
-    protected abstract fun getItemState(item: T, now: LocalDateTime): WidgetItemState
+    protected abstract fun getItemState(item: T, now: Instant): WidgetItemState
     protected abstract fun loadItemsForWeek(
         startDate: LocalDate,
         endDate: LocalDate

@@ -1,7 +1,5 @@
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/logging/analytics.dart';
-import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
-import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/business/schedule_source_identity.dart';
 import 'package:dualmate/schedule/service/dualis/dualis_schedule_source.dart';
@@ -11,7 +9,6 @@ import 'package:dualmate/schedule/service/invalid_schedule_source.dart';
 import 'package:dualmate/schedule/service/isolate_schedule_source_decorator.dart';
 import 'package:dualmate/schedule/service/rapla/rapla_schedule_source.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
-import 'package:dualmate/schedule/ui/weeklyschedule/filter/filter_view_model.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
@@ -35,21 +32,27 @@ typedef OnDidChangeScheduleSource = void Function(
 class ScheduleSourceProvider {
   final bool _appRunningInBackground;
   final PreferencesProvider _preferencesProvider;
-  final ScheduleEntryRepository _scheduleEntryRepository;
-  final ScheduleQueryInformationRepository _scheduleQueryInformationRepository;
 
   ScheduleSource _currentScheduleSource = InvalidScheduleSource();
   ScheduleSource? _performanceFixtureSource;
   ScheduleSourceType _currentScheduleSourceType = ScheduleSourceType.None;
-  String _currentSourceIdentity = 'none';
+  String _currentSourceIdentity = ScheduleSourceIdentity.none;
   int _sourceGeneration = 0;
-  int configurationRevision = 0;
+  int _configurationRevision = 0;
+  int get configurationRevision => _configurationRevision;
   final Mutex _configurationMutex = Mutex();
-  final TimetableRepository? timetableRepository;
+  final TimetableRepository _timetableRepository;
   List<TimetableConfiguration> timetables = const [];
-  List<String> get activeSourceIdentities => timetables.isEmpty
-      ? (currentSourceIdentity == 'none' ? [] : [currentSourceIdentity])
-      : timetables.map((s) => s.id).toList();
+  List<String> get activeSourceIdentities =>
+      timetables.map((s) => s.id).toList();
+
+  /// The URL or account of the first configured timetable of [type].
+  Future<String> configuredValue(ScheduleSourceType type) async =>
+      (await loadTimetables()).sources
+          .where((source) => source.type == type)
+          .firstOrNull
+          ?.value ??
+      '';
   String identityForEntry(ScheduleEntry entry) => entry.sourceIdentity.isEmpty
       ? currentSourceIdentity
       : entry.sourceIdentity;
@@ -65,82 +68,42 @@ class ScheduleSourceProvider {
   ScheduleSourceProvider(
     this._preferencesProvider,
     this._appRunningInBackground,
-    this._scheduleEntryRepository,
-    this._scheduleQueryInformationRepository, {
-    this.timetableRepository,
-  });
+    this._timetableRepository,
+  );
 
-  Future<bool> setupScheduleSource() async {
-    if (timetableRepository != null) {
-      final snapshot = await timetableRepository!.loadSnapshot();
-      timetables = snapshot.sources;
-      configurationRevision = snapshot.revision;
-      final sources = <String, ScheduleSource>{};
-      for (final config in timetables) {
-        sources[config.id] = await createSource(config);
-      }
-      _currentScheduleSource =
-          sources.isEmpty ||
-              sources.values.any((source) => source is InvalidScheduleSource)
-          ? InvalidScheduleSource()
-          : _performanceFixtureSource ?? CombinedScheduleSource(sources);
-      _currentScheduleSourceType = timetables.isEmpty
-          ? ScheduleSourceType.None
-          : timetables.first.type;
-      final identity = timetables.isEmpty ? 'none' : timetables.first.id;
-      if (_currentSourceIdentity != identity) {
-        _sourceGeneration++;
-      }
-      _currentSourceIdentity = identity;
-      for (final callback in _onDidChangeScheduleSourceCallbacks) {
-        callback(_currentScheduleSource, didSetupCorrectly());
-      }
-      return didSetupCorrectly();
+  /// The persisted configuration, also before [setupScheduleSource] ran.
+  Future<TimetableSnapshot> loadTimetables() =>
+      _timetableRepository.loadSnapshot();
+
+  Future<bool> setupScheduleSource() =>
+      _configurationMutex.protect(_setupScheduleSourceLocked);
+
+  Future<bool> _setupScheduleSourceLocked() async {
+    final snapshot = await _timetableRepository.loadSnapshot();
+    final sources = <String, ScheduleSource>{};
+    for (final config in snapshot.sources) {
+      sources[config.id] = await createSource(config);
     }
-    var scheduleSourceType = await _getScheduleSourceType();
-
-    ScheduleSource scheduleSource = InvalidScheduleSource();
-
-    final initializer = {
-      ScheduleSourceType.Dualis: () async => await _dualisScheduleSource(),
-      ScheduleSourceType.Rapla: () async => await _raplaScheduleSource(),
-      ScheduleSourceType.Ical: () async => await _icalScheduleSource(),
-    };
-
-    var init = initializer[scheduleSourceType];
-    if (init != null) {
-      scheduleSource = await init();
+    if (_configurationRevision != snapshot.revision) _sourceGeneration++;
+    _configurationRevision = snapshot.revision;
+    timetables = snapshot.sources;
+    _currentScheduleSource =
+        sources.isEmpty ||
+            sources.values.any((source) => source is InvalidScheduleSource)
+        ? InvalidScheduleSource()
+        : _performanceFixtureSource ?? CombinedScheduleSource(sources);
+    _currentScheduleSourceType = timetables.isEmpty
+        ? ScheduleSourceType.None
+        : timetables.first.type;
+    final identity = timetables.isEmpty
+        ? ScheduleSourceIdentity.none
+        : timetables.first.id;
+    if (_currentSourceIdentity != identity) {
+      _sourceGeneration++;
     }
-
-    _currentScheduleSource = scheduleSource is InvalidScheduleSource
-        ? scheduleSource
-        : _performanceFixtureSource ?? scheduleSource;
-    _currentScheduleSourceType = didSetupCorrectly()
-        ? scheduleSourceType
-        : ScheduleSourceType.None;
-    final nextIdentity = didSetupCorrectly()
-        ? await _configuredSourceIdentity(scheduleSourceType)
-        : 'none';
-    if (_currentSourceIdentity != nextIdentity) {
-      _currentSourceIdentity = nextIdentity;
-      _sourceGeneration += 1;
-    }
-
-    var success = didSetupCorrectly();
-
-    _onDidChangeScheduleSourceCallbacks.forEach((element) {
-      element(_currentScheduleSource, success);
-    });
-
-    return success;
-  }
-
-  Future<ScheduleSourceType> _getScheduleSourceType() async {
-    var type = await _preferencesProvider.getScheduleSourceType();
-
-    var scheduleSourceType = ScheduleSourceType.values[type];
-
-    return scheduleSourceType;
+    _currentSourceIdentity = identity;
+    fireScheduleSourceChanged();
+    return didSetupCorrectly();
   }
 
   Future<ScheduleSource> _dualisScheduleSource({
@@ -153,36 +116,10 @@ class ScheduleSourceProvider {
 
     if (credentials.allFieldsFilled()) {
       await dualis.setLoginCredentials(credentials);
-      FilterViewModel.invalidateCache();
       return ErrorReportScheduleSourceDecorator(dualis);
     } else {
       return InvalidScheduleSource();
     }
-  }
-
-  Future<ScheduleSource> _raplaScheduleSource() async {
-    var raplaUrl = await _preferencesProvider.getRaplaUrl();
-
-    var rapla = RaplaScheduleSource();
-    var urlValid = RaplaScheduleSource.isValidUrl(raplaUrl);
-
-    if (urlValid) {
-      rapla.setEndpointUrl(raplaUrl);
-
-      ScheduleSource source = ErrorReportScheduleSourceDecorator(rapla);
-
-      if (!_appRunningInBackground) {
-        source = IsolateScheduleSourceDecorator(source);
-      }
-      return source;
-    }
-
-    return InvalidScheduleSource();
-  }
-
-  Future<ScheduleSource> _icalScheduleSource() async {
-    var url = await _preferencesProvider.getIcalUrl();
-    return _scheduleSourceFromIcalUrl(url);
   }
 
   Future<ScheduleSource> _scheduleSourceFromIcalUrl(String url) async {
@@ -201,77 +138,34 @@ class ScheduleSourceProvider {
     return InvalidScheduleSource();
   }
 
-  Future<String> _configuredSourceIdentity(ScheduleSourceType type) async {
-    final configuredValue = switch (type) {
-      ScheduleSourceType.Rapla => await _preferencesProvider.getRaplaUrl(),
-      ScheduleSourceType.Ical => await _preferencesProvider.getIcalUrl(),
-      ScheduleSourceType.Dualis =>
-        (await _preferencesProvider.loadDualisCredentials()).username,
-      ScheduleSourceType.None => '',
-    };
-    return ScheduleSourceIdentity.create(type, configuredValue);
-  }
-
   bool wouldChangeTo(ScheduleSourceType type, String configuredValue) {
     final String nextIdentity;
     if (type == ScheduleSourceType.None || configuredValue.trim().isEmpty) {
-      nextIdentity = 'none';
+      nextIdentity = ScheduleSourceIdentity.none;
     } else {
       nextIdentity = ScheduleSourceIdentity.create(type, configuredValue);
     }
     return nextIdentity != _currentSourceIdentity;
   }
 
-  /// Onboarding stores the Rapla URL first and defers full source setup plus
-  /// cache clearing to post-onboarding initialization. Other setup flows run
-  /// after onboarding and therefore keep the default immediate setup behavior.
-  Future<void> setupForRapla(
-    String url, {
-    bool clearCachedEntries = true,
-    bool setupSource = true,
-  }) async {
-    await _preferencesProvider.setRaplaUrl(url);
-    await _preferencesProvider.setScheduleSourceType(
-      ScheduleSourceType.Rapla.index,
-    );
-    await _replacePrimary(ScheduleSourceType.Rapla, url, url);
-
-    if (clearCachedEntries) {
-      await _clearEntryCache();
-    }
-    if (setupSource) {
-      await setupScheduleSource();
-    }
-
+  Future<void> setupForRapla(String url) async {
+    await _replacePrimary(ScheduleSourceType.Rapla, url);
     await analytics.setUserProperty(name: "schedule_source", value: "Rapla");
   }
 
   Future<void> setupForDualis() async {
-    await _preferencesProvider.setScheduleSourceType(
-      ScheduleSourceType.Dualis.index,
-    );
     final username =
         (await _preferencesProvider.loadDualisCredentials()).username;
-    await _replacePrimary(ScheduleSourceType.Dualis, username, username);
-
-    await _clearEntryCache();
-    await setupScheduleSource();
-
+    await _replacePrimary(ScheduleSourceType.Dualis, username);
     await analytics.setUserProperty(name: "schedule_source", value: "Dualis");
   }
 
   Future<void> setupForIcal(String url) async {
-    await _preferencesProvider.setIcalUrl(url);
-    await _preferencesProvider.setScheduleSourceType(
-      ScheduleSourceType.Ical.index,
-    );
-    await _replacePrimary(ScheduleSourceType.Ical, url, url);
-
-    await _clearEntryCache();
-    await setupScheduleSource();
-
+    await _replacePrimary(ScheduleSourceType.Ical, url);
     await analytics.setUserProperty(name: "schedule_source", value: "Ical");
   }
+
+  Future<void> setupWithoutSchedule() => saveTimetables([]);
 
   bool didSetupCorrectly() {
     return !(_currentScheduleSource is InvalidScheduleSource);
@@ -296,10 +190,8 @@ class ScheduleSourceProvider {
   }
 
   Future<bool> setModuleIncluded(ScheduleEntry entry, bool included) async {
-    final repository = timetableRepository;
-    if (repository == null) return false;
     final changed = await _configurationMutex.protect(() async {
-      final sources = await repository.load();
+      final sources = await _timetableRepository.load();
       final target = _sourceForEntry(sources, entry);
       if (target == null || target.includes(entry.title) == included) {
         return false;
@@ -310,12 +202,10 @@ class ScheduleSourceProvider {
               ? source.withModule(entry.title, included)
               : source,
       ]);
+      await _setupScheduleSourceLocked();
       return true;
     });
-    if (!changed) return false;
-    FilterViewModel.invalidateCache();
-    await setupScheduleSource();
-    return true;
+    return changed;
   }
 
   TimetableConfiguration? _sourceForEntry(
@@ -334,20 +224,22 @@ class ScheduleSourceProvider {
   Future<void> saveTimetables(
     List<TimetableConfiguration> configurations, {
     Credentials? dualisCredentials,
+    List<ScheduleEntry> seedEntries = const [],
   }) async {
-    await _configurationMutex.protect(
-      () => _persistTimetablesLocked(
+    await _configurationMutex.protect(() async {
+      await _persistTimetablesLocked(
         configurations,
         dualisCredentials: dualisCredentials,
-      ),
-    );
-    FilterViewModel.invalidateCache();
-    await setupScheduleSource();
+        seedEntries: seedEntries,
+      );
+      await _setupScheduleSourceLocked();
+    });
   }
 
   Future<void> _persistTimetablesLocked(
     List<TimetableConfiguration> configurations, {
     Credentials? dualisCredentials,
+    List<ScheduleEntry> seedEntries = const [],
   }) async {
     _sourceGeneration++;
     final previousCredentials = dualisCredentials == null
@@ -357,7 +249,7 @@ class ScheduleSourceProvider {
       if (dualisCredentials != null) {
         await _preferencesProvider.storeDualisCredentials(dualisCredentials);
       }
-      await timetableRepository!.save(configurations);
+      await _timetableRepository.save(configurations, seedEntries: seedEntries);
     } catch (_) {
       if (previousCredentials != null) {
         await _preferencesProvider.storeDualisCredentials(previousCredentials);
@@ -372,27 +264,28 @@ class ScheduleSourceProvider {
         return await action();
       });
 
-  Future<void> _replacePrimary(
-    ScheduleSourceType type,
-    String value,
-    String identityValue,
-  ) async {
-    if (timetableRepository == null) return;
-    final existing = await timetableRepository!.load();
-    final id = ScheduleSourceIdentity.create(type, identityValue);
-    if (existing.isNotEmpty && existing.first.id == id) return;
-    final primary = TimetableConfiguration(
-      id: id,
-      label: TimetableRepository.labelFor(type, value),
-      type: type,
-      value: value,
-      includeAll: true,
-    );
-    await timetableRepository!.save([
-      primary,
-      ...existing.skip(1).where((s) => s.id != id),
-    ]);
-  }
+  /// Saving a new primary drops the previous primary's entries and coverage.
+  Future<void> _replacePrimary(ScheduleSourceType type, String value) =>
+      _configurationMutex.protect(() async {
+        final existing = await _timetableRepository.load();
+        final id = ScheduleSourceIdentity.create(type, value);
+        if (existing.firstOrNull?.id != id) {
+          final primary =
+              existing.where((source) => source.id == id).firstOrNull ??
+              TimetableConfiguration(
+                id: id,
+                label: TimetableRepository.labelFor(type, value),
+                type: type,
+                value: value,
+                includeAll: true,
+              );
+          await _persistTimetablesLocked([
+            primary,
+            ...existing.skip(1).where((s) => s.id != id),
+          ]);
+        }
+        await _setupScheduleSourceLocked();
+      });
 
   /// Replaces a validated configured source only for the opt-in performance
   /// fixture. Production setup continues to use [setupScheduleSource].
@@ -414,20 +307,11 @@ class ScheduleSourceProvider {
     _onDidChangeScheduleSourceCallbacks.remove(callback);
   }
 
-  Future<void> _clearEntryCache() async {
-    var scheduleEntries = _scheduleEntryRepository.deleteAllScheduleEntries();
-    var queryInformation = _scheduleQueryInformationRepository
-        .deleteAllQueryInformation();
-
-    await Future.wait([scheduleEntries, queryInformation]);
-  }
-
-  /// Clears all cached schedule entries and query information. Used when
-  /// replaying onboarding so stale data from a prior configuration does not
-  /// linger through the deferred onboarding save path.
-  Future<void> clearScheduleCache() async {
-    await _clearEntryCache();
-  }
+  /// Replaying onboarding starts from an empty cache.
+  Future<void> clearScheduleCache() => _configurationMutex.protect(() async {
+    await _timetableRepository.clearSchedule();
+    await _setupScheduleSourceLocked();
+  });
 
   void fireScheduleSourceChanged() {
     _onDidChangeScheduleSourceCallbacks.forEach((element) {

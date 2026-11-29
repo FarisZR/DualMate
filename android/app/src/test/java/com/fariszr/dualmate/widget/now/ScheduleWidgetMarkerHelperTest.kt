@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.threeten.bp.LocalDateTime
+import org.threeten.bp.ZoneOffset
 
 class ScheduleWidgetMarkerHelperTest {
     @Test
@@ -97,10 +98,32 @@ class ScheduleWidgetMarkerHelperTest {
         assertEquals(classEntry.title, ordered.last().title)
     }
 
+    @Test
+    fun orderEntriesUsesTheInstantDuringTheRepeatedHour() {
+        val first = entry(
+            "First occurrence",
+            ScheduleEntry.CLASS_TYPE,
+            LocalDateTime.of(2026, 10, 25, 2, 50),
+            ZoneOffset.ofHours(2)
+        )
+        val second = entry(
+            "Second occurrence",
+            ScheduleEntry.CLASS_TYPE,
+            LocalDateTime.of(2026, 10, 25, 2, 10),
+            ZoneOffset.ofHours(1)
+        )
+
+        assertEquals(
+            listOf(first, second),
+            ScheduleWidgetMarkerHelper.orderEntriesForDisplay(listOf(second, first))
+        )
+    }
+
     private fun entry(
         title: String,
         type: Int,
-        start: LocalDateTime = LocalDateTime.of(2026, 4, 1, 7, 0)
+        start: LocalDateTime = LocalDateTime.of(2026, 4, 1, 7, 0),
+        offset: ZoneOffset = ZoneOffset.UTC
     ): ScheduleEntry {
         return ScheduleEntry(
             id = 1,
@@ -109,8 +132,8 @@ class ScheduleWidgetMarkerHelperTest {
             professor = "",
             room = "",
             type = type,
-            start = start,
-            end = start.plusHours(1)
+            startTime = start.atZone(offset),
+            endTime = start.plusHours(1).atZone(offset)
         )
     }
 }

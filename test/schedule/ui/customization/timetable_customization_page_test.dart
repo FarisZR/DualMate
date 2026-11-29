@@ -4,9 +4,7 @@ import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/dualis/model/credentials.dart';
-import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
-import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
@@ -259,8 +257,6 @@ class _Model extends TimetableCustomizationViewModel {
     : super(
         repository: _Repository(),
         sourceProvider: _Sources(),
-        scheduleProvider: _Provider(),
-        entryRepository: _Entries(),
       );
   @override
   Future<void> put(
@@ -341,16 +337,6 @@ class _Repository implements TimetableRepository {
 }
 
 class _Sources implements ScheduleSourceProvider {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _Provider implements ScheduleProvider {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _Entries implements ScheduleEntryRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

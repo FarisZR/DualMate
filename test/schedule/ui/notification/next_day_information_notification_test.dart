@@ -7,7 +7,10 @@ import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/ui/notification/next_day_information_notification.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dualmate/schedule/business/schedule_filter.dart';
-import 'package:dualmate/schedule/data/schedule_filter_repository.dart';
+import 'package:dualmate/schedule/model/schedule_source_type.dart';
+import 'package:dualmate/schedule/model/timetable_configuration.dart';
+
+import '../../schedule_test_data.dart';
 
 void main() {
   for (final visible in [true, false]) {
@@ -31,14 +34,12 @@ void main() {
         _FakeScheduleEntryRepository(entries),
         _FakeWorkSchedulerService(),
         _FakePreferencesProvider(),
-        now: () => now,
-        scheduleFilter: ScheduleFilter(
-          _HiddenNames(
-            visible
-                ? ['Hidden A', 'Hidden B']
-                : ['Hidden A', 'Hidden B', 'Visible'],
-          ),
+        _filterHiding(
+          visible
+              ? {'Hidden A', 'Hidden B'}
+              : {'Hidden A', 'Hidden B', 'Visible'},
         ),
+        now: () => now,
       );
       await notification.run();
       if (visible) {
@@ -78,6 +79,7 @@ void main() {
         ]),
         _FakeWorkSchedulerService(),
         _FakePreferencesProvider(),
+        _filterHiding({}),
         now: () => now,
       );
 
@@ -106,6 +108,7 @@ void main() {
       ]),
       _FakeWorkSchedulerService(),
       _FakePreferencesProvider(),
+      _filterHiding({}),
       now: () => now,
     );
 
@@ -133,6 +136,7 @@ void main() {
       ]),
       _FakeWorkSchedulerService(),
       _FakePreferencesProvider(),
+      _filterHiding({}),
       now: () => now,
     );
 
@@ -162,6 +166,7 @@ void main() {
         ]),
         _FakeWorkSchedulerService(),
         _FakePreferencesProvider(),
+        _filterHiding({}),
         now: () => now,
       );
 
@@ -185,6 +190,7 @@ void main() {
         ]),
         scheduler,
         _FakePreferencesProvider(enabled: false),
+        _filterHiding({}),
         now: () => now,
       );
 
@@ -209,6 +215,7 @@ void main() {
         ]),
         _FakeWorkSchedulerService(),
         _FakePreferencesProvider(),
+        _filterHiding({}),
         now: () => now,
       );
 
@@ -230,6 +237,7 @@ void main() {
         _FakeScheduleEntryRepository(const []),
         scheduler,
         _FakePreferencesProvider(),
+        _filterHiding({}),
         now: () => now,
       );
 
@@ -259,14 +267,18 @@ class _FakePreferencesProvider implements PreferencesProvider {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _HiddenNames implements ScheduleFilterRepository {
-  final List<String> names;
-  _HiddenNames(this.names);
-  @override
-  Future<List<String>> queryAllHiddenNames() async => names;
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+ScheduleFilter _filterHiding(Set<String> hidden) => ScheduleFilter(
+  TestTimetables([
+    TimetableConfiguration(
+      id: 'rapla:test',
+      label: 'Test',
+      type: ScheduleSourceType.Rapla,
+      value: 'https://rapla.example/rapla?key=test',
+      includeAll: true,
+      exceptions: hidden,
+    ),
+  ]),
+);
 
 class _RecordingNotificationApi extends VoidNotificationApi {
   String title = '';

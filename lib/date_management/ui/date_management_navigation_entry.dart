@@ -29,8 +29,7 @@ class DateManagementNavigationEntry
       KiwiContainer().resolve(),
       KiwiContainer().resolve(),
       KiwiContainer().resolve(),
-      timetableSourceProvider: KiwiContainer()
-          .resolve<ScheduleSourceProvider>(),
+      KiwiContainer().resolve<ScheduleSourceProvider>(),
     );
   }
 

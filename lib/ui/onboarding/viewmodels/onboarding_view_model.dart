@@ -2,6 +2,8 @@ import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/logging/analytics.dart';
 import 'package:dualmate/common/ui/viewmodels/base_view_model.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
+import 'package:dualmate/schedule/model/schedule_source_type.dart';
+import 'package:dualmate/ui/onboarding/viewmodels/select_source_view_model.dart';
 import 'package:dualmate/ui/onboarding/onboardin_step.dart';
 
 typedef OnboardingFinished = void Function();
@@ -106,12 +108,18 @@ class OnboardingViewModel extends BaseViewModel {
       }
     }
 
-    // Rebuild the schedule source from the just-saved preferences. The Rapla
-    // onboarding save path defers source setup (setupSource: false), so
-    // without this explicit call the in-memory source stays stale —
-    // particularly noticeable when replaying onboarding on an
-    // already-initialized app where the deferred startup init won't re-run.
-    await scheduleSourceProvider.setupScheduleSource();
+    // Rapla and iCal steps saved their timetable above; Dualis needs the
+    // credentials the Dualis step just stored.
+    final selection =
+        pages['selectSource']!.viewModel() as SelectSourceViewModel;
+    switch (selection.scheduleSourceType) {
+      case ScheduleSourceType.Dualis:
+        await scheduleSourceProvider.setupForDualis();
+      case ScheduleSourceType.None:
+        await scheduleSourceProvider.setupWithoutSchedule();
+      case ScheduleSourceType.Rapla || ScheduleSourceType.Ical:
+        break;
+    }
 
     _onboardingFinished.call();
 

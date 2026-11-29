@@ -22,7 +22,6 @@ import 'package:dualmate/schedule/background/calendar_synchronizer.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
-import 'package:dualmate/schedule/data/schedule_filter_repository.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_repository.dart';
@@ -34,10 +33,6 @@ import 'package:dualmate/schedule/data/timetable_repository.dart';
 
 bool _isInjected = false;
 
-///
-/// This function injects all instances into the KiwiContainer. You can get a
-/// singleton instance of a registered type using KiwiContainer().resolve()
-///
 void injectServices(bool isBackground) {
   if (_isInjected) return;
 
@@ -48,23 +43,20 @@ void injectServices(bool isBackground) {
   );
   c.registerInstance(DatabaseAccess());
   c.registerInstance(CanteenMealRepository(c.resolve()));
-  c.registerInstance(CanteenLocationService(c.resolve()));
+  c.registerInstance(CanteenLocationService(c.resolve(), c.resolve()));
   c.registerInstance(CanteenScraper());
   c.registerInstance(DhbwAppCanteenSource());
   c.registerInstance(
     CanteenProvider(c.resolve(), c.resolve(), c.resolve(), c.resolve()),
   );
   c.registerInstance(ScheduleEntryRepository(c.resolve()));
-  c.registerInstance(ScheduleFilterRepository(c.resolve()));
   c.registerInstance(ScheduleQueryInformationRepository(c.resolve()));
   c.registerInstance(TimetableRepository(c.resolve(), c.resolve()));
   c.registerInstance(
     ScheduleSourceProvider(
       c.resolve(),
       isBackground,
-      c.resolve(),
-      c.resolve(),
-      timetableRepository: c.resolve<TimetableRepository>(),
+      c.resolve<TimetableRepository>(),
     ),
   );
   c.registerInstance(
@@ -73,17 +65,10 @@ void injectServices(bool isBackground) {
       c.resolve(),
       c.resolve(),
       c.resolve(),
-      c.resolve(),
-      timetables: c.resolve<TimetableRepository>(),
+      c.resolve<TimetableRepository>(),
     ),
   );
   c.registerInstance(ClassReminderRepository(c.resolve()));
-  c.resolve<ScheduleSourceProvider>().addDidChangeScheduleSourceCallback((
-    _,
-    __,
-  ) {
-    c.resolve<ScheduleProvider>().invalidateScheduleCache();
-  });
   c.registerInstance<ClassReminderScheduler>(
     PlatformClassReminderScheduler(
       () => c.resolve<NotificationApi>(),
@@ -118,7 +103,6 @@ void injectServices(bool isBackground) {
   );
   c.registerInstance(
     RaplaImportantEventsProvider(
-      c.resolve<PreferencesProvider>(),
       c.resolve<ScheduleProvider>(),
       c.resolve<ScheduleSourceProvider>(),
     ),

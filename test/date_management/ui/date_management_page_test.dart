@@ -21,7 +21,8 @@ import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
-import 'package:dualmate/schedule/data/schedule_filter_repository.dart';
+import 'package:dualmate/schedule/model/schedule_source_type.dart';
+import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
@@ -32,6 +33,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../schedule/schedule_test_data.dart';
+
 import 'package:provider/provider.dart';
 
 void main() {
@@ -480,8 +484,22 @@ _TrackingDateManagementViewModel _buildViewModel({
   );
 
   final dateEntryProvider = _FakeDateEntryProvider(dateEntries);
+  final sources = _FakeScheduleSourceProvider(
+    preferencesProvider,
+    TestTimetables([
+      if (raplaUrl.isNotEmpty)
+        TimetableConfiguration(
+          id: 'rapla:test',
+          label: 'Test',
+          type: ScheduleSourceType.Rapla,
+          value: raplaUrl,
+          includeAll: true,
+        ),
+    ]),
+  );
   final raplaProvider = _FakeRaplaImportantEventsProvider(
     preferencesProvider,
+    sources,
     importantEvents,
     raplaLoading,
   );
@@ -490,6 +508,7 @@ _TrackingDateManagementViewModel _buildViewModel({
     dateEntryProvider,
     preferencesProvider,
     raplaProvider,
+    sources,
   );
 }
 
@@ -501,10 +520,12 @@ class _TrackingDateManagementViewModel extends DateManagementViewModel {
     DateEntryProvider dateEntryProvider,
     PreferencesProvider preferencesProvider,
     RaplaImportantEventsProvider raplaImportantEventsProvider,
+    ScheduleSourceProvider sources,
   ) : super(
         dateEntryProvider,
         preferencesProvider,
         raplaImportantEventsProvider,
+        sources,
       );
 
   @override
@@ -593,7 +614,8 @@ class _FakeDateEntryProvider extends DateEntryProvider {
 class _FakeDateManagementService extends DateManagementService {
   @override
   Future<List<DateEntry>> queryAllDates(
-    DateSearchParameters parameters,
+    String databaseName,
+    String year,
     CancellationToken cancellationToken,
   ) async {
     return <DateEntry>[];
@@ -610,13 +632,10 @@ class _FakeRaplaImportantEventsProvider extends RaplaImportantEventsProvider {
 
   _FakeRaplaImportantEventsProvider(
     PreferencesProvider preferencesProvider,
+    ScheduleSourceProvider sources,
     this._events,
     this._loading,
-  ) : super(
-        preferencesProvider,
-        _FakeScheduleProvider(preferencesProvider),
-        _FakeScheduleSourceProvider(preferencesProvider),
-      );
+  ) : super(_FakeScheduleProvider(preferencesProvider, sources), sources);
 
   @override
   Future<List<ImportantEvent>> getCachedImportantEvents(
@@ -640,13 +659,15 @@ class _FakeRaplaImportantEventsProvider extends RaplaImportantEventsProvider {
 }
 
 class _FakeScheduleProvider extends ScheduleProvider {
-  _FakeScheduleProvider(PreferencesProvider preferencesProvider)
-    : super(
-        _FakeScheduleSourceProvider(preferencesProvider),
+  _FakeScheduleProvider(
+    PreferencesProvider preferencesProvider,
+    ScheduleSourceProvider sources,
+  ) : super(
+        sources,
         _FakeScheduleEntryRepository(),
         _FakeScheduleQueryInformationRepository(),
         preferencesProvider,
-        _FakeScheduleFilterRepository(),
+        TestTimetables(),
       );
 
   @override
@@ -666,13 +687,10 @@ class _FakeScheduleProvider extends ScheduleProvider {
 }
 
 class _FakeScheduleSourceProvider extends ScheduleSourceProvider {
-  _FakeScheduleSourceProvider(PreferencesProvider preferencesProvider)
-    : super(
-        preferencesProvider,
-        false,
-        _FakeScheduleEntryRepository(),
-        _FakeScheduleQueryInformationRepository(),
-      );
+  _FakeScheduleSourceProvider(
+    PreferencesProvider preferencesProvider,
+    TestTimetables timetables,
+  ) : super(preferencesProvider, false, timetables);
 
   @override
   Future<bool> setupScheduleSource() async {
@@ -687,21 +705,12 @@ class _FakeScheduleEntryRepository extends ScheduleEntryRepository {
   _FakeScheduleEntryRepository() : super(_FakeDatabaseAccess());
 }
 
-class _FakeScheduleFilterRepository extends ScheduleFilterRepository {
-  _FakeScheduleFilterRepository() : super(_FakeDatabaseAccess());
-}
-
 class _FakeScheduleQueryInformationRepository
     extends ScheduleQueryInformationRepository {
   _FakeScheduleQueryInformationRepository() : super(_FakeDatabaseAccess());
 }
 
 class _FakeDatabaseAccess extends DatabaseAccess {
-  @override
-  Future<int> insert(String table, Map<String, dynamic> row) async {
-    return 0;
-  }
-
   @override
   Future<List<Map<String, dynamic>>> queryRows(
     String table, {
@@ -724,21 +733,6 @@ class _FakeDatabaseAccess extends DatabaseAccess {
     List<dynamic> parameters,
   ) async {
     return <Map<String, dynamic>>[];
-  }
-
-  @override
-  Future<int> queryAggregator(String query, List<dynamic> arguments) async {
-    return 0;
-  }
-
-  @override
-  Future<int> update(String table, Map<String, dynamic> row) async {
-    return 0;
-  }
-
-  @override
-  Future<int> delete(String table, int id) async {
-    return 0;
   }
 
   @override

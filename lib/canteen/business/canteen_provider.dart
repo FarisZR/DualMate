@@ -18,14 +18,16 @@ typedef CanteenMenuUpdatedCallback = Future<void> Function(
 );
 
 class CanteenProvider {
+  static const _defaultFreshness = Duration(hours: 2);
   final CanteenMealRepository _repository;
   final CanteenLocationService _locationService;
   final CanteenScraper _scraper;
   final DhbwAppCanteenSource _dhbwAppSource;
   final List<CanteenMenuUpdatedCallback> _callbacks = [];
-  final Map<String, Future<List<DailyMenu>>> _refreshInFlight = {};
-  final Map<String, DateTime> _lastRefreshAtByWeek = {};
-  String? _activeLocationId;
+  final Map<({int revision, DateTime week}), Future<List<DailyMenu>>>
+  _refreshInFlight = {};
+  final Map<DateTime, DateTime> _lastRefreshAtByWeek = {};
+  int? _freshnessRevision;
 
   CanteenProvider(
     this._repository,
@@ -43,209 +45,143 @@ class CanteenProvider {
   }
 
   Future<List<DailyMenu>> getCachedWeek(DateTime date) async {
-    await _ensureActiveLocationCache();
-    var weekStart = toStartOfDay(toMonday(date));
-    var weekEnd = addDays(weekStart, 5);
+    final selection = await _locationService.readSelection();
+    return _readCachedWeek(toStartOfDay(toMonday(date)), selection.revision);
+  }
 
-    var meals = await _repository.queryMealsBetween(weekStart, weekEnd);
+  Future<List<DailyMenu>> _readCachedWeek(
+    DateTime weekStart,
+    int revision,
+  ) async {
+    final meals = await _repository.queryMealsBetween(
+      weekStart,
+      addDays(weekStart, 5),
+      revision: revision,
+    );
     return _groupMealsByDay(weekStart, meals);
   }
 
   Future<DateTime?> lastUpdatedForWeek(DateTime date) async {
-    await _ensureActiveLocationCache();
-    var weekStart = toStartOfDay(toMonday(date));
-    var weekEnd = addDays(weekStart, 5);
-    return _repository.latestMealDateBetween(weekStart, weekEnd);
+    final selection = await _locationService.readSelection();
+    final weekStart = toStartOfDay(toMonday(date));
+    return _repository.latestMealDateBetween(
+      weekStart,
+      addDays(weekStart, 5),
+      revision: selection.revision,
+    );
   }
 
   Future<List<DailyMenu>> refreshWeek(
     DateTime date, [
     CancellationToken? cancellationToken,
-  ]) async {
-    return _refreshWeekInternal(
+  ]) {
+    return refreshWeekIfStale(
       date,
+      staleAfter: Duration.zero,
       cancellationToken: cancellationToken,
-      prefetchNextWeek: true,
     );
   }
 
   Future<List<DailyMenu>> refreshWeekIfStale(
     DateTime date, {
-    Duration staleAfter = const Duration(hours: 2),
+    Duration staleAfter = _defaultFreshness,
     CancellationToken? cancellationToken,
     bool prefetchNextWeek = true,
   }) async {
-    final location = await _ensureActiveLocationCache();
-    var weekStart = toStartOfDay(toMonday(date));
-    final refreshKey = _refreshKey(weekStart, location.id);
-    final inFlight = _refreshInFlight[refreshKey];
-    if (inFlight != null) {
-      return inFlight;
+    final selection = await _locationService.readSelection();
+    final week = toStartOfDay(toMonday(date));
+    if (_freshnessRevision != selection.revision) {
+      _freshnessRevision = selection.revision;
+      _lastRefreshAtByWeek.clear();
+    }
+    final cachedAt = _lastRefreshAtByWeek[week];
+    final inFlight =
+        _refreshInFlight[(revision: selection.revision, week: week)];
+    if (inFlight == null &&
+        cachedAt != null &&
+        DateTime.now().difference(cachedAt) < staleAfter) {
+      return _readCachedWeek(week, selection.revision);
     }
 
-    final lastRefreshAt = _lastRefreshAtByWeek[refreshKey];
-    final isFresh =
-        lastRefreshAt != null &&
-        DateTime.now().difference(lastRefreshAt) < staleAfter;
-    if (isFresh) {
-      return getCachedWeek(weekStart);
+    final menus =
+        await (inFlight ?? _refresh(selection, week, cancellationToken));
+    if (prefetchNextWeek) {
+      unawaited(_prefetch(selection, addDays(week, 7), cancellationToken));
     }
-
-    return _refreshWeekInternal(
-      date,
-      cancellationToken: cancellationToken,
-      prefetchNextWeek: prefetchNextWeek,
-    );
+    return menus;
   }
 
-  Future<List<DailyMenu>> _refreshWeekInternal(
-    DateTime date, {
+  Future<List<DailyMenu>> _refresh(
+    CanteenCacheSelection selection,
+    DateTime week,
     CancellationToken? cancellationToken,
-    required bool prefetchNextWeek,
-  }) async {
-    final location = await _ensureActiveLocationCache();
-    var weekStart = toStartOfDay(toMonday(date));
-    final refreshKey = _refreshKey(weekStart, location.id);
-    final inFlight = _refreshInFlight[refreshKey];
-    if (inFlight != null) {
-      return inFlight;
-    }
+  ) async {
+    final key = (revision: selection.revision, week: week);
+    final existing = _refreshInFlight[key];
+    if (existing != null) return existing;
 
-    final refreshFuture = _doRefreshWeek(
-      location,
-      weekStart,
-      cancellationToken: cancellationToken,
-      prefetchNextWeek: prefetchNextWeek,
-    );
-    _refreshInFlight[refreshKey] = refreshFuture;
-
+    final refresh = _fetchAndStore(selection, week, cancellationToken);
+    _refreshInFlight[key] = refresh;
     try {
-      return await refreshFuture;
+      return await refresh;
     } finally {
-      _refreshInFlight.remove(refreshKey);
+      _refreshInFlight.remove(key);
     }
   }
 
-  Future<List<DailyMenu>> _doRefreshWeek(
-    CanteenLocation location,
-    DateTime weekStart, {
+  Future<List<DailyMenu>> _fetchAndStore(
+    CanteenCacheSelection selection,
+    DateTime week,
     CancellationToken? cancellationToken,
-    required bool prefetchNextWeek,
-  }) async {
-    final locationId = location.id;
-    var weekEnd = addDays(weekStart, 5);
-
-    var menus = await _loadWeekForLocation(
-      location,
-      weekStart,
-      cancellationToken,
-    );
-    _throwIfLocationChanged(locationId);
-    var normalizedMenus = PerformanceTelemetry.instance.measureSync(
+  ) async {
+    final location = CanteenLocations.fromId(selection.configuredId);
+    final weekEnd = addDays(week, 5);
+    final menus = await _loadWeekForLocation(location, week, cancellationToken);
+    final normalized = PerformanceTelemetry.instance.measureSync(
       'canteen.menu.parse',
       args: {'entryCount': menus.length, 'sourceType': 'unknown'},
       action: (task) {
-        final normalized = _normalizeMenus(weekStart, menus);
-        task.setData('loadedEntryCount', normalized.length);
-        return normalized;
+        final result = _normalizeMenus(week, menus);
+        task.setData('loadedEntryCount', result.length);
+        return result;
       },
     );
-
-    await _repository.deleteMealsBetween(weekStart, weekEnd);
-    _throwIfLocationChanged(locationId);
-    await _repository.saveMeals(
-      normalizedMenus.expand((menu) => menu.meals).toList(),
+    cancellationToken?.throwIfCancelled();
+    await _repository.replaceWeek(
+      week,
+      weekEnd,
+      selection.revision,
+      normalized.expand((menu) => menu.meals).toList(),
     );
-    _throwIfLocationChanged(locationId);
-
-    await _notifyCallbacks(normalizedMenus, weekStart, weekEnd);
-    _lastRefreshAtByWeek[_refreshKey(weekStart, locationId)] = DateTime.now();
-
-    if (prefetchNextWeek) {
-      unawaited(_prefetchNextWeek(location, weekStart, cancellationToken));
+    if ((await _locationService.readSelection()).revision !=
+        selection.revision) {
+      throw OperationCancelledException();
     }
 
-    return normalizedMenus;
+    if (_freshnessRevision == selection.revision) {
+      _lastRefreshAtByWeek[week] = DateTime.now();
+    }
+    for (final callback in List<CanteenMenuUpdatedCallback>.of(_callbacks)) {
+      await callback(normalized, week, weekEnd);
+    }
+    return normalized;
   }
 
-  Future<void> _prefetchNextWeek(
-    CanteenLocation location,
-    DateTime weekStart,
+  Future<void> _prefetch(
+    CanteenCacheSelection selection,
+    DateTime week,
     CancellationToken? cancellationToken,
   ) async {
-    final locationId = location.id;
-    var nextWeekStart = addDays(weekStart, 7);
-    var nextWeekEnd = addDays(nextWeekStart, 5);
-
+    final cachedAt = _lastRefreshAtByWeek[week];
+    if (_freshnessRevision != selection.revision ||
+        (cachedAt != null &&
+            DateTime.now().difference(cachedAt) < _defaultFreshness)) {
+      return;
+    }
     try {
-      _throwIfLocationChanged(locationId);
-      var nextMenus = await _loadWeekForLocation(
-        location,
-        nextWeekStart,
-        cancellationToken,
-      );
-      _throwIfLocationChanged(locationId);
-      var normalizedNextMenus = PerformanceTelemetry.instance.measureSync(
-        'canteen.menu.parse',
-        args: {'entryCount': nextMenus.length, 'sourceType': 'unknown'},
-        action: (task) {
-          final normalized = _normalizeMenus(nextWeekStart, nextMenus);
-          task.setData('loadedEntryCount', normalized.length);
-          return normalized;
-        },
-      );
-
-      await _repository.deleteMealsBetween(nextWeekStart, nextWeekEnd);
-      _throwIfLocationChanged(locationId);
-      await _repository.saveMeals(
-        normalizedNextMenus.expand((menu) => menu.meals).toList(),
-      );
-      _throwIfLocationChanged(locationId);
-
-      await _notifyCallbacks(normalizedNextMenus, nextWeekStart, nextWeekEnd);
-      _lastRefreshAtByWeek[_refreshKey(nextWeekStart, locationId)] =
-          DateTime.now();
+      await _refresh(selection, week, cancellationToken);
     } catch (_) {
-      // Prefetch failures should not affect the current week.
-    }
-  }
-
-  Future<void> _notifyCallbacks(
-    List<DailyMenu> menus,
-    DateTime start,
-    DateTime end,
-  ) async {
-    for (var callback in List<CanteenMenuUpdatedCallback>.from(_callbacks)) {
-      await callback(menus, start, end);
-    }
-  }
-
-  Future<CanteenLocation> _ensureActiveLocationCache() async {
-    final selected = await _locationService.getSelectedLocation();
-    if (_activeLocationId == selected.id) {
-      return selected;
-    }
-
-    final cachedLocationId = await _locationService.getCachedLocationId();
-    _activeLocationId = selected.id;
-    _refreshInFlight.clear();
-    _lastRefreshAtByWeek.clear();
-    if (cachedLocationId != null && cachedLocationId != selected.id) {
-      await _repository.clearMeals();
-    }
-    if (cachedLocationId != selected.id) {
-      await _locationService.setCachedLocation(selected);
-    }
-    return selected;
-  }
-
-  String _refreshKey(DateTime weekStart, String locationId) {
-    return '$locationId:${weekStart.millisecondsSinceEpoch}';
-  }
-
-  void _throwIfLocationChanged(String locationId) {
-    if (_activeLocationId != locationId) {
-      throw OperationCancelledException();
+      // The next week may be unavailable without affecting the requested week.
     }
   }
 
@@ -293,9 +229,7 @@ class CanteenProvider {
     for (var menu in menus) {
       var dateKey = toStartOfDay(menu.date);
       for (var meal in menu.meals) {
-        mealsByDay.putIfAbsent(dateKey, () => []);
-        meal.id = null;
-        mealsByDay[dateKey]!.add(meal);
+        mealsByDay.putIfAbsent(dateKey, () => []).add(meal);
       }
     }
 

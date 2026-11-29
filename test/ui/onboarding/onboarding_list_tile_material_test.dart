@@ -1,7 +1,3 @@
-import 'package:dualmate/canteen/business/canteen_location_service.dart';
-import 'package:dualmate/common/data/preferences/preferences_access.dart';
-import 'package:dualmate/common/data/preferences/preferences_provider.dart';
-import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/onboarding_view_model_base.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/select_canteen_location_view_model.dart';
@@ -14,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:property_change_notifier/property_change_notifier.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../canteen/test_canteen_location_service.dart';
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -22,14 +20,9 @@ void main() {
   testWidgets(
     'schedule source radios keep visible material effects under color',
     (tester) async {
-      final preferencesProvider = PreferencesProvider(
-        PreferencesAccess(),
-        SecureStorageAccess(),
-      );
-
       await tester.pumpWidget(
         _OnboardingTileHarness(
-          viewModel: SelectSourceViewModel(preferencesProvider),
+          viewModel: SelectSourceViewModel(),
           child: const SelectSourcePage(),
         ),
       );
@@ -41,15 +34,10 @@ void main() {
   testWidgets(
     'canteen location radios keep visible material effects under color',
     (tester) async {
-      final preferencesProvider = PreferencesProvider(
-        PreferencesAccess(),
-        SecureStorageAccess(),
-      );
-
       await tester.pumpWidget(
         _OnboardingTileHarness(
           viewModel: SelectCanteenLocationViewModel(
-            CanteenLocationService(preferencesProvider),
+            TestCanteenLocationService(),
           ),
           child: const SelectCanteenLocationPage(),
         ),

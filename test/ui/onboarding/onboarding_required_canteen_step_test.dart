@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../canteen/test_canteen_location_service.dart';
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -25,7 +27,7 @@ void main() {
     final container = KiwiContainer();
     container.registerInstance<PreferencesProvider>(preferencesProvider);
     container.registerInstance<CanteenLocationService>(
-      CanteenLocationService(preferencesProvider),
+      TestCanteenLocationService(),
     );
     container.registerInstance<ScheduleSourceProvider>(_FakeScheduleSourceProvider());
     container.registerInstance<DualisService>(_FakeDualisService());

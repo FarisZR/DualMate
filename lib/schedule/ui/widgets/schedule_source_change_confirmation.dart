@@ -48,13 +48,7 @@ abstract final class ScheduleSourceChangeConfirmation {
     if (previousSourceIdentity == sourceProvider.currentSourceIdentity) return;
     final container = KiwiContainer();
     if (!container.isRegistered<ClassReminderController>()) return;
-    final reminders = container.resolve<ClassReminderController>();
-    if (sourceProvider.currentSourceIdentity == 'none') {
-      await reminders.clearForSourceChange(
-        sourceIdentity: previousSourceIdentity,
-      );
-    } else {
-      await reminders.waitForSourceChange();
-    }
+    // The controller clears reminders of removed sources on its own.
+    await container.resolve<ClassReminderController>().waitForSourceChange();
   }
 }

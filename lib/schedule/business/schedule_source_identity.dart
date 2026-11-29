@@ -1,6 +1,9 @@
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 
 abstract final class ScheduleSourceIdentity {
+  /// The identity while no timetable is configured.
+  static const none = 'none';
+
   static const Set<String> _transientRaplaParameters = {
     'day',
     'month',

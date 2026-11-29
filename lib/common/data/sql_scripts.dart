@@ -1,7 +1,7 @@
 import 'dart:core';
 
 class SqlScripts {
-  static final databaseMigrationScripts = [
+  static const databaseMigrationScripts = [
     // Version 1 - init database
     [
       '''
@@ -123,6 +123,19 @@ ON ScheduledClassNotifications(sourceIdentity, classStart);
       'DELETE FROM ScheduleEntries WHERE sourceIdentity IN (SELECT id FROM TimetableSources WHERE type NOT IN (1,2,3))',
       'DELETE FROM TimetableModuleSelections WHERE sourceIdentity IN (SELECT id FROM TimetableSources WHERE type NOT IN (1,2,3))',
       'DELETE FROM TimetableSources WHERE type NOT IN (1,2,3)',
+    ],
+    // Version 8 - Store the selection with the cache it owns.
+    [
+      '''CREATE TABLE CanteenCacheState (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        locationId TEXT,
+        revision INTEGER NOT NULL DEFAULT 0
+      )''',
+    ],
+    // Version 9 - Keep the whole date entry in the offline cache.
+    [
+      'ALTER TABLE DateEntries ADD COLUMN endDate INTEGER',
+      'ALTER TABLE DateEntries ADD COLUMN room TEXT',
     ],
   ];
 }

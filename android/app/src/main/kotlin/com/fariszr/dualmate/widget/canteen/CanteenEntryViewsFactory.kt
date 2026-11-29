@@ -11,8 +11,8 @@ import com.fariszr.dualmate.widget.MultiDayWidgetHelper
 import com.fariszr.dualmate.widget.WidgetItemState
 import com.fariszr.dualmate.widget.WidgetNavigationExtras
 import org.threeten.bp.LocalDate
-import org.threeten.bp.LocalDateTime
-import org.threeten.bp.OffsetDateTime
+import org.threeten.bp.Instant
+import com.fariszr.dualmate.widget.startOfDayMillis
 import org.threeten.bp.format.DateTimeFormatter
 import java.text.NumberFormat
 import java.util.Currency
@@ -25,7 +25,6 @@ class CanteenEntryViewsFactory(
 
     private val dayFormatter = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
     private val dateFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-    private val zoneOffset = OffsetDateTime.now().offset
     private val priceFormatter = NumberFormat.getCurrencyInstance(Locale.GERMANY).apply {
         currency = Currency.getInstance("EUR")
         maximumFractionDigits = 2
@@ -43,7 +42,7 @@ class CanteenEntryViewsFactory(
     override fun bindDayHeader(views: RemoteViews, date: LocalDate, isToday: Boolean) {
         views.setTextViewText(R.id.day_label, dayFormatter.format(date))
         views.setTextViewText(R.id.date_label, dateFormatter.format(date))
-        val dayStartMillis = date.atStartOfDay().toEpochSecond(zoneOffset) * 1000
+        val dayStartMillis = date.startOfDayMillis()
         val dayIntent = Intent().putExtra(WidgetNavigationExtras.canteenDayStart, dayStartMillis)
         views.setOnClickFillInIntent(R.id.day_header_container, dayIntent)
         views.setOnClickFillInIntent(R.id.day_items_container, dayIntent)
@@ -65,7 +64,7 @@ class CanteenEntryViewsFactory(
             R.id.day_message_text,
             context.getString(R.string.widget_canteen_overflow, overflowCount)
         )
-        val dayStartMillis = date.atStartOfDay().toEpochSecond(zoneOffset) * 1000
+        val dayStartMillis = date.startOfDayMillis()
         views.setOnClickFillInIntent(
             R.id.day_message_text,
             Intent().putExtra(WidgetNavigationExtras.canteenDayStart, dayStartMillis)
@@ -84,7 +83,7 @@ class CanteenEntryViewsFactory(
         return views
     }
 
-    override fun getItemState(item: CanteenEntry, now: LocalDateTime): WidgetItemState {
+    override fun getItemState(item: CanteenEntry, now: Instant): WidgetItemState {
         return WidgetItemState.FUTURE
     }
 

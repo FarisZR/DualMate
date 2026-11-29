@@ -15,12 +15,13 @@ import 'package:dualmate/common/data/database_access.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
-import 'package:dualmate/schedule/data/schedule_filter_repository.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../../schedule/schedule_test_data.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -41,6 +42,7 @@ void main() {
       dateEntryProvider,
       preferences,
       _StubRaplaProvider(preferences),
+      _StubScheduleSourceProvider(preferences),
     );
     addTearDown(viewModel.dispose);
 
@@ -77,6 +79,7 @@ void main() {
         dateEntryProvider,
         preferences,
         raplaProvider,
+        _StubScheduleSourceProvider(preferences),
       );
       addTearDown(viewModel.dispose);
 
@@ -149,7 +152,8 @@ class _ThrowingDateEntryProvider extends DateEntryProvider {
 class _StubDateManagementService extends DateManagementService {
   @override
   Future<List<DateEntry>> queryAllDates(
-    DateSearchParameters parameters,
+    String databaseName,
+    String year,
     CancellationToken cancellationToken,
   ) async => <DateEntry>[];
 }
@@ -161,7 +165,6 @@ class _StubDateEntryRepository extends DateEntryRepository {
 class _StubRaplaProvider extends RaplaImportantEventsProvider {
   _StubRaplaProvider(PreferencesProvider preferences)
     : super(
-        preferences,
         _StubScheduleProvider(preferences),
         _StubScheduleSourceProvider(preferences),
       );
@@ -187,7 +190,7 @@ class _StubScheduleProvider extends ScheduleProvider {
         _StubScheduleEntryRepository(),
         _StubScheduleQueryInfoRepository(),
         preferences,
-        _StubScheduleFilterRepository(),
+        TestTimetables(),
       );
 
   @override
@@ -205,12 +208,7 @@ class _StubScheduleProvider extends ScheduleProvider {
 
 class _StubScheduleSourceProvider extends ScheduleSourceProvider {
   _StubScheduleSourceProvider(PreferencesProvider preferences)
-    : super(
-        preferences,
-        false,
-        _StubScheduleEntryRepository(),
-        _StubScheduleQueryInfoRepository(),
-      );
+    : super(preferences, false, TestTimetables());
 
   @override
   Future<bool> setupScheduleSource() async => true;
@@ -223,19 +221,12 @@ class _StubScheduleEntryRepository extends ScheduleEntryRepository {
   _StubScheduleEntryRepository() : super(_StubDatabaseAccess());
 }
 
-class _StubScheduleFilterRepository extends ScheduleFilterRepository {
-  _StubScheduleFilterRepository() : super(_StubDatabaseAccess());
-}
-
 class _StubScheduleQueryInfoRepository
     extends ScheduleQueryInformationRepository {
   _StubScheduleQueryInfoRepository() : super(_StubDatabaseAccess());
 }
 
 class _StubDatabaseAccess extends DatabaseAccess {
-  @override
-  Future<int> insert(String table, Map<String, dynamic> row) async => 0;
-
   @override
   Future<List<Map<String, dynamic>>> queryRows(
     String table, {
@@ -255,15 +246,6 @@ class _StubDatabaseAccess extends DatabaseAccess {
     String sql,
     List<dynamic> parameters,
   ) async => <Map<String, dynamic>>[];
-
-  @override
-  Future<int> queryAggregator(String query, List<dynamic> arguments) async => 0;
-
-  @override
-  Future<int> update(String table, Map<String, dynamic> row) async => 0;
-
-  @override
-  Future<int> delete(String table, int id) async => 0;
 
   @override
   Future<int> deleteWhere(

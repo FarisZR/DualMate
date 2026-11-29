@@ -21,9 +21,7 @@ abstract class OnboardingStep {
 }
 
 class SelectSourceOnboardingStep extends OnboardingStep {
-  final SelectSourceViewModel _viewModel = SelectSourceViewModel(
-    KiwiContainer().resolve(),
-  );
+  final SelectSourceViewModel _viewModel = SelectSourceViewModel();
 
   @override
   Widget buildContent(BuildContext context) {
@@ -84,10 +82,7 @@ class SelectCanteenLocationOnboardingStep extends OnboardingStep {
 }
 
 class RaplaOnboardingStep extends OnboardingStep {
-  final RaplaUrlViewModel _viewModel = RaplaUrlViewModel(
-    KiwiContainer().resolve(),
-    KiwiContainer().resolve(),
-  );
+  final RaplaUrlViewModel _viewModel = RaplaUrlViewModel(KiwiContainer().resolve());
 
   @override
   Widget buildContent(BuildContext context) {
@@ -106,10 +101,7 @@ class RaplaOnboardingStep extends OnboardingStep {
 }
 
 class IcalOnboardingStep extends OnboardingStep {
-  final IcalUrlViewModel _viewModel = IcalUrlViewModel(
-    KiwiContainer().resolve(),
-    KiwiContainer().resolve(),
-  );
+  final IcalUrlViewModel _viewModel = IcalUrlViewModel(KiwiContainer().resolve());
 
   @override
   Widget buildContent(BuildContext context) {

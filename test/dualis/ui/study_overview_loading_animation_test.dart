@@ -17,7 +17,11 @@ import 'package:dualmate/dualis/ui/viewmodels/study_grades_view_model.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../schedule/schedule_test_data.dart';
+
 import 'package:property_change_notifier/property_change_notifier.dart';
 import 'package:provider/provider.dart';
 
@@ -32,7 +36,11 @@ void main() {
       _FakePreferencesAccess(),
       _FakeSecureStorageAccess(),
     );
-    final viewModel = StudyGradesViewModel(preferences, dualisService);
+    final viewModel = StudyGradesViewModel(
+      preferences,
+      dualisService,
+      ScheduleSourceProvider(preferences, true, TestTimetables()),
+    );
     addTearDown(viewModel.dispose);
 
     await tester.pumpWidget(_wrapWithApp(viewModel));
@@ -75,7 +83,11 @@ void main() {
       _FakePreferencesAccess(),
       _FakeSecureStorageAccess(),
     );
-    final viewModel = StudyGradesViewModel(preferences, dualisService);
+    final viewModel = StudyGradesViewModel(
+      preferences,
+      dualisService,
+      ScheduleSourceProvider(preferences, true, TestTimetables()),
+    );
     addTearDown(viewModel.dispose);
 
     await tester.pumpWidget(_wrapWithApp(viewModel));
@@ -129,7 +141,11 @@ void main() {
       _FakePreferencesAccess(),
       _FakeSecureStorageAccess(),
     );
-    final viewModel = StudyGradesViewModel(preferences, dualisService);
+    final viewModel = StudyGradesViewModel(
+      preferences,
+      dualisService,
+      ScheduleSourceProvider(preferences, true, TestTimetables()),
+    );
     addTearDown(viewModel.dispose);
 
     await tester.pumpWidget(_wrapWithExamResultsApp(viewModel));
@@ -170,7 +186,11 @@ void main() {
       _FakePreferencesAccess(),
       _FakeSecureStorageAccess(),
     );
-    final viewModel = StudyGradesViewModel(preferences, dualisService);
+    final viewModel = StudyGradesViewModel(
+      preferences,
+      dualisService,
+      ScheduleSourceProvider(preferences, true, TestTimetables()),
+    );
     addTearDown(viewModel.dispose);
 
     await tester.pumpWidget(_wrapWithExamResultsApp(viewModel));
