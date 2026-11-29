@@ -547,11 +547,12 @@ class _DateManagementPageState extends State<DateManagementPage> {
       useRootNavigator: true,
       context: context,
       isScrollControlled: true,
+      clipBehavior: Clip.antiAlias,
       builder: (context) => ScheduleEntryDetailBottomSheet(
         scheduleEntry: event.toScheduleEntry(),
       ),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(12.0)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28.0)),
       ),
     );
   }

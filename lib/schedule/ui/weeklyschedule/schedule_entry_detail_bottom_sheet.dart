@@ -1,7 +1,5 @@
 import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/ui/colors.dart';
-import 'package:dualmate/common/ui/schedule_entry_type_mappings.dart';
-import 'package:dualmate/common/ui/text_styles.dart';
+import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/reminders/class_reminder.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
@@ -25,11 +23,13 @@ import 'package:kiwi/kiwi.dart';
 class ScheduleEntryDetailBottomSheet extends StatefulWidget {
   final ScheduleEntry scheduleEntry;
   final ClassReminderController? reminderController;
+  final Future<bool> Function()? onHideClass;
 
   const ScheduleEntryDetailBottomSheet({
     Key? key,
     required this.scheduleEntry,
     this.reminderController,
+    this.onHideClass,
   }) : super(key: key);
 
   @override
@@ -40,7 +40,7 @@ class ScheduleEntryDetailBottomSheet extends StatefulWidget {
 class _ScheduleEntryDetailBottomSheetState
     extends State<ScheduleEntryDetailBottomSheet> {
   static const double _minChildSize = 0.25;
-  static const double _initialChildSize = 0.4; // standard state
+  static const double _initialChildSize = 0.45; // standard state
   static const double _maxChildSize = 0.9; // fully expanded state
 
   // A release below this snaps back to standard; above it snaps to expanded.
@@ -57,6 +57,8 @@ class _ScheduleEntryDetailBottomSheetState
   final DraggableScrollableController _controller =
       DraggableScrollableController();
   bool _isSnapping = false;
+  bool _hiding = false;
+  bool _hideFailed = false;
   ClassReminderController? _reminderController;
 
   // The state the sheet currently sits within tolerance of, so a haptic fires
@@ -111,16 +113,13 @@ class _ScheduleEntryDetailBottomSheetState
     }
   }
 
-  /// Target settle state for a released [size]: standard or fully expanded.
-  double _targetForSize(double size) {
-    return size < _expandThreshold ? _initialChildSize : _maxChildSize;
-  }
+  double _targetForSize(double size) =>
+      size < _expandThreshold ? _initialChildSize : _maxChildSize;
 
-  bool _isAtSnap(double size) {
-    return (size - _minChildSize).abs() <= _stateTolerance ||
-        (size - _initialChildSize).abs() <= _stateTolerance ||
-        (size - _maxChildSize).abs() <= _stateTolerance;
-  }
+  bool _isAtSnap(double size) =>
+      (size - _minChildSize).abs() <= _stateTolerance ||
+      (size - _initialChildSize).abs() <= _stateTolerance ||
+      (size - _maxChildSize).abs() <= _stateTolerance;
 
   void _onScrollEnd() {
     if (!mounted || !_controller.isAttached || _isSnapping) return;
@@ -133,35 +132,46 @@ class _ScheduleEntryDetailBottomSheetState
     if (!mounted || !_controller.isAttached || _isSnapping) return;
     _isSnapping = true;
     // Fire-and-forget: animateTo's returned future never completes when the
-    // user interrupts the snap (AnimationController.stop() cancels the ticker,
-    // leaving the primary TickerFuture pending), so we cannot rely on awaiting
-    // it to clear the guard. The guard is cleared from cancellation-safe
-    // paths instead: when the sheet arrives at a state (_onSizeChanged) or
+    // user interrupts the snap, so the guard is cleared in _onSizeChanged or
     // when a new drag starts (ScrollStartNotification in build).
     _controller.animateTo(target, duration: _snapDuration, curve: _snapCurve);
   }
 
-  // Fire-and-forget: haptics are a best-effort enhancement and must never
-  // block or break the snap animation (e.g. when the platform call fails or
-  // no handler is available, such as in tests without a mock channel).
   void _triggerHaptic() {
     HapticFeedback.selectionClick().catchError((Object _) {});
+  }
+
+  Future<void> _hideClass() async {
+    final onHideClass = widget.onHideClass;
+    if (_hiding || onHideClass == null) return;
+    setState(() {
+      _hiding = true;
+      _hideFailed = false;
+    });
+    var hidden = false;
+    try {
+      hidden = await onHideClass();
+      if (hidden && mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop(true);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _hiding = false;
+          _hideFailed = !hidden;
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
-        // When the user takes over mid-snap, Flutter cancels the running
-        // animateTo, so clear the guard here — otherwise the (never-completing)
-        // snap would leave it stuck and block all later snaps.
         if (notification is ScrollStartNotification &&
             notification.depth == 0) {
           _isSnapping = false;
         }
-        // ScrollEndNotification fires when the user lifts their finger. Defer
-        // the snap to a post-frame callback so it runs after the scrollable's
-        // own ballistic activity has started; animateTo() then cancels it.
         if (notification is ScrollEndNotification &&
             notification.depth == 0 &&
             !_isSnapping) {
@@ -176,136 +186,219 @@ class _ScheduleEntryDetailBottomSheetState
         minChildSize: _minChildSize,
         maxChildSize: _maxChildSize,
         snap: false,
-        builder: (context, scrollController) {
-          return ColoredBox(
-            color: Theme.of(context).colorScheme.surface,
-            child: SingleChildScrollView(
-              controller: scrollController,
+        builder: (context, scrollController) => ColoredBox(
+          color: Theme.of(context).colorScheme.surface,
+          child: SingleChildScrollView(
+            controller: scrollController,
+            child: SafeArea(
+              top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
                 child: _buildContent(context),
               ),
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
 
   Widget _buildContent(BuildContext context) {
-    var formatter = DateFormat.Hm(L.of(context).locale.languageCode);
-    var timeStart = formatter.format(widget.scheduleEntry.start);
-    var timeEnd = formatter.format(widget.scheduleEntry.end);
-
-    var typeString = scheduleEntryTypeToReadableString(
-      context,
-      widget.scheduleEntry.type,
-    );
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final entry = widget.scheduleEntry;
+    final locale = L.of(context).locale.languageCode;
+    final timeFormat = DateFormat.Hm(locale);
+    final dateFormat = DateFormat.MMMEd(locale);
+    final timeRange =
+        '${timeFormat.format(entry.start)} – ${timeFormat.format(entry.end)}';
+    final dateLabel = isAtSameDay(entry.start, entry.end)
+        ? dateFormat.format(entry.start)
+        : '${dateFormat.format(entry.start)} – ${dateFormat.format(entry.end)}';
+    final actions = <Widget>[
+      if (widget.onHideClass != null) _buildHideClassButton(context),
+      if (_reminderController != null) _buildReminderButton(context),
+    ];
 
     return Column(
-      mainAxisAlignment: MainAxisAlignment.start,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
-          child: Center(
-            child: Container(
-              height: 8,
-              width: 30,
-              decoration: BoxDecoration(
-                color: colorSeparator(),
-                borderRadius: const BorderRadius.all(Radius.circular(4)),
-              ),
-              child: null,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(
+          child: Container(
+            width: 32,
+            height: 4,
+            decoration: BoxDecoration(
+              color: colors.onSurfaceVariant.withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(2),
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(0, 0, 0, 16.0),
-          child: ScheduleEntryDetailHeaderLayout(
-            leading: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: <Widget>[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: <Widget>[
-                    Text(
-                      L.of(context).scheduleEntryDetailFrom,
-                      style: textStyleScheduleEntryBottomPageTimeFromTo(
-                        context,
-                      ),
-                    ),
-                    Text(
-                      timeStart,
-                      style: textStyleScheduleEntryBottomPageTime(context),
-                    ),
-                  ],
-                ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: <Widget>[
-                    Text(
-                      L.of(context).scheduleEntryDetailTo,
-                      style: textStyleScheduleEntryBottomPageTimeFromTo(
-                        context,
-                      ),
-                    ),
-                    Text(
-                      timeEnd,
-                      style: textStyleScheduleEntryBottomPageTime(context),
-                    ),
-                  ],
-                ),
-              ],
+        const SizedBox(height: 16),
+        ScheduleEntryDetailHeaderLayout(
+          leading: const SizedBox.shrink(),
+          trailingExtent: actions.isEmpty ? 0 : actions.length * 48.0 + 8.0,
+          title: Text(
+            entry.title,
+            softWrap: true,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+              height: 1.25,
             ),
-            title: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 0, 0),
-              child: Text(
-                widget.scheduleEntry.title,
-                softWrap: true,
-                style: textStyleScheduleEntryBottomPageTitle(context),
-              ),
-            ),
-            trailing: _reminderController == null
-                ? null
-                : _buildReminderButton(context),
           ),
+          trailing: actions.isEmpty
+              ? null
+              : Row(mainAxisSize: MainAxisSize.min, children: actions),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(0, 8, 0, 0),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: <Widget>[
-              Expanded(child: Text(widget.scheduleEntry.professor)),
+        if (_hideFailed) ...[
+          const SizedBox(height: 8),
+          Text(
+            L.of(context).timetableSaveError,
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
+          ),
+        ],
+        const SizedBox(height: 16),
+        _buildInfoCard(context, timeRange, dateLabel, entry),
+        if (entry.details.trim().isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _sectionCard(
+            context,
+            _infoRow(
+              context,
+              Icons.notes_rounded,
               Text(
-                typeString,
-                style: textStyleScheduleEntryBottomPageType(context),
+                entry.details,
+                style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
               ),
-            ],
+            ),
           ),
-        ),
-        widget.scheduleEntry.room.isEmpty
-            ? Container()
-            : Padding(
-                padding: const EdgeInsets.fromLTRB(0, 8, 0, 0),
-                child: Text(widget.scheduleEntry.room.replaceAll(",", "\n")),
-              ),
-        widget.scheduleEntry.details.isEmpty
-            ? Container()
-            : Padding(
-                padding: const EdgeInsets.fromLTRB(0, 16, 0, 16),
-                child: Container(color: colorSeparator(), height: 1),
-              ),
-        widget.scheduleEntry.details.isEmpty
-            ? Container()
-            : Text(widget.scheduleEntry.details),
+        ],
       ],
     );
   }
 
+  Widget _buildInfoCard(
+    BuildContext context,
+    String timeRange,
+    String dateLabel,
+    ScheduleEntry entry,
+  ) {
+    final theme = Theme.of(context);
+    final professor = entry.professor.trim();
+    final room = entry.room
+        .split(',')
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .join('\n');
+    return _sectionCard(
+      context,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _infoRow(
+            context,
+            Icons.schedule_rounded,
+            Wrap(
+              spacing: 8,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  timeRange,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  dateLabel,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (professor.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _infoRow(
+              context,
+              Icons.person_outline_rounded,
+              Text(professor, style: theme.textTheme.bodyMedium),
+            ),
+          ],
+          if (room.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _infoRow(
+              context,
+              Icons.location_on_outlined,
+              Text(room, style: theme.textTheme.bodyMedium),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionCard(BuildContext context, Widget child) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.onSurface.withValues(
+          alpha: isDark ? 0.06 : 0.045,
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _infoRow(BuildContext context, IconData icon, Widget child) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 1),
+        child: Icon(
+          icon,
+          size: 20,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(child: child),
+    ],
+  );
+
+  Widget _buildHideClassButton(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    return IconButton.filledTonal(
+      key: const ValueKey('hide-class-button'),
+      onPressed: _hiding ? null : _hideClass,
+      style: IconButton.styleFrom(
+        backgroundColor: colors.onSurface.withValues(
+          alpha: isDark ? 0.10 : 0.06,
+        ),
+        foregroundColor: colors.onSurfaceVariant,
+      ),
+      icon: _hiding
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.visibility_off_outlined),
+      tooltip: L.of(context).scheduleEntryDetailHideClass,
+    );
+  }
+
   Widget _buildReminderButton(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final controller = _reminderController!;
     final rule = controller.ruleFor(widget.scheduleEntry);
     final paused = rule != null && controller.remindersPaused;
@@ -314,13 +407,26 @@ class _ScheduleEntryDetailBottomSheetState
         : rule == null
         ? Icons.notifications_none_outlined
         : Icons.notifications;
-    return IconButton(
+    final background = paused
+        ? colors.tertiary.withValues(alpha: isDark ? 0.24 : 0.14)
+        : rule != null
+        ? colors.primary.withValues(alpha: isDark ? 0.24 : 0.12)
+        : colors.onSurface.withValues(alpha: isDark ? 0.10 : 0.06);
+    final foreground = paused
+        ? colors.tertiary
+        : rule != null
+        ? colors.primary
+        : colors.onSurfaceVariant;
+    return IconButton.filledTonal(
       key: const ValueKey('class-reminder-button'),
-      onPressed: controller.isInitialized
+      onPressed: controller.isInitialized && !_hiding
           ? () => _openReminderConfiguration(context, rule)
           : null,
       icon: Icon(icon),
-      color: paused ? Theme.of(context).colorScheme.tertiary : null,
+      style: IconButton.styleFrom(
+        backgroundColor: background,
+        foregroundColor: foreground,
+      ),
       tooltip: rule == null
           ? L.of(context).classReminderTooltipAdd
           : L.of(context).classReminderTooltipEdit,
@@ -348,10 +454,7 @@ class _ScheduleEntryDetailBottomSheetState
           if (!sheetContext.mounted) return;
           switch (result) {
             case ReminderActivationResult.active:
-              return;
             case ReminderActivationResult.ignoredPastEvent:
-              // The configuration sheet closes after this callback. Past
-              // events intentionally need no additional message.
               return;
             case ReminderActivationResult.permissionsRequired:
               break;
@@ -395,38 +498,45 @@ class _ScheduleEntryDetailBottomSheetState
   }
 }
 
-/// Keeps the detail action independent from the title's intrinsic width.
+/// Keeps the detail action(s) independent from the title's intrinsic width.
 ///
 /// The trailing action is overlaid at the header's top-right edge while the
-/// content reserves one Material touch-target width for it.
+/// content reserves [trailingExtent] width for it.
 class ScheduleEntryDetailHeaderLayout extends StatelessWidget {
-  static const double _trailingExtent = 48;
+  static const double _defaultTrailingExtent = 48;
 
   final Widget leading;
   final Widget title;
   final Widget? trailing;
+  final double trailingExtent;
 
   const ScheduleEntryDetailHeaderLayout({
     super.key,
     required this.leading,
     required this.title,
     this.trailing,
+    this.trailingExtent = _defaultTrailingExtent,
   });
 
   @override
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        Padding(
-          padding: EdgeInsets.only(
-            right: trailing == null ? 0 : _trailingExtent,
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: trailing == null ? 0 : _defaultTrailingExtent,
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              leading,
-              Expanded(child: title),
-            ],
+          child: Padding(
+            padding: EdgeInsets.only(
+              right: trailing == null ? 0 : trailingExtent,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                leading,
+                Expanded(child: title),
+              ],
+            ),
           ),
         ),
         if (trailing != null) Positioned(top: 0, right: 0, child: trailing!),

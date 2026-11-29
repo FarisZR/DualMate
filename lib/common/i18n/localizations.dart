@@ -48,6 +48,14 @@ class L {
 
   String get scheduleEntryDetailTo => _getValue("scheduleEntryDetailTo");
 
+  String get scheduleEntryDetailHideClass =>
+      _getValue("scheduleEntryDetailHideClass");
+
+  String get scheduleEntryDetailClassHidden =>
+      _getValue("scheduleEntryDetailClassHidden");
+
+  String get scheduleEntryDetailUndo => _getValue("scheduleEntryDetailUndo");
+
   String get pageWeekOverviewTitle => _getValue("pageWeekOverviewTitle");
 
   String get scheduleBackToCurrentWeek =>
