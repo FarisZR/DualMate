@@ -39,6 +39,33 @@ void main() {
     expect(model.errorForWeek(week), isNull);
     expect(model.weeklyMenusFor(week).expand((menu) => menu.meals), isNotEmpty);
   });
+  test('switching canteen reloads the week the page shows', () async {
+    // On a Sunday the page shows Monday of the next week.
+    final provider = _OfflineThenOnlineProvider()..online = true;
+    final locations = TestCanteenLocationService(
+      initialLocation: CanteenLocations.defaultLocation,
+    );
+    final model = CanteenViewModel(
+      provider,
+      locations,
+      now: () => DateTime(2026, 11, 29, 12),
+    );
+    addTearDown(model.dispose);
+    final monday = DateTime(2026, 11, 30);
+    final shownWeek = model.weekStartFor(monday);
+    model.primeVisibleWeek(monday);
+    await _settle(model, shownWeek);
+
+    await locations.setSelectedLocation(CanteenLocations.supported[1]);
+    await model.reloadSelectedLocation();
+    await _settle(model, shownWeek);
+
+    expect(model.hasWeekData(shownWeek), isTrue);
+    expect(
+      model.weeklyMenusFor(shownWeek).expand((menu) => menu.meals),
+      isNotEmpty,
+    );
+  });
 }
 
 Future<void> _settle(CanteenViewModel model, DateTime week) async {

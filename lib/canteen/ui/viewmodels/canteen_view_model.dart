@@ -39,6 +39,7 @@ class CanteenViewModel extends BaseViewModel {
   final Set<DateTime> _visibleContentDaySet = <DateTime>{};
   CanteenLocation _selectedLocation = CanteenLocations.defaultLocation;
   int _locationGeneration = 0;
+  DateTime? _shownWeekStart;
   CanteenMenuUpdatedCallback? _menuUpdatedCallback;
   StreamSubscription<CanteenLocation>? _locationChangeSubscription;
 
@@ -343,6 +344,7 @@ class CanteenViewModel extends BaseViewModel {
 
   void primeVisibleWeek(DateTime day) {
     final weekStart = weekStartFor(day);
+    _shownWeekStart = weekStart;
     if (hasWeekData(weekStart)) {
       refreshVisibleWeekIfStale(day);
       return;
@@ -359,6 +361,7 @@ class CanteenViewModel extends BaseViewModel {
     Duration staleAfter = defaultStaleAfter,
   }) {
     final weekStart = weekStartFor(day);
+    _shownWeekStart = weekStart;
     if (_loadingWeeks.containsKey(weekStart)) return;
     final lastRefreshRequestAt = _weekLastRefreshRequestAt[weekStart];
     if (lastRefreshRequestAt != null &&
@@ -540,14 +543,17 @@ class CanteenViewModel extends BaseViewModel {
     _visibleContentDaySet.clear();
     _visibleContentDaysCache = const <DateTime>[];
     notifyIfMounted(weekStateProperty);
-    unawaited(
-      loadWeek(
-        todayWeekStart,
-        forceRefresh: true,
-        allowNetworkRefresh: allowNetworkRefresh,
-        prefetchNextWeek: false,
-      ),
-    );
+    // The page can show another week than today's, e.g. Monday on a Sunday.
+    for (final weekStart in {todayWeekStart, ?_shownWeekStart}) {
+      unawaited(
+        loadWeek(
+          weekStart,
+          forceRefresh: true,
+          allowNetworkRefresh: allowNetworkRefresh,
+          prefetchNextWeek: false,
+        ),
+      );
+    }
   }
 
   @override
