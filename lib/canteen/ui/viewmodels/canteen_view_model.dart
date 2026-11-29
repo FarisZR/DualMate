@@ -297,6 +297,8 @@ class CanteenViewModel extends BaseViewModel {
               );
             } catch (exception) {
               if (!_isCurrentLocationRequest(requestGeneration)) return;
+              // A failed request must not delay the next attempt.
+              _weekLastRefreshRequestAt.remove(weekStart);
               // keep cached data visible
               final current =
                   _weeklyRenderStates[weekStart] ??

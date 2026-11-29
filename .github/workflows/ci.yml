@@ -51,7 +51,8 @@ jobs:
         run: >-
           flutter test --no-pub
           test/common/util/date_utils_test.dart
-          test/canteen/data/canteen_meal_repository_test.dart
+          test/common/data/persistence_snapshots_test.dart
+          test/canteen/business/canteen_provider_refresh_policy_test.dart
           test/canteen/ui/canteen_page_bounds_test.dart
 
       - name: Check fixture startup notifications

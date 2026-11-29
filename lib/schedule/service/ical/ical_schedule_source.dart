@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/ical/ical_parser.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
@@ -30,7 +31,16 @@ class IcalScheduleSource extends ScheduleSource {
     var response = await _makeRequest(_url, cancellationToken);
 
     try {
-      var body = utf8.decode(response.bodyBytes);
+      var body = utf8.decode(response.bodyBytes, allowMalformed: true);
+      // Error pages and captive portals are not an empty calendar.
+      if (response.statusCode >= 300 || !body.contains('BEGIN:VCALENDAR')) {
+        return ScheduleQueryResult(Schedule(), [
+          ParseError.missingRange(
+            'iCal response ${response.statusCode} contains no calendar',
+            StackTrace.current,
+          ),
+        ]);
+      }
       var schedule = _icalParser.parseIcal(body);
 
       return ScheduleQueryResult(

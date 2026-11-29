@@ -288,7 +288,11 @@ DateTime? _parseMenuDate(dynamic value) {
   if (value is! String) return null;
   final parsed = DateTime.tryParse(value);
   if (parsed == null) return null;
-  return toStartOfDay(parsed.toLocal());
+  if (!parsed.isUtc) return DateTime(parsed.year, parsed.month, parsed.day);
+  // dhbw.app writes midnight in Germany (22:00 or 23:00 UTC the day before).
+  // Noon of the German day falls on that day in UTC, whatever the device zone.
+  final germanNoon = parsed.add(const Duration(hours: 12));
+  return DateTime(germanNoon.year, germanNoon.month, germanNoon.day);
 }
 
 List<DailyMenu> _emptyWeek(DateTime weekStart) {

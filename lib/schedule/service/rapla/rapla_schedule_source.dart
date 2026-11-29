@@ -34,18 +34,27 @@ class RaplaScheduleSource extends ScheduleSource {
     var didChangeMonth = false;
 
     while ((to.isAfter(current) && !token.isCancelled()) || didChangeMonth) {
+      // The extra page after a month change can start after the requested
+      // range; failing to read it leaves no gap in the result.
+      final insideRequest = to.isAfter(current);
+      ParseError scoped(ParseError error) =>
+          insideRequest ? error : error.outsideRequestedRange();
       try {
         var weekSchedule = await _fetchRaplaSource(current, token);
 
         schedule.merge(weekSchedule.schedule);
 
-        allErrors.addAll(weekSchedule.errors);
+        allErrors.addAll(weekSchedule.errors.map(scoped));
       } on OperationCancelledException {
         rethrow;
       } on ParseException catch (ex, trace) {
-        allErrors.add(ParseError.missingRange(ex, trace));
+        allErrors.add(scoped(ParseError.missingRange(ex, trace)));
       } catch (e, trace) {
-        throw ScheduleQueryFailedException(e, trace);
+        if (!insideRequest) {
+          allErrors.add(ParseError(e, trace));
+        } else {
+          throw ScheduleQueryFailedException(e, trace);
+        }
       }
 
       var currentMonth = current.month;

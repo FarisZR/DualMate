@@ -29,4 +29,9 @@ class ParseError {
     : object = object.toString(),
       trace = trace.toString(),
       missingRange = true;
+
+  const ParseError._(this.object, this.trace, this.missingRange);
+
+  /// The same error for a page that lies outside the requested range.
+  ParseError outsideRequestedRange() => ParseError._(object, trace, false);
 }

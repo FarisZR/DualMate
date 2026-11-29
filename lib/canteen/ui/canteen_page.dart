@@ -908,28 +908,25 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
       },
     );
 
-    if (_hasMeals(selection)) {
+    if (!_isLoading(selection)) {
       final weekStart = toStartOfDay(toMonday(widget.date));
       return RefreshIndicator(
         onRefresh: () => Provider.of<CanteenViewModel>(
           context,
           listen: false,
-        ).loadWeek(weekStart),
+        ).loadWeek(weekStart, forceRefresh: true),
         child: list,
       );
     }
-    if (_isLoading(selection)) {
-      return TweenAnimationBuilder<double>(
-        tween: Tween<double>(begin: 0.75, end: 1.0),
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-        builder: (context, opacity, child) {
-          return Opacity(opacity: opacity, child: child);
-        },
-        child: list,
-      );
-    }
-    return list;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.75, end: 1.0),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+      builder: (context, opacity, child) {
+        return Opacity(opacity: opacity, child: child);
+      },
+      child: list,
+    );
   }
 
   int _itemCount(CanteenDayContentState selection) {
