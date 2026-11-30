@@ -18,8 +18,12 @@ class SelectSourceDialog {
   SelectSourceDialog(this._preferencesProvider, this._scheduleSourceProvider);
 
   Future<void> show(BuildContext context) async {
-    var type = await _preferencesProvider.getScheduleSourceType();
-    _currentScheduleSource = ScheduleSourceType.values[type];
+    _currentScheduleSource =
+        (await _scheduleSourceProvider.loadTimetables())
+            .sources
+            .firstOrNull
+            ?.type ??
+        ScheduleSourceType.None;
 
     final selectedType = await showDialog<ScheduleSourceType>(
       context: context,
@@ -96,18 +100,14 @@ class SelectSourceDialog {
         )) {
           return;
         }
-        await _preferencesProvider.setScheduleSourceType(type.index);
-        await _scheduleSourceProvider.setupScheduleSource();
+        await _scheduleSourceProvider.setupWithoutSchedule();
         await ScheduleSourceChangeConfirmation.finishCommittedChange(
           sourceProvider: _scheduleSourceProvider,
           previousSourceIdentity: previousSourceIdentity,
         );
         break;
       case ScheduleSourceType.Rapla:
-        await EnterRaplaUrlDialog(
-          _preferencesProvider,
-          KiwiContainer().resolve(),
-        ).show(context);
+        await EnterRaplaUrlDialog(_scheduleSourceProvider).show(context);
         break;
       case ScheduleSourceType.Dualis:
         await EnterDualisCredentialsDialog(
@@ -116,10 +116,7 @@ class SelectSourceDialog {
         ).show(context);
         break;
       case ScheduleSourceType.Ical:
-        await EnterIcalDialog(
-          _preferencesProvider,
-          KiwiContainer().resolve(),
-        ).show(context);
+        await EnterIcalDialog(_scheduleSourceProvider).show(context);
         break;
     }
   }

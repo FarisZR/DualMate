@@ -15,7 +15,11 @@ import 'package:dualmate/dualis/ui/login/dualis_login_page.dart';
 import 'package:dualmate/dualis/ui/viewmodels/study_grades_view_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../schedule/schedule_test_data.dart';
+
 import 'package:kiwi/kiwi.dart';
 import 'package:provider/provider.dart';
 
@@ -38,10 +42,16 @@ void main() {
       _FakeSecureStorageAccess(),
     );
     KiwiContainer().registerInstance<PreferencesProvider>(preferences);
-    await preferences.storeDualisCredentials(Credentials('saved-user', 'saved-pass'));
+    await preferences.storeDualisCredentials(
+      Credentials('saved-user', 'saved-pass'),
+    );
 
     final dualisService = _DelayedLoginDualisService();
-    final viewModel = StudyGradesViewModel(preferences, dualisService);
+    final viewModel = StudyGradesViewModel(
+      preferences,
+      dualisService,
+      ScheduleSourceProvider(preferences, true, TestTimetables()),
+    );
     addTearDown(viewModel.dispose);
 
     await tester.pumpWidget(_wrapWithApp(viewModel));
@@ -127,9 +137,7 @@ class _DelayedLoginDualisService extends DualisService {
   }
 
   @override
-  Future<void> logout([
-    CancellationToken? cancellationToken,
-  ]) async {}
+  Future<void> logout([CancellationToken? cancellationToken]) async {}
 
   @override
   void clearCache() {}

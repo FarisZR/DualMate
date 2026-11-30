@@ -1,13 +1,12 @@
+import 'dart:async';
+
+import 'package:dualmate/canteen/business/canteen_location_service.dart';
 import 'package:dualmate/canteen/business/canteen_provider.dart';
 import 'package:dualmate/canteen/model/daily_menu.dart';
 import 'package:dualmate/native/widget/widget_helper.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 
-///
-/// This class registers a callback to update the widgets when the schedule
-/// was updated
-///
 class WidgetUpdateCallback {
   final WidgetHelper _widgetHelper;
 
@@ -17,8 +16,14 @@ class WidgetUpdateCallback {
     provider.addScheduleUpdatedCallback(_scheduleCallback);
   }
 
-  void registerCanteenCallback(CanteenProvider provider) {
+  void registerCanteenCallback(
+    CanteenProvider provider,
+    CanteenLocationService locations,
+  ) {
     provider.addMenuUpdatedCallback(_canteenCallback);
+    locations.selectedLocationChanges.listen((_) {
+      unawaited(_widgetHelper.requestWidgetRefresh());
+    });
   }
 
   Future<void> _scheduleCallback(

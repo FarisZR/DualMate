@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.threeten.bp.LocalDateTime
+import org.threeten.bp.ZoneOffset
 
 class NowScheduleEntryViewsFactoryTest {
     @Test
@@ -73,8 +74,8 @@ class NowScheduleEntryViewsFactoryTest {
             professor = "",
             room = "",
             type = type,
-            start = start,
-            end = start.plusHours(1)
+            startTime = start.atZone(ZoneOffset.UTC),
+            endTime = start.plusHours(1).atZone(ZoneOffset.UTC)
         )
     }
 }

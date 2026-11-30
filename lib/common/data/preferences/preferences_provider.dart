@@ -116,10 +116,6 @@ class PreferencesProvider {
     return await _preferencesAccess.get<String>(RaplaUrlKey) ?? "";
   }
 
-  Future<void> setRaplaUrl(String url) async {
-    await _preferencesAccess.set<String>(RaplaUrlKey, url);
-  }
-
   Future<bool> isFirstStart() async {
     return await _preferencesAccess.get<bool>(IsFirstStartKey) ?? true;
   }
@@ -235,16 +231,8 @@ class PreferencesProvider {
         : schedule_sources.ScheduleSourceType.None.index;
   }
 
-  Future<void> setScheduleSourceType(int value) async {
-    await _preferencesAccess.set<int>(ScheduleSourceType, value);
-  }
-
   Future<String> getIcalUrl() async {
     return await _preferencesAccess.get<String>(ScheduleIcalUrl) ?? "";
-  }
-
-  Future<void> setIcalUrl(String url) {
-    return _preferencesAccess.set<String>(ScheduleIcalUrl, url);
   }
 
   Future<bool> getPrettifySchedule() async {
@@ -286,16 +274,8 @@ class PreferencesProvider {
     return await _preferencesAccess.get<String>(SelectedCanteenLocationId);
   }
 
-  Future<void> setSelectedCanteenLocationId(String value) async {
-    return _preferencesAccess.set<String>(SelectedCanteenLocationId, value);
-  }
-
   Future<String?> getCachedCanteenLocationId() async {
     return await _preferencesAccess.get<String>(CachedCanteenLocationId);
-  }
-
-  Future<void> setCachedCanteenLocationId(String value) async {
-    return _preferencesAccess.set<String>(CachedCanteenLocationId, value);
   }
 
   Future<String?> getRaplaImportantEventsCache() async {

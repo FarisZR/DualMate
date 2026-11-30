@@ -12,8 +12,8 @@ import com.fariszr.dualmate.widget.MultiDayWidgetHelper
 import com.fariszr.dualmate.widget.WidgetNavigationExtras
 import com.fariszr.dualmate.widget.WidgetItemState
 import org.threeten.bp.LocalDate
-import org.threeten.bp.LocalDateTime
-import org.threeten.bp.OffsetDateTime
+import org.threeten.bp.Instant
+import com.fariszr.dualmate.widget.startOfDayMillis
 import org.threeten.bp.format.DateTimeFormatter
 import java.util.Locale
 
@@ -25,7 +25,6 @@ class NowScheduleEntryViewsFactory(
     private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
     private val dayFormatter = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
     private val dateFormatter = DateTimeFormatter.ofPattern("d", Locale.getDefault())
-    private val zoneOffset = OffsetDateTime.now().offset
 
     override fun getRowLayoutId(): Int {
         return R.layout.widget_day_row
@@ -38,7 +37,7 @@ class NowScheduleEntryViewsFactory(
     override fun bindDayHeader(views: RemoteViews, date: LocalDate, isToday: Boolean) {
         views.setTextViewText(R.id.day_label, dayFormatter.format(date))
         views.setTextViewText(R.id.date_label, dateFormatter.format(date))
-        val dayStartMillis = date.atStartOfDay().toEpochSecond(zoneOffset) * 1000
+        val dayStartMillis = date.startOfDayMillis()
         val dayIntent = Intent().putExtra(WidgetNavigationExtras.scheduleDayStart, dayStartMillis)
         views.setOnClickFillInIntent(
             R.id.day_header_container,
@@ -118,7 +117,7 @@ class NowScheduleEntryViewsFactory(
             R.id.day_message_text,
             context.getString(R.string.widget_schedule_overflow, overflowCount)
         )
-        val dayStartMillis = date.atStartOfDay().toEpochSecond(zoneOffset) * 1000
+        val dayStartMillis = date.startOfDayMillis()
         views.setOnClickFillInIntent(
             R.id.day_message_text,
             Intent().putExtra(WidgetNavigationExtras.scheduleDayStart, dayStartMillis)
@@ -143,8 +142,8 @@ class NowScheduleEntryViewsFactory(
         return views
     }
 
-    override fun getItemState(item: ScheduleWidgetItem, now: LocalDateTime): WidgetItemState {
-        return MultiDayWidgetHelper.resolveItemState(item.entry.start, item.entry.end, now)
+    override fun getItemState(item: ScheduleWidgetItem, now: Instant): WidgetItemState {
+        return MultiDayWidgetHelper.resolveItemState(item.entry.startTime.toInstant(), item.entry.endTime.toInstant(), now)
     }
 
     override fun loadItemsForWeek(
@@ -152,8 +151,8 @@ class NowScheduleEntryViewsFactory(
         endDate: LocalDate
     ): MultiDayWidgetHelper.LoadResult<ScheduleWidgetItem> {
         val queryResult = ScheduleProvider(context).queryScheduleEntriesBetweenWithStatus(
-            startDate.atStartOfDay(),
-            endDate.plusDays(1).atStartOfDay()
+            startDate,
+            endDate.plusDays(1)
         )
 
         return MultiDayWidgetHelper.LoadResult(

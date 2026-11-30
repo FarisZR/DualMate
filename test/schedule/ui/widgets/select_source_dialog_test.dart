@@ -3,13 +3,15 @@ import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
-import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
-import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
+import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/ui/widgets/select_source_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../schedule_test_data.dart';
+
 import 'package:kiwi/kiwi.dart';
 
 void main() {
@@ -63,10 +65,6 @@ void main() {
       expect(credentials.username, 'dualis-user');
       expect(credentials.password, 'dualis-pass');
       expect(scheduleSourceProvider.setupForDualisCalls, 1);
-      expect(
-        await preferencesProvider.getScheduleSourceType(),
-        ScheduleSourceType.Dualis.index,
-      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -84,10 +82,6 @@ void main() {
       await tester.tap(find.text('Dualis'));
       await tester.pumpAndSettle();
 
-      expect(
-        await preferencesProvider.getScheduleSourceType(),
-        ScheduleSourceType.None.index,
-      );
       expect(scheduleSourceProvider.setupForDualisCalls, 0);
 
       await tester.enterText(find.byType(TextField).at(0), 'dualis-user');
@@ -96,10 +90,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(scheduleSourceProvider.setupForDualisCalls, 1);
-      expect(
-        await preferencesProvider.getScheduleSourceType(),
-        ScheduleSourceType.Dualis.index,
-      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -107,9 +97,15 @@ void main() {
   testWidgets(
     'selecting None still closes source dialog and initializes empty source',
     (tester) async {
-      await preferencesProvider.setScheduleSourceType(
-        ScheduleSourceType.Rapla.index,
-      );
+      await scheduleSourceProvider.saveTimetables([
+        TimetableConfiguration(
+          id: 'rapla:test',
+          label: 'Test',
+          type: ScheduleSourceType.Rapla,
+          value: 'https://rapla.example/rapla?key=test',
+          includeAll: true,
+        ),
+      ]);
       await tester.pumpWidget(
         _wrapWithApp(preferencesProvider, scheduleSourceProvider),
       );
@@ -121,11 +117,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Schedule'), findsNothing);
-      expect(
-        await preferencesProvider.getScheduleSourceType(),
-        ScheduleSourceType.None.index,
-      );
-      expect(scheduleSourceProvider.setupScheduleSourceCalls, 1);
+      expect(scheduleSourceProvider.timetables, isEmpty);
+      expect(scheduleSourceProvider.didSetupCorrectly(), isFalse);
       expect(tester.takeException(), isNull);
     },
   );
@@ -164,50 +157,14 @@ Widget _wrapWithApp(
 }
 
 class _FakeScheduleSourceProvider extends ScheduleSourceProvider {
-  final PreferencesProvider _preferencesProvider;
-
   int setupForDualisCalls = 0;
-  int setupScheduleSourceCalls = 0;
 
-  _FakeScheduleSourceProvider(this._preferencesProvider)
-    : super(
-        _preferencesProvider,
-        false,
-        _FakeScheduleEntryRepository(),
-        _FakeScheduleQueryInformationRepository(),
-      );
+  _FakeScheduleSourceProvider(PreferencesProvider preferencesProvider)
+    : super(preferencesProvider, false, TestTimetables());
 
   @override
   Future<void> setupForDualis() async {
     setupForDualisCalls += 1;
-    await _preferencesProvider.setScheduleSourceType(
-      ScheduleSourceType.Dualis.index,
-    );
-  }
-
-  @override
-  Future<bool> setupScheduleSource() async {
-    setupScheduleSourceCalls += 1;
-    return true;
-  }
-}
-
-class _FakeScheduleEntryRepository implements ScheduleEntryRepository {
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    throw UnsupportedError(
-      'Unexpected ScheduleEntryRepository call: $invocation',
-    );
-  }
-}
-
-class _FakeScheduleQueryInformationRepository
-    implements ScheduleQueryInformationRepository {
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    throw UnsupportedError(
-      'Unexpected ScheduleQueryInformationRepository call: $invocation',
-    );
   }
 }
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dualmate/schedule/business/schedule_source_identity.dart';
 import 'package:dualmate/common/logging/app_diagnostics.dart';
 import 'package:dualmate/common/logging/performance_telemetry.dart';
 import 'package:dualmate/common/ui/notification_api.dart';
@@ -44,7 +45,7 @@ class ClassReminderController extends ChangeNotifier {
   int _reloadRevision = 0;
   Future<void> _sourceChangeFuture = Future<void>.value();
   DateTime? _lastCleanup;
-  String _activeSourceIdentity = 'none';
+  String _activeSourceIdentity = ScheduleSourceIdentity.none;
   Set<String> _knownSourceIdentities = {};
 
   ClassReminderController({
@@ -99,14 +100,12 @@ class ClassReminderController extends ChangeNotifier {
 
   Future<void> _initialize() async {
     final identities = await _configuredSourceIdentities();
-    if (_sourceProvider.timetableRepository != null) {
-      final obsolete = (await _repository.loadSourceIdentities()).difference(
-        identities.toSet(),
-      );
-      for (final identity in obsolete) {
-        await _pauseSource(identity);
-        await _repository.clearSource(identity);
-      }
+    final obsolete = (await _repository.loadSourceIdentities()).difference(
+      identities.toSet(),
+    );
+    for (final identity in obsolete) {
+      await _pauseSource(identity);
+      await _repository.clearSource(identity);
     }
     await _reloadRules(sourceIdentities: identities);
     await refreshPermissionState(scheduleWhenRestored: false);
@@ -295,19 +294,6 @@ class ClassReminderController extends ChangeNotifier {
     await reconcileUpcoming(waitForCompletion: false);
   }
 
-  Future<void> clearForSourceChange({String? sourceIdentity}) async {
-    final identity = sourceIdentity ?? _activeSourceIdentity;
-    await _queue.runSerialized(() async {
-      await _pauseSource(identity);
-      await _repository.clearSource(identity);
-      _reloadRevision += 1;
-      _rules = const [];
-      _rebuildRuleIndexes();
-      _activeSourceIdentity = 'none';
-      notifyListeners();
-    });
-  }
-
   Future<void> waitForSourceChange() => _sourceChangeFuture;
 
   Future<void> reconcileUpcoming({required bool waitForCompletion}) async {
@@ -424,11 +410,10 @@ class ClassReminderController extends ChangeNotifier {
     return applicable.map((rule) => rule.id).toList(growable: false);
   }
 
-  Future<List<String>> _configuredSourceIdentities() async {
-    final timetables = _sourceProvider.timetableRepository;
-    if (timetables == null) return _sourceProvider.activeSourceIdentities;
-    return (await timetables.load()).map((source) => source.id).toList();
-  }
+  Future<List<String>> _configuredSourceIdentities() async =>
+      (await _sourceProvider.loadTimetables()).sources
+          .map((source) => source.id)
+          .toList();
 
   Future<void> _reloadRules({List<String>? sourceIdentities}) async {
     final revision = ++_reloadRevision;
@@ -498,7 +483,7 @@ class ClassReminderController extends ChangeNotifier {
   }
 
   Future<void> _pauseSource(String sourceIdentity) async {
-    if (sourceIdentity == 'none') return;
+    if (sourceIdentity == ScheduleSourceIdentity.none) return;
     final manifest = await _repository.loadManifestForSource(sourceIdentity);
     for (final row in manifest) {
       await _scheduler.cancel(row.notificationId);
@@ -529,7 +514,7 @@ class ClassReminderController extends ChangeNotifier {
   Future<void> _detectLikelyMissedReminders() async {
     if (!_permissionStateKnown || !_permissionsGranted) return;
     final sourceIdentity = _sourceProvider.currentSourceIdentity;
-    if (sourceIdentity == 'none') return;
+    if (sourceIdentity == ScheduleSourceIdentity.none) return;
     final api = _notificationApi();
     if (api == null) return;
 

@@ -30,8 +30,8 @@ object ScheduleWidgetMarkerHelper {
     fun orderEntriesForDisplay(entries: List<ScheduleEntry>): List<ScheduleEntry> {
         return entries.sortedWith(
             compareByDescending<ScheduleEntry> { isMarkerEntry(it) }
-                .thenBy { it.start }
-                .thenBy { it.end }
+                .thenBy { it.startTime.toInstant() }
+                .thenBy { it.endTime.toInstant() }
                 .thenBy { it.title }
         )
     }

@@ -729,14 +729,6 @@ class _FakeDatabaseAccess extends DatabaseAccess {
   }
 
   @override
-  Future<void> insertBatch(
-    String table,
-    List<Map<String, dynamic>> rows,
-  ) async {
-    return;
-  }
-
-  @override
   Future<int> deleteWhere(
     String table, {
     String? where,

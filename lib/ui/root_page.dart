@@ -1,3 +1,6 @@
+import 'package:dualmate/schedule/business/schedule_source_provider.dart';
+import 'package:dualmate/canteen/business/canteen_location_service.dart';
+
 import 'dart:async';
 
 import 'package:dualmate/common/i18n/localizations.dart';
@@ -42,10 +45,6 @@ void _debugRootError(String message, Object error, StackTrace trace) {
   }
 }
 
-///
-/// This is the top level widget of the app. It handles navigation of the
-/// root navigator and rebuilds its child widgets on theme changes
-///
 class RootPage extends StatefulWidget {
   final Stopwatch startupStopwatch;
 
@@ -317,7 +316,13 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
     if (!overrides.isActive) return;
 
     try {
-      await overrides.apply(KiwiContainer().resolve<PreferencesProvider>());
+      await overrides.apply(
+        KiwiContainer().resolve<PreferencesProvider>(),
+        KiwiContainer().resolve<ScheduleSourceProvider>(),
+        selectCanteenLocation: (location) => KiwiContainer()
+            .resolve<CanteenLocationService>()
+            .setSelectedLocation(location),
+      );
       _debugRootLog("Root init: applied debug startup overrides");
     } catch (error, trace) {
       _debugRootError(

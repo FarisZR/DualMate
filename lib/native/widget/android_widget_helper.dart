@@ -3,9 +3,6 @@ import 'package:dualmate/native/widget/widget_helper.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-///
-/// WidgetHelper which calls native code to control the widget on android
-///
 class AndroidWidgetHelper implements WidgetHelper {
   static const platform = const MethodChannel('com.fariszr.dualmate/widget');
 
@@ -27,7 +24,6 @@ class AndroidWidgetHelper implements WidgetHelper {
   Future<void> requestWidgetRefresh() async {
     try {
       await platform.invokeMethod('requestWidgetRefresh');
-      await platform.invokeMethod('requestWidgetLaunchIntent');
     } on Exception catch (exception, trace) {
       if (kDebugMode) {
         debugPrint(

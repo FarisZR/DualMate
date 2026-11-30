@@ -59,17 +59,6 @@ class ClassReminderRepository implements ClassReminderRepositoryApi {
     return rows.map((row) => row['sourceIdentity'] as String).toSet();
   }
 
-  Future<bool> hasAnyRules({String? sourceIdentity}) async {
-    final rows = await _database.queryRows(
-      rulesTable,
-      columns: const ['id'],
-      where: sourceIdentity == null ? null : 'sourceIdentity=?',
-      whereArgs: sourceIdentity == null ? null : [sourceIdentity],
-      limit: 1,
-    );
-    return rows.isNotEmpty;
-  }
-
   Future<List<ScheduledClassNotification>> loadManifestForSource(
     String sourceIdentity,
   ) async {
@@ -90,24 +79,6 @@ class ClassReminderRepository implements ClassReminderRepositoryApi {
       where: 'sourceIdentity=? AND (scope=? OR occurrenceStart>?)',
       whereArgs: [
         sourceIdentity,
-        ClassReminderScope.recurring.index,
-        now.millisecondsSinceEpoch,
-      ],
-    );
-    return rows.map(_ruleFromMap).toList(growable: false);
-  }
-
-  Future<List<ClassReminderRule>> loadRulesForTitle({
-    required String sourceIdentity,
-    required String canonicalTitle,
-    required DateTime now,
-  }) async {
-    final rows = await _database.queryRows(
-      rulesTable,
-      where: 'sourceIdentity=? AND canonicalTitle=? AND (scope=? OR occurrenceStart>?)',
-      whereArgs: [
-        sourceIdentity,
-        canonicalTitle,
         ClassReminderScope.recurring.index,
         now.millisecondsSinceEpoch,
       ],
@@ -187,44 +158,36 @@ class ClassReminderRepository implements ClassReminderRepositoryApi {
     });
   }
 
-  Future<ExpiredReminderDeletionCount> deleteExpired(DateTime now) async {
+  Future<ExpiredReminderDeletionCount> deleteExpired(DateTime now) {
     final cutoff = now.millisecondsSinceEpoch;
-    final deletedRules = await _database.deleteWhere(
-      rulesTable,
-      where: 'scope=? AND occurrenceStart<=?',
-      whereArgs: [ClassReminderScope.oneTime.index, cutoff],
-    );
-    final deletedManifest = await _database.deleteWhere(
-      manifestTable,
-      where: 'classStart<=?',
-      whereArgs: [cutoff],
-    );
-    return ExpiredReminderDeletionCount(
-      oneTimeRules: deletedRules,
-      manifestRows: deletedManifest,
-    );
-  }
-
-  Future<void> clearSource(String sourceIdentity) async {
-    await Future.wait([
-      _database.deleteWhere(
+    return _database.transaction((tx) async {
+      final deletedRules = await tx.delete(
         rulesTable,
-        where: 'sourceIdentity=?',
-        whereArgs: [sourceIdentity],
-      ),
-      _database.deleteWhere(
+        where: 'scope=? AND occurrenceStart<=?',
+        whereArgs: [ClassReminderScope.oneTime.index, cutoff],
+      );
+      final deletedManifest = await tx.delete(
         manifestTable,
-        where: 'sourceIdentity=?',
-        whereArgs: [sourceIdentity],
-      ),
-    ]);
+        where: 'classStart<=?',
+        whereArgs: [cutoff],
+      );
+      return ExpiredReminderDeletionCount(
+        oneTimeRules: deletedRules,
+        manifestRows: deletedManifest,
+      );
+    });
   }
 
-  Future<void> clearAll() async {
-    await Future.wait([
-      _database.deleteWhere(rulesTable, where: '1=1'),
-      _database.deleteWhere(manifestTable, where: '1=1'),
-    ]);
+  Future<void> clearSource(String sourceIdentity) {
+    return _database.transaction((tx) async {
+      for (final table in [rulesTable, manifestTable]) {
+        await tx.delete(
+          table,
+          where: 'sourceIdentity=?',
+          whereArgs: [sourceIdentity],
+        );
+      }
+    });
   }
 
   ClassReminderRule _ruleFromMap(Map<String, dynamic> row) {

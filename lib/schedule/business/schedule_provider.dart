@@ -10,7 +10,6 @@ import 'package:dualmate/schedule/business/schedule_diff_calculator.dart';
 import 'package:dualmate/schedule/business/schedule_filter.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
-import 'package:dualmate/schedule/data/schedule_filter_repository.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
@@ -24,12 +23,6 @@ import 'package:intl/intl.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
 
 typedef ScheduleUpdatedCallback = Future<void> Function(
-  Schedule schedule,
-  DateTime start,
-  DateTime end,
-);
-
-typedef SchedulePersistedCallback = void Function(
   Schedule schedule,
   DateTime start,
   DateTime end,
@@ -57,38 +50,30 @@ class ScheduleProvider {
   final PreferencesProvider _preferencesProvider;
   final ScheduleSourceProvider _scheduleSource;
   final ScheduleEntryRepository _scheduleEntryRepository;
-  final ScheduleFilterRepository _scheduleFilterRepository;
   final ScheduleQueryInformationRepository _scheduleQueryInformationRepository;
   final List<ScheduleUpdatedCallback> _scheduleUpdatedCallbacks =
       <ScheduleUpdatedCallback>[];
-  final List<SchedulePersistedCallback> _schedulePersistedCallbacks =
-      <SchedulePersistedCallback>[];
 
-  late ScheduleFilter _scheduleFilter;
-  final TimetableRepository? timetables;
+  final TimetableRepository _timetables;
+  final ScheduleFilter _scheduleFilter;
 
   final List<ScheduleEntryChangedCallback> _scheduleEntryChangedCallbacks =
       <ScheduleEntryChangedCallback>[];
 
-  final LinkedHashMap<String, Schedule> _cachedSchedulesByWindow =
-      LinkedHashMap<String, Schedule>();
+  final _cachedSchedulesByWindow =
+      LinkedHashMap<({int start, int end}), Schedule>();
+  int _cacheVersion = 0;
 
   ScheduleProvider(
     this._scheduleSource,
     this._scheduleEntryRepository,
     this._scheduleQueryInformationRepository,
     this._preferencesProvider,
-    this._scheduleFilterRepository, {
-    this.timetables,
-  }) {
-    _scheduleFilter = ScheduleFilter(
-      _scheduleFilterRepository,
-      timetables: timetables,
+    this._timetables,
+  ) : _scheduleFilter = ScheduleFilter(_timetables) {
+    _scheduleSource.addDidChangeScheduleSourceCallback(
+      (_, __) => invalidateScheduleCache(),
     );
-  }
-
-  Future<void> warmScheduleCache(DateTime start, DateTime end) async {
-    await getCachedSchedule(start, end);
   }
 
   Future<Schedule> getCachedSchedule(DateTime start, DateTime end) async {
@@ -99,6 +84,7 @@ class ScheduleProvider {
       return inMemorySchedule;
     }
 
+    final cacheVersion = _cacheVersion;
     var cachedSchedule = await PerformanceTelemetry.instance.measureTask(
       'schedule.cache.read',
       args: {'isCacheHit': false, 'sourceType': _coarseSourceType()},
@@ -131,16 +117,15 @@ class ScheduleProvider {
       "Filtered cached schedule has ${cachedSchedule.entries.length} entries",
     );
 
-    _cacheWindow(start, end, cachedSchedule);
+    if (cacheVersion == _cacheVersion) {
+      _cacheWindow(start, end, cachedSchedule);
+    }
     return cachedSchedule;
   }
 
   Future<Schedule> getUnfilteredCachedSchedule(DateTime start, DateTime end) {
     return _scheduleEntryRepository.queryScheduleBetweenDates(start, end);
   }
-
-  Future<Schedule> filterSchedule(Schedule schedule) =>
-      _scheduleFilter.filter(schedule);
 
   Future<DateTime?> getLastQueryTimeForWindow(
     DateTime start,
@@ -166,12 +151,8 @@ class ScheduleProvider {
     CancellationToken cancellationToken, {
     ScheduleRefreshOrigin origin = ScheduleRefreshOrigin.userBrowsing,
   }) async {
-    final generation = timetables == null
-        ? 0
-        : _scheduleSource.sourceGeneration;
-    final revision = timetables == null
-        ? 0
-        : _scheduleSource.configurationRevision;
+    final generation = _scheduleSource.sourceGeneration;
+    final revision = _scheduleSource.configurationRevision;
     _debugLog(
       "Fetching schedule for ${DateFormat.yMd().format(start)} - ${DateFormat.yMd().format(end)}",
     );
@@ -214,58 +195,49 @@ class ScheduleProvider {
 
       _debugLog("Schedule returned with ${schedule.entries.length} entries");
       cancellationToken.throwIfCancelled();
-      if (timetables != null &&
-          generation != _scheduleSource.sourceGeneration) {
+      if (generation != _scheduleSource.sourceGeneration) {
         throw OperationCancelledException();
       }
 
-      await PerformanceTelemetry.instance.measureTask(
+      _reportParseErrors(updatedSchedule.errors);
+      if (!updatedSchedule.isComplete) {
+        final cached = await getUnfilteredCachedSchedule(start, end);
+        final fallback = cached.entries.isEmpty ? schedule : cached;
+        return ScheduleQueryResult(
+          await _scheduleFilter.filter(fallback),
+          updatedSchedule.errors,
+        );
+      }
+
+      final cacheVersion = await PerformanceTelemetry.instance.measureTask(
         'schedule.state.apply',
         args: {
           'entryCount': schedule.entries.length,
           'sourceType': _coarseSourceType(),
         },
         action: (_) async {
-          Future<void> persist() async {
-            if (timetables != null) {
-              final previous = await getUnfilteredCachedSchedule(start, end);
-              final known = await _scheduleQueryInformationRepository
-                  .getQueryInformationBetweenDates(start, end);
-              await timetables!.persistSchedule(schedule, start, end, revision);
-              await _diffToCache(
-                start,
-                end,
-                schedule,
-                origin,
-                previous: previous,
-                known: known,
-              );
-              return;
-            }
-            await _diffToCache(start, end, schedule, origin);
-            await _scheduleEntryRepository.deleteScheduleEntriesBetween(
+          return _scheduleSource.withConfiguration(generation, () async {
+            final previous = await _timetables.persistSchedule(
+              schedule,
               start,
               end,
+              revision,
             );
-            await _scheduleEntryRepository.saveSchedule(schedule);
-            await _scheduleQueryInformationRepository
-                .saveScheduleQueryInformation(
-                  ScheduleQueryInformation(start, end, DateTime.now()),
-                );
-          }
-
-          if (timetables == null) {
-            await persist();
-          } else {
-            await _scheduleSource.withConfiguration(generation, persist);
-          }
+            _invalidateRefreshedWindows(start, end, [
+              ...previous.schedule.entries,
+              ...schedule.entries,
+            ]);
+            final persistedVersion = _cacheVersion;
+            await _notifyChanges(
+              schedule,
+              origin,
+              previous: previous.schedule,
+              coverage: previous.coverage,
+            );
+            return persistedVersion;
+          });
         },
       );
-
-      final persistedSchedule = schedule;
-      for (final callback in _schedulePersistedCallbacks) {
-        callback(persistedSchedule, start, end);
-      }
 
       schedule = await PerformanceTelemetry.instance.measureTask(
         'schedule.entries.filter',
@@ -280,18 +252,11 @@ class ScheduleProvider {
         },
       );
 
-      _cacheWindow(start, end, schedule);
+      if (cacheVersion == _cacheVersion) {
+        _cacheWindow(start, end, schedule);
+      }
 
       _debugLog("Filtered schedule has ${schedule.entries.length} entries");
-
-      for (final error in updatedSchedule.errors) {
-        unawaited(
-          reportException(
-            StateError('Schedule parse error: ${error.object}'),
-            StackTrace.fromString(error.trace),
-          ),
-        );
-      }
 
       for (var c in _scheduleUpdatedCallbacks) {
         await c(schedule, start, end);
@@ -308,29 +273,29 @@ class ScheduleProvider {
     }
   }
 
-  Future _diffToCache(
-    DateTime start,
-    DateTime end,
+  void _reportParseErrors(List<ParseError> errors) {
+    for (final error in errors) {
+      unawaited(
+        reportException(
+          StateError('Schedule parse error: ${error.object}'),
+          StackTrace.fromString(error.trace),
+        ),
+      );
+    }
+  }
+
+  Future<void> _notifyChanges(
     Schedule updatedSchedule,
     ScheduleRefreshOrigin origin, {
-    Schedule? previous,
-    List<ScheduleQueryInformation>? known,
+    required Schedule previous,
+    required List<ScheduleQueryInformation> coverage,
   }) async {
-    var oldSchedule =
-        previous ??
-        await _scheduleEntryRepository.queryScheduleBetweenDates(start, end);
-
     var diff = ScheduleDiffCalculator().calculateDiff(
-      await _scheduleFilter.filter(oldSchedule),
+      await _scheduleFilter.filter(previous),
       await _scheduleFilter.filter(updatedSchedule),
     );
 
-    var cleanedDiff = await _cleanDiffFromNewlyQueriedEntries(
-      start,
-      end,
-      diff,
-      known: known,
-    );
+    var cleanedDiff = _withoutNewlyQueriedEntries(diff, coverage);
 
     if (cleanedDiff.didSomethingChange()) {
       for (var c in _scheduleEntryChangedCallbacks) {
@@ -348,36 +313,14 @@ class ScheduleProvider {
       _scheduleUpdatedCallbacks.remove(callback);
   }
 
-  void addSchedulePersistedCallback(SchedulePersistedCallback callback) {
-    _schedulePersistedCallbacks.add(callback);
-  }
-
-  void removeSchedulePersistedCallback(SchedulePersistedCallback callback) {
-    _schedulePersistedCallbacks.remove(callback);
-  }
-
   void addScheduleEntryChangedCallback(ScheduleEntryChangedCallback callback) {
     _scheduleEntryChangedCallbacks.add(callback);
   }
 
-  void removeScheduleEntryChangedCallback(
-    ScheduleEntryChangedCallback callback,
+  ScheduleDiff _withoutNewlyQueriedEntries(
+    ScheduleDiff diff,
+    List<ScheduleQueryInformation> queryInformation,
   ) {
-    if (_scheduleEntryChangedCallbacks.contains(callback))
-      _scheduleEntryChangedCallbacks.remove(callback);
-  }
-
-  Future<ScheduleDiff> _cleanDiffFromNewlyQueriedEntries(
-    DateTime start,
-    DateTime end,
-    ScheduleDiff diff, {
-    List<ScheduleQueryInformation>? known,
-  }) async {
-    var queryInformation =
-        known ??
-        await _scheduleQueryInformationRepository
-            .getQueryInformationBetweenDates(start, end);
-
     var cleanedAddedEntries = <ScheduleEntry>[];
 
     for (var addedEntry in diff.addedEntries) {
@@ -397,7 +340,27 @@ class ScheduleProvider {
   }
 
   void invalidateScheduleCache() {
+    _cacheVersion++;
     _cachedSchedulesByWindow.clear();
+  }
+
+  void _invalidateRefreshedWindows(
+    DateTime start,
+    DateTime end,
+    Iterable<ScheduleEntry> affected,
+  ) {
+    _cacheVersion++;
+    var lower = start.millisecondsSinceEpoch;
+    var upper = end.millisecondsSinceEpoch;
+    for (final entry in affected) {
+      final entryStart = entry.start.millisecondsSinceEpoch;
+      final entryEnd = entry.end.millisecondsSinceEpoch;
+      if (entryStart < lower) lower = entryStart;
+      if (entryEnd > upper) upper = entryEnd;
+    }
+    _cachedSchedulesByWindow.removeWhere(
+      (window, _) => window.end > lower && window.start < upper,
+    );
   }
 
   void _cacheWindow(DateTime start, DateTime end, Schedule schedule) {
@@ -410,30 +373,18 @@ class ScheduleProvider {
     }
   }
 
-  String _windowKey(DateTime start, DateTime end) {
-    final normalizedStart = DateTime(start.year, start.month, start.day);
-    final normalizedEnd = DateTime(end.year, end.month, end.day);
-    return '${normalizedStart.toIso8601String()}_${normalizedEnd.toIso8601String()}';
-  }
+  ({int start, int end}) _windowKey(DateTime start, DateTime end) =>
+      (start: start.millisecondsSinceEpoch, end: end.millisecondsSinceEpoch);
 
   void _debugLog(String message) {
     if (!kDebugMode) return;
     developer.log(message, name: 'schedule_provider');
   }
 
-  String _coarseSourceType() {
-    try {
+  String _coarseSourceType() =>
       switch (_scheduleSource.currentScheduleSourceType) {
-        case ScheduleSourceType.Rapla:
-          return 'rapla';
-        case ScheduleSourceType.Ical:
-          return 'ical';
-        case ScheduleSourceType.Dualis:
-        case ScheduleSourceType.None:
-          return 'unknown';
-      }
-    } catch (_) {
-      return 'unknown';
-    }
-  }
+        ScheduleSourceType.Rapla => 'rapla',
+        ScheduleSourceType.Ical => 'ical',
+        ScheduleSourceType.Dualis || ScheduleSourceType.None => 'unknown',
+      };
 }

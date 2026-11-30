@@ -31,7 +31,8 @@ background init, competing with onboarding-to-main transitions.
 
 - `lib/schedule/business/schedule_source_provider.dart`
   - `setupForRapla` now supports optional `clearCachedEntries` and `setupSource`
-    flags.
+    flags. (Removed on 2026-11-29: onboarding finish already runs source
+    setup, and clearing an empty first-install cache is one transaction.)
 
 - `lib/ui/onboarding/viewmodels/rapla_url_view_model.dart`
   - onboarding Rapla save now persists source settings without immediate cache

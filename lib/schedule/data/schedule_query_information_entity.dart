@@ -16,16 +16,19 @@ class ScheduleQueryInformationEntity extends DatabaseEntity {
 
   @override
   void fromMap(Map<String, dynamic> map) {
-    DateTime startDate =
-        DateTime.fromMillisecondsSinceEpoch(map["start"] ?? 0);
+    DateTime startDate = DateTime.fromMillisecondsSinceEpoch(map["start"] ?? 0);
 
     DateTime endDate = DateTime.fromMillisecondsSinceEpoch(map["end"] ?? 0);
 
-    DateTime queryTimeDate =
-        DateTime.fromMillisecondsSinceEpoch(map["queryTime"] ?? 0);
+    DateTime queryTimeDate = DateTime.fromMillisecondsSinceEpoch(
+      map["queryTime"] ?? 0,
+    );
 
-    _scheduleQueryInformation =
-        ScheduleQueryInformation(startDate, endDate, queryTimeDate);
+    _scheduleQueryInformation = ScheduleQueryInformation(
+      startDate,
+      endDate,
+      queryTimeDate,
+    );
   }
 
   @override
@@ -39,6 +42,11 @@ class ScheduleQueryInformationEntity extends DatabaseEntity {
 
   ScheduleQueryInformation asScheduleQueryInformation() =>
       _scheduleQueryInformation;
+
+  static const coversWindow = 'start<=? AND end>=?';
+
+  static ScheduleQueryInformation decode(Map<String, Object?> row) =>
+      ScheduleQueryInformationEntity.fromMap(row).asScheduleQueryInformation();
 
   static String tableName() => "ScheduleQueryInformation";
 }

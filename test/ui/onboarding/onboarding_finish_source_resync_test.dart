@@ -1,14 +1,24 @@
 import 'package:dualmate/canteen/business/canteen_location_service.dart';
-import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
-import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/dualis/service/dualis_service.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/onboarding_view_model.dart';
+import 'package:dualmate/common/util/cancellation_token.dart';
+import 'package:dualmate/schedule/model/schedule.dart';
+import 'package:dualmate/schedule/model/schedule_query_result.dart';
+import 'package:dualmate/schedule/model/schedule_source_type.dart';
+import 'package:dualmate/schedule/model/timetable_configuration.dart';
+import 'package:dualmate/schedule/service/schedule_source.dart';
+import 'package:dualmate/ui/onboarding/viewmodels/dualis_login_view_model.dart';
+import 'package:dualmate/ui/onboarding/viewmodels/rapla_url_view_model.dart';
+import 'package:dualmate/ui/onboarding/viewmodels/select_source_view_model.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../canteen/test_canteen_location_service.dart';
+import '../../schedule/schedule_test_data.dart';
 
 void main() {
   setUp(() {
@@ -20,76 +30,137 @@ void main() {
     // .save() does not throw during finishOnboarding().
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
-      (call) async => null,
-    );
+          const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+          (call) async => null,
+        );
   });
 
   tearDown(() {
     KiwiContainer().clear();
   });
 
-  test('finishOnboarding re-syncs the schedule source after step saves',
+  const raplaUrl = 'https://rapla.dhbw.de/rapla?key=onboarding';
+  for (final choice in [
+    ScheduleSourceType.Rapla,
+    ScheduleSourceType.Dualis,
+    ScheduleSourceType.None,
+  ]) {
+    test(
+      'finishing onboarding with ${choice.name} replaces the timetable',
       () async {
-    final preferencesProvider =
-        PreferencesProvider(PreferencesAccess(), SecureStorageAccess());
-    final scheduleSourceProvider = _RecordingScheduleSourceProvider();
-    final container = KiwiContainer();
-    container.registerInstance<PreferencesProvider>(preferencesProvider);
-    container.registerInstance<CanteenLocationService>(
-      CanteenLocationService(preferencesProvider),
+        final stack = await _openStack();
+
+        await _completeOnboarding(stack, choice, raplaUrl);
+
+        final configured = await stack.timetables.load();
+        expect(
+          configured.map((source) => source.type),
+          choice == ScheduleSourceType.None ? isEmpty : [choice],
+        );
+        if (choice == ScheduleSourceType.Rapla) {
+          expect(configured.single.value, raplaUrl);
+        }
+        expect(stack.sources.currentScheduleSourceType, choice);
+      },
     );
-    container.registerInstance<ScheduleSourceProvider>(
-      scheduleSourceProvider,
-    );
-    container.registerInstance<DualisService>(_FakeDualisService());
-
-    final viewModel = OnboardingViewModel(
-      preferencesProvider,
-      scheduleSourceProvider,
-      () {},
-    );
-
-    // Navigate to the last step (canteenLocation) via the default Rapla path.
-    await viewModel.nextPage(); // selectSource -> rapla
-    await viewModel.nextPage(); // rapla -> dualis
-    await viewModel.nextPage(); // dualis -> canteenLocation
-
-    expect(viewModel.currentStep, 'canteenLocation');
-
-    // Make the canteen step valid so nextPage() triggers finishOnboarding.
-    final canteenViewModel = viewModel.pages['canteenLocation']!.viewModel();
-    canteenViewModel.setIsValid(true);
-
-    await viewModel.nextPage();
-
-    expect(scheduleSourceProvider.setupScheduleSourceCalls, 1);
-  });
-}
-
-class _RecordingScheduleSourceProvider implements ScheduleSourceProvider {
-  int setupScheduleSourceCalls = 0;
-
-  @override
-  Future<bool> setupScheduleSource() async {
-    setupScheduleSourceCalls += 1;
-    return true;
   }
 
+  test(
+    'a supplemental Dualis timetable uses the credentials entered later',
+    () async {
+      final stack = await _openStack();
+      await stack.sources.saveTimetables([
+        ...await stack.timetables.load(),
+        TimetableConfiguration(
+          id: 'dualis:test',
+          label: 'Dualis',
+          type: ScheduleSourceType.Dualis,
+          value: 'student@dhbw.example',
+          includeAll: true,
+        ),
+      ]);
+      expect(stack.sources.didSetupCorrectly(), isFalse);
+
+      await _completeOnboarding(stack, ScheduleSourceType.Rapla, raplaUrl);
+
+      expect((await stack.timetables.load()).map((source) => source.type), [
+        ScheduleSourceType.Rapla,
+        ScheduleSourceType.Dualis,
+      ]);
+      expect(stack.sources.didSetupCorrectly(), isTrue);
+    },
+  );
+}
+
+Future<ScheduleTestStack> _openStack() async {
+  final secrets = <String, String?>{};
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(
+        const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+        (call) async {
+          final key = call.arguments['key'] as String?;
+          switch (call.method) {
+            case 'write':
+              secrets[key!] = call.arguments['value'] as String?;
+            case 'read':
+              return secrets[key];
+            case 'delete':
+              secrets.remove(key);
+          }
+          return null;
+        },
+      );
+  final stack = await ScheduleTestStack.open(_NoSchedule());
+  KiwiContainer()
+    ..registerInstance<PreferencesProvider>(stack.preferences)
+    ..registerInstance<CanteenLocationService>(TestCanteenLocationService())
+    ..registerInstance<ScheduleSourceProvider>(stack.sources)
+    ..registerInstance<DualisService>(_FakeDualisService());
+  return stack;
+}
+
+/// Walks through onboarding and enters Dualis credentials on the way.
+Future<void> _completeOnboarding(
+  ScheduleTestStack stack,
+  ScheduleSourceType choice,
+  String raplaUrl,
+) async {
+  final viewModel = OnboardingViewModel(
+    stack.preferences,
+    stack.sources,
+    () {},
+  );
+  (viewModel.pages['selectSource']!.viewModel() as SelectSourceViewModel)
+      .setScheduleSourceType(choice);
+  await viewModel.nextPage();
+  if (choice == ScheduleSourceType.Rapla) {
+    (viewModel.pages['rapla']!.viewModel() as RaplaUrlViewModel).setRaplaUrl(
+      raplaUrl,
+    );
+    await viewModel.nextPage();
+  }
+  expect(viewModel.currentStep, 'dualis');
+  (viewModel.pages['dualis']!.viewModel() as DualisLoginViewModel)
+    ..username = 'student@dhbw.example'
+    ..password = 'secret';
+  await viewModel.nextPage(); // dualis -> canteenLocation
+  viewModel.pages['canteenLocation']!.viewModel().setIsValid(true);
+  await viewModel.nextPage();
+}
+
+class _NoSchedule implements ScheduleSource {
   @override
-  Future<void> setupForRapla(
-    String url, {
-    bool clearCachedEntries = true,
-    bool setupSource = true,
-  }) async {}
+  bool canQuery() => true;
 
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      super.noSuchMethod(invocation);
+  Future<ScheduleQueryResult> querySchedule(
+    DateTime from,
+    DateTime to, [
+    CancellationToken? cancellationToken,
+  ]) async => ScheduleQueryResult(Schedule(), const []);
 }
 
 class _FakeDualisService implements DualisService {
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      super.noSuchMethod(invocation);
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

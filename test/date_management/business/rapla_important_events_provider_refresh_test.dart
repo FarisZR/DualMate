@@ -1,4 +1,3 @@
-import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/date_management/business/rapla_important_events_provider.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
@@ -7,13 +6,11 @@ import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dualmate/schedule/data/timetable_repository.dart';
 
 void main() {
   test('rapla refresh uses a silent foreground maintenance origin', () async {
     final scheduleProvider = _TrackingScheduleProvider();
     final provider = RaplaImportantEventsProvider(
-      _FakePreferencesProvider(),
       scheduleProvider,
       _FakeScheduleSourceProvider(),
     );
@@ -50,19 +47,7 @@ class _TrackingScheduleProvider implements ScheduleProvider {
   }
 }
 
-class _FakePreferencesProvider implements PreferencesProvider {
-  @override
-  Future<String> getRaplaUrl() async => 'https://rapla.dhbw.example?key=test';
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    throw UnsupportedError('Unexpected PreferencesProvider call: $invocation');
-  }
-}
-
 class _FakeScheduleSourceProvider implements ScheduleSourceProvider {
-  @override
-  TimetableRepository? get timetableRepository => null;
   final ScheduleSource _source = _FakeScheduleSource();
 
   @override

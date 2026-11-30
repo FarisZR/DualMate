@@ -3,7 +3,6 @@ package com.fariszr.dualmate.widget.canteen
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -87,39 +86,6 @@ class CanteenTodayWidget : AppWidgetProvider() {
                 flags = flags or PendingIntent.FLAG_MUTABLE
             }
             return flags
-        }
-        fun requestWidgetRefresh(context: Context) {
-            val intent = Intent(context, CanteenTodayWidget::class.java)
-
-            intent.action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-
-            val ids: IntArray = AppWidgetManager
-                .getInstance(context.applicationContext)
-                .getAppWidgetIds(ComponentName(context, CanteenTodayWidget::class.java))
-
-            intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-            context.sendBroadcast(intent)
-        }
-
-        fun requestWidgetLaunchIntent(context: Context) {
-            val ids: IntArray = AppWidgetManager
-                .getInstance(context.applicationContext)
-                .getAppWidgetIds(ComponentName(context, CanteenTodayWidget::class.java))
-
-            val pendingIntent = PendingIntent.getActivity(
-                context,
-                0,
-                Intent(context, MainActivity::class.java).apply {
-                    action = "com.fariszr.dualmate.OPEN_CANTEEN"
-                },
-                pendingIntentFlags()
-            )
-
-            for (id in ids) {
-                val views = RemoteViews(context.packageName, R.layout.widget_canteen_today)
-                views.setPendingIntentTemplate(R.id.canteen_entries_list_view, pendingIntent)
-                AppWidgetManager.getInstance(context).updateAppWidget(id, views)
-            }
         }
     }
 }

@@ -1,11 +1,9 @@
-import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/service/rapla/rapla_schedule_source.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/onboarding_view_model_base.dart';
 import 'package:flutter/services.dart';
 
 class RaplaUrlViewModel extends OnboardingStepViewModel {
-  final PreferencesProvider preferencesProvider;
   final ScheduleSourceProvider scheduleSourceProvider;
 
   String _raplaUrl = "";
@@ -13,10 +11,7 @@ class RaplaUrlViewModel extends OnboardingStepViewModel {
 
   bool urlHasError = false;
 
-  RaplaUrlViewModel(
-    this.preferencesProvider,
-    this.scheduleSourceProvider,
-  );
+  RaplaUrlViewModel(this.scheduleSourceProvider);
 
   void setRaplaUrl(String url) {
     _raplaUrl = url;
@@ -44,10 +39,6 @@ class RaplaUrlViewModel extends OnboardingStepViewModel {
 
   @override
   Future<void> save() async {
-    await scheduleSourceProvider.setupForRapla(
-      _raplaUrl,
-      clearCachedEntries: false,
-      setupSource: false,
-    );
+    await scheduleSourceProvider.setupForRapla(_raplaUrl);
   }
 }

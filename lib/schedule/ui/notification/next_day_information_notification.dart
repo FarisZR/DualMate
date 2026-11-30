@@ -19,15 +19,15 @@ class NextDayInformationNotification extends TaskCallback {
   final ScheduleEntryRepository _scheduleEntryRepository;
   final WorkSchedulerService _scheduler;
   final DateTime Function() _now;
-  final ScheduleFilter? scheduleFilter;
+  final ScheduleFilter _scheduleFilter;
 
   NextDayInformationNotification(
     this._notificationApi,
     this._scheduleEntryRepository,
     this._scheduler,
-    this._preferencesProvider, {
+    this._preferencesProvider,
+    this._scheduleFilter, {
     DateTime Function()? now,
-    this.scheduleFilter,
   }) : _now = now ?? DateTime.now;
 
   @override
@@ -98,8 +98,7 @@ class NextDayInformationNotification extends TaskCallback {
       now,
       addDays(toStartOfDay(now), 2),
     );
-    if (scheduleFilter != null)
-      schedule = await scheduleFilter!.filter(schedule);
+    schedule = await _scheduleFilter.filter(schedule);
 
     var upcomingEntries = schedule.entries.where((entry) {
       return entry.start.isAfter(now) &&

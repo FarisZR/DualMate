@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dualmate/canteen/business/canteen_provider.dart';
+import 'package:dualmate/canteen/data/canteen_meal_entity.dart';
 import 'package:dualmate/canteen/data/canteen_meal_repository.dart';
 import 'package:dualmate/canteen/model/canteen_location.dart';
 import 'package:dualmate/canteen/model/daily_menu.dart';
@@ -12,19 +13,38 @@ import 'package:dualmate/common/data/database_access.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../test_canteen_location_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  late CanteenMealRepository repository;
+  late DatabaseAccess access;
+  setUpAll(sqfliteFfiInit);
+  setUp(() async {
+    final db = await DatabaseAccess.open(
+      inMemoryDatabasePath,
+      factory: databaseFactoryFfi,
+    );
+    addTearDown(db.close);
+    access = DatabaseAccess(database: db);
+    repository = CanteenMealRepository(access);
+  });
+
+  Future<void> insertLegacyMeal(Meal meal) => access.transaction(
+    (tx) => tx.insert(
+      CanteenMealEntity.tableName(),
+      CanteenMealEntity.fromModel(meal).toMap(),
+    ),
+  );
+
   test('refreshWeekIfStale skips network when refreshed recently', () async {
-    final database = _InMemoryDatabaseAccess();
-    final repository = CanteenMealRepository(database);
     final scraper = _FakeCanteenScraper();
     final provider = CanteenProvider(
       repository,
-      TestCanteenLocationService(),
+      TestCanteenLocationService(repository: repository),
       scraper,
       DhbwAppCanteenSource(),
     );
@@ -49,12 +69,10 @@ void main() {
   test(
     'refreshWeekIfStale deduplicates concurrent same-week refresh',
     () async {
-      final database = _InMemoryDatabaseAccess();
-      final repository = CanteenMealRepository(database);
       final scraper = _FakeCanteenScraper();
       final provider = CanteenProvider(
         repository,
-        TestCanteenLocationService(),
+        TestCanteenLocationService(repository: repository),
         scraper,
         DhbwAppCanteenSource(),
       );
@@ -82,15 +100,48 @@ void main() {
     },
   );
 
+  test('a foreground refresh joins a prefetch for the same week', () async {
+    final monday = DateTime(2026, 2, 9);
+    final nextMonday = addDays(monday, 7);
+    final prefetchStarted = Completer<void>();
+    final finishPrefetch = Completer<void>();
+    final scraper = _FakeCanteenScraper()
+      ..waitForWeek = (week) async {
+        if (week != nextMonday) return;
+        if (!prefetchStarted.isCompleted) prefetchStarted.complete();
+        await finishPrefetch.future;
+      };
+    final provider = CanteenProvider(
+      repository,
+      TestCanteenLocationService(repository: repository),
+      scraper,
+      DhbwAppCanteenSource(),
+    );
+
+    await provider.refreshWeek(monday);
+    await prefetchStarted.future;
+    final foreground = provider.refreshWeekIfStale(
+      nextMonday,
+      staleAfter: Duration.zero,
+      prefetchNextWeek: false,
+    );
+    await Future<void>.delayed(Duration.zero);
+    finishPrefetch.complete();
+
+    expect(
+      (await foreground).first.meals.single.name,
+      'Meal_${nextMonday.day}',
+    );
+    expect(scraper.loadWeekCalls, 2);
+  });
+
   test(
     'refreshWeek tolerates callbacks removing listeners mid-notify',
     () async {
-      final database = _InMemoryDatabaseAccess();
-      final repository = CanteenMealRepository(database);
       final scraper = _FakeCanteenScraper();
       final provider = CanteenProvider(
         repository,
-        TestCanteenLocationService(),
+        TestCanteenLocationService(repository: repository),
         scraper,
         DhbwAppCanteenSource(),
       );
@@ -117,17 +168,20 @@ void main() {
       expect(callbackOrder, ['first', 'second']);
 
       callbackOrder.clear();
-      await provider.refreshWeek(monday.add(const Duration(days: 7)));
+      await provider.refreshWeekIfStale(
+        addDays(monday, 7),
+        staleAfter: Duration.zero,
+        prefetchNextWeek: false,
+      );
       expect(callbackOrder, ['first']);
     },
   );
 
   test('refreshWeek uses DHBW.app for non-Karlsruhe locations', () async {
-    final database = _InMemoryDatabaseAccess();
-    final repository = CanteenMealRepository(database);
     final scraper = _FakeCanteenScraper();
     final dhbwApp = _FakeDhbwAppSource();
     final locationService = TestCanteenLocationService(
+      repository: repository,
       initialLocation: CanteenLocations.fromId('mannheim_dhbw_eppelheim'),
     );
     final provider = CanteenProvider(
@@ -152,10 +206,9 @@ void main() {
   test(
     'getCachedWeek preserves persisted cache on provider cold start',
     () async {
-      final database = _InMemoryDatabaseAccess();
-      final repository = CanteenMealRepository(database);
-      final locationService = TestCanteenLocationService();
-      await locationService.setCachedLocation(CanteenLocations.defaultLocation);
+      final locationService = TestCanteenLocationService(
+        repository: repository,
+      );
       final provider = CanteenProvider(
         repository,
         locationService,
@@ -165,7 +218,7 @@ void main() {
       final monday = DateTime(2026, 2, 9);
       final weekStart = toStartOfDay(toMonday(monday));
 
-      await repository.saveMeals([
+      await insertLegacyMeal(
         Meal(
           date: weekStart,
           name: 'CachedMeal',
@@ -174,7 +227,7 @@ void main() {
           notes: const <String>[],
           mealTypes: const <MealType>[],
         ),
-      ]);
+      );
 
       final menus = await provider.getCachedWeek(monday);
 
@@ -185,12 +238,10 @@ void main() {
   test(
     'getCachedWeek clears persisted cache when selected location changes',
     () async {
-      final database = _InMemoryDatabaseAccess();
-      final repository = CanteenMealRepository(database);
       final locationService = TestCanteenLocationService(
+        repository: repository,
         initialLocation: CanteenLocations.fromId('mannheim_mensaria_metropol'),
       );
-      await locationService.setCachedLocation(CanteenLocations.defaultLocation);
       final provider = CanteenProvider(
         repository,
         locationService,
@@ -200,7 +251,7 @@ void main() {
       final monday = DateTime(2026, 2, 9);
       final weekStart = toStartOfDay(toMonday(monday));
 
-      await repository.saveMeals([
+      await insertLegacyMeal(
         Meal(
           date: weekStart,
           name: 'OldLocationMeal',
@@ -209,13 +260,13 @@ void main() {
           notes: const <String>[],
           mealTypes: const <MealType>[],
         ),
-      ]);
+      );
 
       final menus = await provider.getCachedWeek(monday);
 
       expect(menus.expand((menu) => menu.meals), isEmpty);
       expect(
-        await locationService.getCachedLocationId(),
+        (await locationService.readSelection()).configuredId,
         'mannheim_mensaria_metropol',
       );
     },
@@ -225,6 +276,7 @@ void main() {
 class _FakeCanteenScraper extends CanteenScraper {
   int loadWeekCalls = 0;
   Completer<void>? blocker;
+  Future<void> Function(DateTime)? waitForWeek;
 
   @override
   Future<List<DailyMenu>> loadWeek(
@@ -238,6 +290,7 @@ class _FakeCanteenScraper extends CanteenScraper {
     }
 
     final weekStart = toStartOfDay(toMonday(date));
+    await waitForWeek?.call(weekStart);
     final mondayMeal = Meal(
       date: weekStart,
       name: 'Meal_${weekStart.day}',
@@ -280,107 +333,5 @@ class _FakeDhbwAppSource extends DhbwAppCanteenSource {
         ],
       ),
     ];
-  }
-}
-
-class _InMemoryDatabaseAccess extends DatabaseAccess {
-  final List<Map<String, dynamic>> _rows = <Map<String, dynamic>>[];
-  int _idCounter = 0;
-
-  @override
-  Future<void> insertBatch(
-    String table,
-    List<Map<String, dynamic>> rows,
-  ) async {
-    for (final row in rows) {
-      final map = Map<String, dynamic>.from(row);
-      map['id'] ??= ++_idCounter;
-      _rows.add(map);
-    }
-  }
-
-  @override
-  Future<List<Map<String, dynamic>>> queryRows(
-    String table, {
-    bool? distinct,
-    List<String>? columns,
-    String? where,
-    List<dynamic>? whereArgs,
-    String? groupBy,
-    String? having,
-    String? orderBy,
-    int? limit,
-    int? offset,
-  }) async {
-    final args = whereArgs;
-    if (args == null || args.length < 2) {
-      if (where == null) {
-        return _rows.map((row) => Map<String, dynamic>.from(row)).toList();
-      }
-      throw ArgumentError.value(whereArgs, 'whereArgs');
-    }
-
-    final start = args[0] as int;
-    final end = args[1] as int;
-    final filtered = _rows.where((row) {
-      final date = row['date'] as int;
-      return date >= start && date < end;
-    }).toList();
-    filtered.sort((a, b) {
-      final byDate = (a['date'] as int).compareTo(b['date'] as int);
-      if (byDate != 0) return byDate;
-      final byCategory = (a['category'] as String).compareTo(
-        b['category'] as String,
-      );
-      if (byCategory != 0) return byCategory;
-      return (a['name'] as String).compareTo(b['name'] as String);
-    });
-    return filtered.map((row) => Map<String, dynamic>.from(row)).toList();
-  }
-
-  @override
-  Future<List<Map<String, dynamic>>> rawQuery(
-    String sql,
-    List<dynamic> parameters,
-  ) async {
-    final start = parameters[0] as int;
-    final end = parameters[1] as int;
-    int? maxDate;
-
-    for (final row in _rows) {
-      final date = row['date'] as int;
-      if (date < start || date >= end) continue;
-      maxDate = maxDate == null ? date : (date > maxDate ? date : maxDate);
-    }
-
-    return <Map<String, dynamic>>[
-      <String, dynamic>{'last_date': maxDate},
-    ];
-  }
-
-  @override
-  Future<int> deleteWhere(
-    String table, {
-    String? where,
-    List<dynamic>? whereArgs,
-  }) async {
-    final args = whereArgs;
-    if (args == null || args.length < 2) {
-      if (where == null) {
-        final removed = _rows.length;
-        _rows.clear();
-        return removed;
-      }
-      throw ArgumentError.value(whereArgs, 'whereArgs');
-    }
-
-    final start = args[0] as int;
-    final end = args[1] as int;
-    final before = _rows.length;
-    _rows.removeWhere((row) {
-      final date = row['date'] as int;
-      return date >= start && date < end;
-    });
-    return before - _rows.length;
   }
 }

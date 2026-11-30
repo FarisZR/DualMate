@@ -1,3 +1,8 @@
+import 'dart:async';
+
+import 'package:sqflite/sqflite.dart';
+import 'package:dualmate/schedule/data/schedule_query_information_entity.dart';
+import 'package:dualmate/schedule/model/schedule_query_information.dart';
 import 'package:dualmate/common/data/database_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_identity.dart';
@@ -5,7 +10,13 @@ import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
+import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/data/schedule_entry_entity.dart';
+
+typedef PreviousScheduleWindow = ({
+  Schedule schedule,
+  List<ScheduleQueryInformation> coverage,
+});
 
 class TimetableSnapshot {
   final List<TimetableConfiguration> sources;
@@ -18,40 +29,79 @@ class TimetableRepository {
   final PreferencesProvider preferences;
   TimetableRepository(this.database, this.preferences);
 
-  Future<int> currentRevision() async =>
-      (await database.queryRows('TimetableConfigurationState'))
-              .first['revision']
-          as int;
-
-  /// Checking the persisted revision inside the write transaction also rejects
-  /// refreshes from a background isolate running an obsolete configuration.
-  Future<void> persistSchedule(
+  /// The persisted revision also covers refreshes running in another isolate.
+  Future<PreviousScheduleWindow> persistSchedule(
     Schedule schedule,
     DateTime start,
     DateTime end,
     int revision,
   ) async {
-    await database.transaction((tx) async {
+    final result = await database.transaction((tx) async {
       final state = await tx.query('TimetableConfigurationState');
-      if (state.single['revision'] != revision)
+      if (state.single['revision'] != revision) {
         throw OperationCancelledException();
-      await tx.delete(
-        'ScheduleEntries',
-        where: 'start>=? AND end<=?',
-        whereArgs: [start.millisecondsSinceEpoch, end.millisecondsSinceEpoch],
+      }
+
+      final entriesTable = ScheduleEntryEntity.tableName();
+      final coverageTable = ScheduleQueryInformationEntity.tableName();
+      final bounds = [start.millisecondsSinceEpoch, end.millisecondsSinceEpoch];
+      final previous = await tx.query(
+        entriesTable,
+        where: ScheduleEntryEntity.overlappingWindow,
+        whereArgs: bounds,
+      );
+      final coverage = await tx.query(
+        coverageTable,
+        where: ScheduleQueryInformationEntity.coversWindow,
+        whereArgs: bounds,
+      );
+
+      final batch = tx.batch();
+      batch.delete(
+        entriesTable,
+        where: ScheduleEntryEntity.overlappingWindow,
+        whereArgs: bounds,
       );
       for (final entry in schedule.entries) {
-        final row = ScheduleEntryEntity.fromModel(entry).toMap()..['id'] = null;
-        entry.id = await tx.insert('ScheduleEntries', row);
+        batch.insert(
+          entriesTable,
+          ScheduleEntryEntity.fromModel(entry).toMap()..remove('id'),
+        );
       }
-      await tx.rawInsert(
-        'INSERT OR REPLACE INTO ScheduleQueryInformation(start,end,queryTime) VALUES(?,?,?)',
-        [
-          start.millisecondsSinceEpoch,
-          end.millisecondsSinceEpoch,
-          DateTime.now().millisecondsSinceEpoch,
-        ],
+      batch.insert(
+        coverageTable,
+        ScheduleQueryInformationEntity.fromModel(
+          ScheduleQueryInformation(start, end, DateTime.now()),
+        ).toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
       );
+      final changes = await batch.commit();
+      return (
+        schedule: Schedule.fromList(
+          previous.map(ScheduleEntryEntity.decode).toList(),
+        ),
+        coverage: coverage.map(ScheduleQueryInformationEntity.decode).toList(),
+        insertedIds: changes
+            .skip(1)
+            .take(schedule.entries.length)
+            .cast<int>()
+            .toList(),
+      );
+    });
+    for (var index = 0; index < schedule.entries.length; index++) {
+      schedule.entries[index].id = result.insertedIds[index];
+    }
+    return (schedule: result.schedule, coverage: result.coverage);
+  }
+
+  Future<int> clearSchedule() async {
+    await _ensureMigrated();
+    return database.transaction((tx) async {
+      await tx.delete(ScheduleEntryEntity.tableName());
+      await tx.delete(ScheduleQueryInformationEntity.tableName());
+      await _incrementRevision(tx);
+      return (await tx.query('TimetableConfigurationState')).single['revision']
+          as int;
     });
   }
 
@@ -59,9 +109,7 @@ class TimetableRepository {
       (await loadSnapshot()).sources;
 
   Future<TimetableSnapshot> loadSnapshot() async {
-    if ((await database.queryRows('TimetableConfigurationState')).isEmpty) {
-      await _migrateLegacy();
-    }
+    await _ensureMigrated();
     return database.transaction((tx) async {
       final rows = await tx.query('TimetableSources', orderBy: 'position');
       final selections = await tx.query('TimetableModuleSelections');
@@ -83,6 +131,12 @@ class TimetableRepository {
           .toList();
       return TimetableSnapshot(sources, state.single['revision'] as int);
     });
+  }
+
+  Future<void> _ensureMigrated() async {
+    if ((await database.queryRows('TimetableConfigurationState')).isEmpty) {
+      await _migrateLegacy();
+    }
   }
 
   Future<void> _migrateLegacy() async {
@@ -127,7 +181,10 @@ class TimetableRepository {
     });
   }
 
-  Future<void> save(List<TimetableConfiguration> sources) async {
+  Future<void> save(
+    List<TimetableConfiguration> sources, {
+    List<ScheduleEntry> seedEntries = const [],
+  }) async {
     if (sources.map((s) => s.id).toSet().length != sources.length) {
       throw ArgumentError('Duplicate timetable');
     }
@@ -153,27 +210,43 @@ class TimetableRepository {
       await tx.rawDelete(
         "DELETE FROM ScheduleEntries WHERE sourceIdentity NOT IN (SELECT id FROM TimetableSources)",
       );
+      for (final entry in seedEntries) {
+        if (ids.contains(entry.sourceIdentity)) await _seedEntry(tx, entry);
+      }
       if (changedSources) await tx.delete('ScheduleQueryInformation');
       await tx.rawInsert(
         'INSERT OR IGNORE INTO TimetableConfigurationState(id) VALUES(1)',
       );
-      await tx.rawUpdate(
-        'UPDATE TimetableConfigurationState SET revision=revision+1 WHERE id=1',
-      );
+      await _incrementRevision(tx);
     });
-    // Keep onboarding and legacy source-specific preferences coherent.
-    await preferences.setScheduleSourceType(
-      sources.isEmpty
-          ? ScheduleSourceType.None.index
-          : sources.first.type.index,
+  }
+
+  Future<void> _seedEntry(DatabaseExecutor tx, ScheduleEntry entry) async {
+    final table = ScheduleEntryEntity.tableName();
+    final row = ScheduleEntryEntity.fromModel(entry).toMap()..remove('id');
+    final existing = await tx.query(
+      table,
+      columns: ['id'],
+      where: ScheduleEntryEntity.matchingOccurrence,
+      whereArgs: ScheduleEntryEntity.occurrenceBindings(entry),
+      limit: 1,
     );
-    if (sources.isNotEmpty) {
-      final source = sources.first;
-      if (source.type == ScheduleSourceType.Rapla)
-        await preferences.setRaplaUrl(source.value);
-      if (source.type == ScheduleSourceType.Ical)
-        await preferences.setIcalUrl(source.value);
+    if (existing.isEmpty) {
+      await tx.insert(table, row);
+    } else {
+      await tx.update(
+        table,
+        row,
+        where: 'id=?',
+        whereArgs: [existing.single['id']],
+      );
     }
+  }
+
+  Future<void> _incrementRevision(DatabaseExecutor tx) async {
+    await tx.rawUpdate(
+      'UPDATE TimetableConfigurationState SET revision=revision+1 WHERE id=1',
+    );
   }
 
   Future<Map<String, List<String>>> moduleNames() async {

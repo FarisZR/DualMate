@@ -216,7 +216,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         currentDateEnd = toNextWeek(currentDateStart);
         try {
           if (_lastCachedSchedule != null) {
-            // Keep cached schedule for warm starts.
             _applyVisibleSchedule(
               _lastCachedSchedule!,
               currentDateStart,
@@ -281,7 +280,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     var start = toStartOfDay(now);
     var end = addDays(start, 14);
     try {
-      // Keep widget data fresh without changing the currently visible week.
       await updateSchedule(start, end, force: true, applyToVisibleState: false);
     } catch (error, trace) {
       _debugScheduleError(
@@ -302,6 +300,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _refreshInFlightByWindow.clear();
     _prefetchInFlight.clear();
     _memoryWeekCache.clear();
+    _lastCachedSchedule = null;
     _windowFreshnessGates.clear();
     _knownFetchedWindows.clear();
     _lastWarmedWeekStart = null;
@@ -324,9 +323,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       return;
     }
     try {
-      if (weekSchedule == null) {
-        await _openWeekFromCache(currentDateStart, currentDateEnd);
-      }
+      await _openWeekFromCache(currentDateStart, currentDateEnd, reload: true);
       if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
       await updateSchedule(currentDateStart, currentDateEnd, force: true);
     } catch (error, trace) {
@@ -561,6 +558,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     DateTime start,
     DateTime end, {
     bool Function()? isCurrentRequest,
+    bool reload = false,
   }) async {
     final sourceGeneration = _scheduleSourceGeneration;
     final visibleStateRequestId = ++_visibleStateRequestId;
@@ -573,7 +571,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       action: (_) async {
         try {
           final cacheKey = _windowKey(start, end);
-          final memorySchedule = getCachedWeek(start, end);
+          final memorySchedule = reload ? null : getCachedWeek(start, end);
           final cachedSchedule = await PerformanceTelemetry.instance
               .measureTask(
                 'schedule.cache.read',

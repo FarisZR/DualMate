@@ -17,6 +17,10 @@ class DateEntryEntity extends DatabaseEntity {
     var date = map["date"] != null
         ? DateTime.fromMillisecondsSinceEpoch(map["date"])
         : DateTime.fromMillisecondsSinceEpoch(0);
+    // Rows cached before database version 9 have no end.
+    final end = map["endDate"] != null
+        ? DateTime.fromMillisecondsSinceEpoch(map["endDate"])
+        : date;
 
     _dateEntry = DateEntry(
       comment: map["comment"] ?? "",
@@ -24,7 +28,7 @@ class DateEntryEntity extends DatabaseEntity {
       year: map["year"] ?? "",
       databaseName: map["databaseName"] ?? "",
       start: date,
-      end: date,
+      end: end,
       room: map["room"] ?? "",
     );
   }
@@ -33,6 +37,8 @@ class DateEntryEntity extends DatabaseEntity {
   Map<String, dynamic> toMap() {
     return {
       "date": _dateEntry.start.millisecondsSinceEpoch,
+      "endDate": _dateEntry.end.millisecondsSinceEpoch,
+      "room": _dateEntry.room,
       "comment": _dateEntry.comment,
       "description": _dateEntry.description,
       "year": _dateEntry.year,

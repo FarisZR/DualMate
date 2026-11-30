@@ -25,8 +25,10 @@ pages use identical cached entries, freshness logic, and update paths.
    refreshed, then the events list is rebuilt from the updated cache.
 
 ## Cache Invalidation
-- When a user changes schedule filters (hiding/showing specific classes), the `FilterViewModel` calls `invalidateScheduleCache()`.
-- This ensures the next view of the schedule accurately reflects the new filters by forcing a re-read and re-filter from the underlying database.
+- Hiding or showing a class, and every other timetable change, is saved through
+  `ScheduleSourceProvider`, which then reports a source change.
+- `ScheduleProvider` listens for that change and drops its in-memory windows,
+  so the next read re-filters the rows in the database.
 
 ## Related files
 

@@ -1,4 +1,3 @@
-import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/date_management/business/important_event_ordering.dart';
@@ -8,16 +7,13 @@ import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
-import 'package:dualmate/schedule/service/rapla/rapla_schedule_source.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 
 class RaplaImportantEventsProvider {
-  final PreferencesProvider _preferencesProvider;
   final ScheduleProvider _scheduleProvider;
   final ScheduleSourceProvider _scheduleSourceProvider;
 
   RaplaImportantEventsProvider(
-    this._preferencesProvider,
     this._scheduleProvider,
     this._scheduleSourceProvider,
   );
@@ -55,16 +51,6 @@ class RaplaImportantEventsProvider {
   }
 
   Future<bool> _ensureRaplaSource() async {
-    if (_scheduleSourceProvider.timetableRepository != null) {
-      if (!_scheduleSourceProvider.didSetupCorrectly())
-        await _scheduleSourceProvider.setupScheduleSource();
-      return _scheduleSourceProvider.didSetupCorrectly();
-    }
-    var raplaUrl = await _preferencesProvider.getRaplaUrl();
-    if (!RaplaScheduleSource.isValidUrl(raplaUrl)) {
-      return false;
-    }
-
     if (!_scheduleSourceProvider.didSetupCorrectly()) {
       await _scheduleSourceProvider.setupScheduleSource();
     }

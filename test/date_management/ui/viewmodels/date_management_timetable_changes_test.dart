@@ -7,8 +7,6 @@ import 'package:dualmate/date_management/business/rapla_important_events_provide
 import 'package:dualmate/date_management/model/important_event.dart';
 import 'package:dualmate/date_management/ui/viewmodels/date_management_view_model.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
-import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
-import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
@@ -31,20 +29,9 @@ void main() {
       SecureStorageAccess(),
     );
     repository = _Timetables();
-    source = ScheduleSourceProvider(
-      preferences,
-      true,
-      _Entries(),
-      _Queries(),
-      timetableRepository: repository,
-    );
+    source = ScheduleSourceProvider(preferences, true, repository);
     events = _Events(source);
-    model = DateManagementViewModel(
-      _Dates(),
-      preferences,
-      events,
-      timetableSourceProvider: source,
-    );
+    model = DateManagementViewModel(_Dates(), preferences, events, source);
     await model.prepare();
   });
   tearDown(() => model.dispose());
@@ -161,16 +148,6 @@ class _Events implements RaplaImportantEventsProvider {
 }
 
 class _Dates implements DateEntryProvider {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _Entries implements ScheduleEntryRepository {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _Queries implements ScheduleQueryInformationRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

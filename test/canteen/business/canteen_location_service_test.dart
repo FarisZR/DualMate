@@ -1,14 +1,14 @@
-import 'package:dualmate/canteen/business/canteen_location_service.dart';
 import 'package:dualmate/canteen/model/canteen_location.dart';
-import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../test_canteen_location_service.dart';
 
 void main() {
   test(
     'invalid configured location id does not fall back as configured',
     () async {
-      final service = CanteenLocationService(
-        _FakePreferencesProvider('not-supported'),
+      final service = TestCanteenLocationService(
+        legacySelected: 'not-supported',
       );
 
       expect(await service.getConfiguredLocation(), isNull);
@@ -55,8 +55,7 @@ void main() {
   });
 
   test('notifies listeners when selected location changes', () async {
-    final preferencesProvider = _MutableFakePreferencesProvider();
-    final service = CanteenLocationService(preferencesProvider);
+    final service = TestCanteenLocationService();
     final changes = <CanteenLocation>[];
     final subscription = service.selectedLocationChanges.listen(changes.add);
     addTearDown(subscription.cancel);
@@ -68,35 +67,4 @@ void main() {
     expect(await service.getSelectedLocation(), location);
     expect(changes, <CanteenLocation>[location]);
   });
-}
-
-class _FakePreferencesProvider implements PreferencesProvider {
-  final String? selectedCanteenLocationId;
-
-  _FakePreferencesProvider(this.selectedCanteenLocationId);
-
-  @override
-  Future<String?> getSelectedCanteenLocationId() async {
-    return selectedCanteenLocationId;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _MutableFakePreferencesProvider implements PreferencesProvider {
-  String? selectedCanteenLocationId;
-
-  @override
-  Future<String?> getSelectedCanteenLocationId() async {
-    return selectedCanteenLocationId;
-  }
-
-  @override
-  Future<void> setSelectedCanteenLocationId(String id) async {
-    selectedCanteenLocationId = id;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -52,9 +52,7 @@ class DualisLoginViewModel extends OnboardingStepViewModel {
   Future<void> save() async {
     await preferencesProvider.setStoreDualisCredentials(true);
 
-    // Await so that finishOnboarding()'s immediate setupScheduleSource() call
-    // can read the credentials. Without this, the source would be marked
-    // invalid because the secure-storage write hasn't completed yet.
+    // finishOnboarding() sets up Dualis from these credentials right after.
     await preferencesProvider.storeDualisCredentials(Credentials(
       username,
       password,

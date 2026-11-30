@@ -6,9 +6,7 @@ import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
-import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
-import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
@@ -35,7 +33,6 @@ void main() {
     final c = KiwiContainer();
     final repository = c.resolve<TimetableRepository>();
     final sourceProvider = c.resolve<ScheduleSourceProvider>();
-    final entries = c.resolve<ScheduleEntryRepository>();
     final configurations = [
       for (final name in ['B4', 'B6'])
         TimetableConfiguration(
@@ -46,11 +43,11 @@ void main() {
           includeAll: name == 'B4',
         ),
     ];
-    await sourceProvider.saveTimetables(configurations);
-    await entries.deleteAllScheduleEntries();
+    await sourceProvider.clearScheduleCache();
     final now = DateTime.now();
-    await entries.saveSchedule(
-      Schedule.fromList([
+    await sourceProvider.saveTimetables(
+      configurations,
+      seedEntries: [
         for (final source in configurations)
           for (var i = 0; i < 80; i++)
             ScheduleEntry(
@@ -64,7 +61,7 @@ void main() {
               professor: '',
               type: ScheduleEntryType.Class,
             ),
-      ]),
+      ],
     );
     final models = <TimetableCustomizationViewModel>[];
     final key = GlobalKey<NavigatorState>();
@@ -86,8 +83,6 @@ void main() {
                 final model = TimetableCustomizationViewModel(
                   repository: repository,
                   sourceProvider: sourceProvider,
-                  scheduleProvider: c.resolve(),
-                  entryRepository: entries,
                 );
                 models.add(model);
                 Navigator.push(

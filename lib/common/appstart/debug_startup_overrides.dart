@@ -1,5 +1,6 @@
 import 'package:dualmate/canteen/model/canteen_location.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
+import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:flutter/foundation.dart';
 
@@ -61,7 +62,6 @@ class DebugStartupOverrides {
     );
   }
 
-  /// Whether any override was supplied and [apply] should run.
   bool get isActive =>
       skipOnboarding ||
       scheduleSource != null ||
@@ -69,8 +69,6 @@ class DebugStartupOverrides {
       icalUrl != null ||
       canteenLocationId != null;
 
-  /// Resolves the effective schedule source type, preferring an explicit
-  /// `SCHEDULE_SOURCE` define and otherwise inferring it from a URL define.
   ScheduleSourceType? get effectiveScheduleSource {
     if (scheduleSource != null) return scheduleSource;
     if (raplaUrl != null) return ScheduleSourceType.Rapla;
@@ -80,29 +78,33 @@ class DebugStartupOverrides {
     return null;
   }
 
-  /// Writes the overrides into the persisted preferences. Should only be
-  /// called from a debug build path.
-  Future<void> apply(PreferencesProvider preferencesProvider) async {
+  /// Only call this from a debug build path.
+  Future<void> apply(
+    PreferencesProvider preferencesProvider,
+    ScheduleSourceProvider scheduleSourceProvider, {
+    required Future<void> Function(CanteenLocation) selectCanteenLocation,
+  }) async {
     if (skipOnboarding) {
       await preferencesProvider.setIsFirstStart(false);
     }
 
-    if (raplaUrl != null) {
-      await preferencesProvider.setRaplaUrl(raplaUrl!);
-    }
-    if (icalUrl != null) {
-      await preferencesProvider.setIcalUrl(icalUrl!);
-    }
-
-    final source = effectiveScheduleSource;
-    if (source != null) {
-      await preferencesProvider.setScheduleSourceType(source.index);
+    switch (effectiveScheduleSource) {
+      case ScheduleSourceType.Rapla when raplaUrl != null:
+        await scheduleSourceProvider.setupForRapla(raplaUrl!);
+      case ScheduleSourceType.Ical when icalUrl != null:
+        await scheduleSourceProvider.setupForIcal(icalUrl!);
+      case ScheduleSourceType.Dualis:
+        await scheduleSourceProvider.setupForDualis();
+      case ScheduleSourceType.None:
+        await scheduleSourceProvider.setupWithoutSchedule();
+      case ScheduleSourceType.Rapla || ScheduleSourceType.Ical || null:
+        break;
     }
 
     if (canteenLocationId != null) {
       final location = CanteenLocations.supportedFromId(canteenLocationId);
       if (location != null) {
-        await preferencesProvider.setSelectedCanteenLocationId(location.id);
+        await selectCanteenLocation(location);
       }
     }
   }

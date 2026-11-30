@@ -4,10 +4,6 @@ import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/rapla/rapla_parsing_utils.dart';
 import 'package:html/dom.dart';
 
-///
-/// Implements the parsing of the rapla service when the response is a month
-/// table
-///
 class RaplaMonthlyResponseParser {
   static ScheduleQueryResult parseMonthlyTable(
     Element monthTable,
@@ -16,7 +12,7 @@ class RaplaMonthlyResponseParser {
     if (title.isEmpty) {
       return ScheduleQueryResult(
         Schedule.fromList([]),
-        [ParseError("Missing month title", StackTrace.current)],
+        [ParseError.missingRange("Missing month title", StackTrace.current)],
       );
     }
 
@@ -28,7 +24,7 @@ class RaplaMonthlyResponseParser {
     if (year == null || month == null) {
       return ScheduleQueryResult(
         Schedule.fromList([]),
-        [ParseError("Invalid month/year", StackTrace.current)],
+        [ParseError.missingRange("Invalid month/year", StackTrace.current)],
       );
     }
 

@@ -53,6 +53,17 @@ The cache clear is necessary because the onboarding save path is deferred for fr
 
 `OnboardingViewModel.finishOnboarding()` now calls `ScheduleSourceProvider.setupScheduleSource()` after all step saves complete, so the in-memory source is rebuilt from the just-saved preferences immediately — both for first-run and replay. Without this, a replay on an already-initialized app would leave the source stale because the root deferred init (`_onOnboardingStateChanged`) bails once `_backgroundInitStarted` is true.
 
+### Update (2026-11-29)
+
+The timetable lives in SQLite, so preference writes no longer configure it.
+`DebugStartupOverrides.apply` now takes the `ScheduleSourceProvider` and calls
+`setupForRapla`, `setupForIcal`, `setupForDualis` or `setupWithoutSchedule`.
+`finishOnboarding()` applies the selected source: Rapla and iCal steps save it
+themselves, Dualis calls `setupForDualis()` after the credentials are stored,
+and None calls `setupWithoutSchedule()`. Before this, choosing Dualis or None
+during onboarding left the previous timetable in place. The `setupForRapla`
+flags `clearCachedEntries` and `setupSource` are gone.
+
 ## Why This Works
 - `--dart-define` values are compile-time constants (`String.fromEnvironment`/`bool.fromEnvironment`), so they are free at runtime when unset and never ship to release.
 - The override runs after service injection (so `PreferencesProvider` exists) but before preferences are read by the view model.

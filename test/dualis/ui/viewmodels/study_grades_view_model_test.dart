@@ -10,8 +10,13 @@ import 'package:dualmate/dualis/model/semester.dart';
 import 'package:dualmate/dualis/model/study_grades.dart';
 import 'package:dualmate/dualis/service/dualis_service.dart';
 import 'package:dualmate/dualis/ui/viewmodels/study_grades_view_model.dart';
+import 'package:dualmate/schedule/business/schedule_source_provider.dart';
+import 'package:dualmate/schedule/model/schedule_source_type.dart';
+import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../../schedule/schedule_test_data.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -23,7 +28,11 @@ void main() {
         loginThrows: true,
         blockFirstModulesRequest: false,
       );
-      final viewModel = StudyGradesViewModel(_buildPreferences(), service);
+      final viewModel = StudyGradesViewModel(
+        _buildPreferences(),
+        service,
+        _noTimetables(),
+      );
       addTearDown(viewModel.dispose);
 
       final success = await viewModel.login(Credentials('u', 'p'));
@@ -37,7 +46,11 @@ void main() {
     'loadAllModules keeps loading=true for the newest in-flight request',
     () async {
       final service = _StudyGradesTestService();
-      final viewModel = StudyGradesViewModel(_buildPreferences(), service);
+      final viewModel = StudyGradesViewModel(
+        _buildPreferences(),
+        service,
+        _noTimetables(),
+      );
       addTearDown(viewModel.dispose);
 
       unawaited(viewModel.loadAllModules());
@@ -62,7 +75,11 @@ void main() {
     () async {
       final service = _StudyGradesTestService(blockFirstModulesRequest: false)
         ..queryAllModulesError = StateError('module parser regression');
-      final viewModel = StudyGradesViewModel(_buildPreferences(), service);
+      final viewModel = StudyGradesViewModel(
+        _buildPreferences(),
+        service,
+        _noTimetables(),
+      );
       addTearDown(viewModel.dispose);
       final loadingStates = <bool>[];
       var contentNotifications = 0;
@@ -86,7 +103,11 @@ void main() {
     () async {
       final service = _StudyGradesTestService(blockFirstModulesRequest: false)
         ..querySemesterError = StateError('semester parser regression');
-      final viewModel = StudyGradesViewModel(_buildPreferences(), service);
+      final viewModel = StudyGradesViewModel(
+        _buildPreferences(),
+        service,
+        _noTimetables(),
+      );
       addTearDown(viewModel.dispose);
       final loadingStates = <bool>[];
       var contentNotifications = 0;
@@ -108,36 +129,41 @@ void main() {
     },
   );
 
-  test(
-    'loadSemesterNamesForCurrentSelection notifies loading cleanup after an unexpected failure',
-    () async {
-      final service = _StudyGradesTestService(blockFirstModulesRequest: false)
-        ..querySemesterNamesError = StateError('semester names regression');
-      final viewModel = StudyGradesViewModel(_buildPreferences(), service);
-      addTearDown(viewModel.dispose);
-      final loadingStates = <bool>[];
-      var contentNotifications = 0;
-      viewModel.addListener(
-        (_) => loadingStates.add(viewModel.isLoadingSemesterNames),
-        const ['isLoadingSemesterNames'],
-      );
-      viewModel.addListener((_) => contentNotifications += 1, const [
-        'semesterNames',
-      ]);
+  test('loadSemesterNamesForCurrentSelection notifies loading cleanup after an unexpected failure', () async {
+    final service = _StudyGradesTestService(blockFirstModulesRequest: false)
+      ..querySemesterNamesError = StateError('semester names regression');
+    final viewModel = StudyGradesViewModel(
+      _buildPreferences(),
+      service,
+      _noTimetables(),
+    );
+    addTearDown(viewModel.dispose);
+    final loadingStates = <bool>[];
+    var contentNotifications = 0;
+    viewModel.addListener(
+      (_) => loadingStates.add(viewModel.isLoadingSemesterNames),
+      const ['isLoadingSemesterNames'],
+    );
+    viewModel.addListener((_) => contentNotifications += 1, const [
+      'semesterNames',
+    ]);
 
-      await expectLater(
-        viewModel.loadSemesterNamesForCurrentSelection(),
-        throwsA(isA<StateError>()),
-      );
+    await expectLater(
+      viewModel.loadSemesterNamesForCurrentSelection(),
+      throwsA(isA<StateError>()),
+    );
 
-      expect(loadingStates, <bool>[true, false]);
-      expect(contentNotifications, 1);
-    },
-  );
+    expect(loadingStates, <bool>[true, false]);
+    expect(contentNotifications, 1);
+  });
 
   test('loadAllModules ignores stale cleanup notifications', () async {
     final service = _OverlappingLoadsService();
-    final viewModel = StudyGradesViewModel(_buildPreferences(), service);
+    final viewModel = StudyGradesViewModel(
+      _buildPreferences(),
+      service,
+      _noTimetables(),
+    );
     addTearDown(viewModel.dispose);
 
     await _expectStaleCleanupNotificationsIgnored(
@@ -155,7 +181,11 @@ void main() {
 
   test('loadSemesterByName ignores stale cleanup notifications', () async {
     final service = _OverlappingLoadsService();
-    final viewModel = StudyGradesViewModel(_buildPreferences(), service);
+    final viewModel = StudyGradesViewModel(
+      _buildPreferences(),
+      service,
+      _noTimetables(),
+    );
     addTearDown(viewModel.dispose);
 
     await _expectStaleCleanupNotificationsIgnored(
@@ -177,7 +207,11 @@ void main() {
     'loadSemesterNamesForCurrentSelection ignores stale cleanup notifications',
     () async {
       final service = _OverlappingLoadsService();
-      final viewModel = StudyGradesViewModel(_buildPreferences(), service);
+      final viewModel = StudyGradesViewModel(
+        _buildPreferences(),
+        service,
+        _noTimetables(),
+      );
       addTearDown(viewModel.dispose);
 
       await _expectStaleCleanupNotificationsIgnored(
@@ -194,6 +228,35 @@ void main() {
     },
   );
 
+  for (final usesDualisTimetable in [true, false]) {
+    test('logging out of grades keeps credentials only for a Dualis timetable, '
+        'timetable=$usesDualisTimetable', () async {
+      final preferences = _buildPreferences();
+      await preferences.storeDualisCredentials(Credentials('user', 'pass'));
+      final viewModel = StudyGradesViewModel(
+        preferences,
+        _StudyGradesTestService(blockFirstModulesRequest: false),
+        _noTimetables([
+          if (usesDualisTimetable)
+            TimetableConfiguration(
+              id: 'dualis:user',
+              label: 'Dualis',
+              type: ScheduleSourceType.Dualis,
+              value: 'user',
+            ),
+        ]),
+      );
+      addTearDown(viewModel.dispose);
+
+      await viewModel.clearCredentials();
+
+      expect(
+        (await preferences.loadDualisCredentials()).username,
+        usesDualisTimetable ? 'user' : isEmpty,
+      );
+    });
+  }
+
   test(
     'restores the Dualis session from saved credentials on page open',
     () async {
@@ -202,7 +265,11 @@ void main() {
         Credentials('saved-user', 'saved-pass'),
       );
       final service = _StudyGradesTestService(blockFirstModulesRequest: false);
-      final viewModel = StudyGradesViewModel(preferences, service);
+      final viewModel = StudyGradesViewModel(
+        preferences,
+        service,
+        _noTimetables(),
+      );
       addTearDown(viewModel.dispose);
 
       final success = await viewModel.restoreSessionIfPossible();
@@ -222,7 +289,11 @@ void main() {
     () async {
       final preferences = _buildPreferences();
       final service = _StudyGradesTestService(blockFirstModulesRequest: false);
-      final viewModel = StudyGradesViewModel(preferences, service);
+      final viewModel = StudyGradesViewModel(
+        preferences,
+        service,
+        _noTimetables(),
+      );
       addTearDown(viewModel.dispose);
 
       final success = await viewModel.login(Credentials('u', 'p'));
@@ -244,7 +315,11 @@ void main() {
   test('refreshData absorbs expected external failures', () async {
     final preferences = _buildPreferences();
     final service = _StudyGradesTestService(blockFirstModulesRequest: false);
-    final viewModel = StudyGradesViewModel(preferences, service);
+    final viewModel = StudyGradesViewModel(
+      preferences,
+      service,
+      _noTimetables(),
+    );
     addTearDown(viewModel.dispose);
 
     expect(await viewModel.login(Credentials('u', 'p')), isTrue);
@@ -263,7 +338,11 @@ void main() {
   test('refreshData still propagates unexpected failures', () async {
     final preferences = _buildPreferences();
     final service = _StudyGradesTestService(blockFirstModulesRequest: false);
-    final viewModel = StudyGradesViewModel(preferences, service);
+    final viewModel = StudyGradesViewModel(
+      preferences,
+      service,
+      _noTimetables(),
+    );
     addTearDown(viewModel.dispose);
 
     expect(await viewModel.login(Credentials('u', 'p')), isTrue);
@@ -282,7 +361,11 @@ void main() {
     final preferences = _buildPreferences();
     final service = _StudyGradesTestService(blockFirstModulesRequest: false);
     service.studyGradesResult = StudyGrades(1.7, 1.8, 210, 96);
-    final viewModel = StudyGradesViewModel(preferences, service);
+    final viewModel = StudyGradesViewModel(
+      preferences,
+      service,
+      _noTimetables(),
+    );
     addTearDown(viewModel.dispose);
 
     expect(await viewModel.login(Credentials('u', 'p')), isTrue);
@@ -310,7 +393,11 @@ void main() {
     final preferences = _buildPreferences();
     final service = _StudyGradesTestService(blockFirstModulesRequest: false);
     service.studyGradesResult = StudyGrades(1.7, 1.8, 210, 96);
-    final viewModel = StudyGradesViewModel(preferences, service);
+    final viewModel = StudyGradesViewModel(
+      preferences,
+      service,
+      _noTimetables(),
+    );
     addTearDown(viewModel.dispose);
 
     expect(await viewModel.login(Credentials('u', 'p')), isTrue);
@@ -334,7 +421,11 @@ void main() {
   test('login refresh keeps the three Dualis branches concurrent', () async {
     final preferences = _buildPreferences();
     final service = _ParallelRefreshService();
-    final viewModel = StudyGradesViewModel(preferences, service);
+    final viewModel = StudyGradesViewModel(
+      preferences,
+      service,
+      _noTimetables(),
+    );
     addTearDown(viewModel.dispose);
 
     expect(await viewModel.login(Credentials('u', 'p')), isTrue);
@@ -412,6 +503,18 @@ Future<void> _expectStaleCleanupNotificationsIgnored<T>({
   expect(contentNotifications, contentCountAfterNewerStarted + 1);
   expect(loadingNotifications, loadingCountAfterNewerStarted + 1);
   expect(isLoading(), isFalse);
+}
+
+ScheduleSourceProvider _noTimetables([
+  List<TimetableConfiguration> timetables = const [],
+]) {
+  final sources = ScheduleSourceProvider(
+    _buildPreferences(),
+    true,
+    TestTimetables(timetables),
+  );
+  sources.timetables = timetables;
+  return sources;
 }
 
 PreferencesProvider _buildPreferences() {

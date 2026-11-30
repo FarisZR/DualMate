@@ -18,6 +18,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../canteen/test_canteen_location_service.dart';
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -30,7 +32,7 @@ void main() {
     c.registerInstance<ScheduleSourceProvider>(_Sources());
     c.registerInstance<DualisService>(_Dualis());
     c.registerInstance<CanteenLocationService>(
-      CanteenLocationService(preferences),
+      TestCanteenLocationService(),
     );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(

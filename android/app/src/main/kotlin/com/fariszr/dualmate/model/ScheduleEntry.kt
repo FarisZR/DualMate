@@ -1,6 +1,6 @@
 package com.fariszr.dualmate.model
 
-import org.threeten.bp.LocalDateTime
+import org.threeten.bp.ZonedDateTime
 
 class ScheduleEntry(
         val id: Int,
@@ -9,8 +9,11 @@ class ScheduleEntry(
         val professor: String,
         val room: String,
         val type: Int,
-        val start: LocalDateTime,
-        val end: LocalDateTime) {
+        val startTime: ZonedDateTime,
+        val endTime: ZonedDateTime) {
+    val start get() = startTime.toLocalDateTime()
+    val end get() = endTime.toLocalDateTime()
+
     companion object {
         const val UNKNOWN_TYPE = 0
         const val CLASS_TYPE = 1

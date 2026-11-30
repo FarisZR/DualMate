@@ -19,13 +19,15 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:property_change_notifier/property_change_notifier.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
+import '../../canteen/test_canteen_location_service.dart';
+
 void main() {
   setUp(() {
     KiwiContainer().clear();
     final preferencesProvider = _FakePreferencesProvider();
     KiwiContainer().registerInstance<PreferencesProvider>(preferencesProvider);
     KiwiContainer().registerInstance<CanteenLocationService>(
-      CanteenLocationService(preferencesProvider),
+      TestCanteenLocationService(),
     );
     KiwiContainer().registerInstance<WorkSchedulerService>(
       _AvailableWorkScheduler(),
@@ -74,7 +76,7 @@ void main() {
         preferencesProvider,
       );
       KiwiContainer().registerInstance<CanteenLocationService>(
-        CanteenLocationService(preferencesProvider),
+        TestCanteenLocationService(),
       );
       KiwiContainer().registerInstance<WorkSchedulerService>(
         VoidBackgroundWorkScheduler(),
@@ -120,7 +122,7 @@ void main() {
         preferencesProvider,
       );
       KiwiContainer().registerInstance<CanteenLocationService>(
-        CanteenLocationService(preferencesProvider),
+        TestCanteenLocationService(),
       );
       KiwiContainer().registerInstance(notificationState);
 
@@ -170,7 +172,7 @@ void main() {
     final notificationState = NotificationSettingsState();
     KiwiContainer().registerInstance<PreferencesProvider>(preferencesProvider);
     KiwiContainer().registerInstance<CanteenLocationService>(
-      CanteenLocationService(preferencesProvider),
+      TestCanteenLocationService(),
     );
     KiwiContainer().registerInstance(notificationState);
 

@@ -43,7 +43,7 @@ class DualisScheduleSource extends ScheduleSource {
       } on OperationCancelledException {
         rethrow;
       } on ParseException catch (ex, trace) {
-        allErrors.add(ParseError(ex, trace));
+        allErrors.add(ParseError.missingRange(ex, trace));
       } catch (e, trace) {
         print(trace);
         throw ScheduleQueryFailedException(e, trace);

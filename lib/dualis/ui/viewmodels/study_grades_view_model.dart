@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/logging/app_diagnostics.dart';
 import 'package:dualmate/common/logging/diagnostic_exception_filter.dart';
@@ -31,6 +32,7 @@ class StudyGradesViewModel extends BaseViewModel {
   final DualisService _dualisService;
 
   final PreferencesProvider _preferencesProvider;
+  final ScheduleSourceProvider _scheduleSourceProvider;
 
   LoginState _loginState = LoginState.Initializing;
   LoginState get loginState => _loginState;
@@ -76,7 +78,11 @@ class StudyGradesViewModel extends BaseViewModel {
   bool _refreshInFlight = false;
   bool _autoRestoreSuppressed = false;
 
-  StudyGradesViewModel(this._preferencesProvider, this._dualisService);
+  StudyGradesViewModel(
+    this._preferencesProvider,
+    this._dualisService,
+    this._scheduleSourceProvider,
+  );
 
   Future<bool> login(Credentials credentials) async {
     _autoRestoreSuppressed = false;
@@ -143,10 +149,11 @@ class StudyGradesViewModel extends BaseViewModel {
   Future<void> clearCredentials() async {
     await _preferencesProvider.setStoreDualisCredentials(false);
 
-    // When the schedule source is Dualis the login credentials should not be
-    // cleared
-    if (await _preferencesProvider.getScheduleSourceType() ==
-        ScheduleSourceType.Dualis.index) {
+    // A Dualis timetable keeps using these credentials.
+    final timetables = await _scheduleSourceProvider.loadTimetables();
+    if (timetables.sources.any(
+      (source) => source.type == ScheduleSourceType.Dualis,
+    )) {
       return;
     }
 

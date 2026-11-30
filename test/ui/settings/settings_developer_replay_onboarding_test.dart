@@ -19,6 +19,8 @@ import 'package:kiwi/kiwi.dart';
 import 'package:property_change_notifier/property_change_notifier.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../canteen/test_canteen_location_service.dart';
+
 const String _onboardingMarker = '__onboarding_marker__';
 
 void main() {
@@ -35,7 +37,7 @@ void main() {
     scheduleProvider = _RecordingScheduleProvider();
     KiwiContainer().registerInstance<PreferencesProvider>(preferencesProvider);
     KiwiContainer().registerInstance<CanteenLocationService>(
-      CanteenLocationService(preferencesProvider),
+      TestCanteenLocationService(),
     );
     KiwiContainer().registerInstance<WorkSchedulerService>(
       VoidBackgroundWorkScheduler(),
@@ -88,7 +90,6 @@ void main() {
       expect(find.text(_onboardingMarker), findsOneWidget);
       expect(await preferencesProvider.isFirstStart(), isTrue);
       expect(scheduleSourceProvider.clearScheduleCacheCalls, 1);
-      expect(scheduleProvider.invalidateScheduleCacheCalls, 1);
     },
   );
 }
@@ -157,13 +158,6 @@ class _RecordingScheduleSourceProvider implements ScheduleSourceProvider {
 }
 
 class _RecordingScheduleProvider implements ScheduleProvider {
-  int invalidateScheduleCacheCalls = 0;
-
-  @override
-  void invalidateScheduleCache() {
-    invalidateScheduleCacheCalls += 1;
-  }
-
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       super.noSuchMethod(invocation);

@@ -48,5 +48,22 @@ class ScheduleEntryEntity extends DatabaseEntity {
 
   ScheduleEntry asScheduleEntry() => _scheduleEntry;
 
+  static const overlappingWindow = 'end>? AND start<?';
+
+  static const matchingOccurrence =
+      'start=? AND end=? AND title=? AND details=? AND professor=? AND sourceIdentity=?';
+
+  static List<Object> occurrenceBindings(ScheduleEntry entry) => [
+    entry.start.millisecondsSinceEpoch,
+    entry.end.millisecondsSinceEpoch,
+    entry.title,
+    entry.details,
+    entry.professor,
+    entry.sourceIdentity,
+  ];
+
+  static ScheduleEntry decode(Map<String, Object?> row) =>
+      ScheduleEntryEntity.fromMap(row).asScheduleEntry();
+
   static String tableName() => "ScheduleEntries";
 }

@@ -1,4 +1,4 @@
-import 'package:dualmate/common/data/preferences/preferences_provider.dart';
+import 'package:dualmate/schedule/business/schedule_source_identity.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/service/rapla/rapla_schedule_source.dart';
@@ -7,15 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/ui/widgets/schedule_source_change_confirmation.dart';
 
-///
-/// Shows a dialog to enter and validate the url for rapla
-///
 class EnterRaplaUrlDialog extends EnterUrlDialog {
-  final PreferencesProvider _preferencesProvider;
   final ScheduleSourceProvider _scheduleSource;
-  String _previousSourceIdentity = 'none';
+  String _previousSourceIdentity = ScheduleSourceIdentity.none;
 
-  EnterRaplaUrlDialog(this._preferencesProvider, this._scheduleSource);
+  EnterRaplaUrlDialog(this._scheduleSource);
 
   @override
   Future saveUrl(String url) async {
@@ -38,9 +34,8 @@ class EnterRaplaUrlDialog extends EnterUrlDialog {
   }
 
   @override
-  Future<String> loadUrl() async {
-    return await _preferencesProvider.getRaplaUrl();
-  }
+  Future<String> loadUrl() async =>
+      _scheduleSource.configuredValue(ScheduleSourceType.Rapla);
 
   @override
   bool isValidUrl(String url) {

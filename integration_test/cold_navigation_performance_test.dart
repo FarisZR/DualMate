@@ -63,6 +63,9 @@ void main() {
       if (_perfTarget == 'stress')
         await fixture.prepareCustomization(preserveSchedule: true);
       await _waitForVmServiceReadiness();
+      // Seeding commits one large transaction. Let the device flush it so the
+      // measured launch does not start inside that storage work.
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
       final collectTimeline = _profileMode != 'ranking';
       final recorder = _ScenarioRecorder(
         binding: binding,

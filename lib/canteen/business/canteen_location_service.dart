@@ -1,25 +1,37 @@
 import 'dart:async';
 
 import 'package:dualmate/canteen/model/canteen_location.dart';
+import 'package:dualmate/canteen/data/canteen_meal_repository.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 
 class CanteenLocationService {
   final PreferencesProvider _preferencesProvider;
+  final CanteenMealRepository _repository;
   final StreamController<CanteenLocation> _selectedLocationChanges =
       StreamController<CanteenLocation>.broadcast();
 
-  CanteenLocationService(this._preferencesProvider);
+  CanteenLocationService(this._preferencesProvider, this._repository);
 
   Stream<CanteenLocation> get selectedLocationChanges =>
       _selectedLocationChanges.stream;
 
-  Future<CanteenLocation?> getConfiguredLocation() async {
-    final id = await _preferencesProvider.getSelectedCanteenLocationId();
-    if (id == null || id.isEmpty) {
-      return null;
-    }
+  Future<CanteenCacheSelection> readSelection() async {
+    final current = await _repository.readLocation();
+    if (current != null) return current;
+    final configuredId = await _preferencesProvider
+        .getSelectedCanteenLocationId();
+    final legacyCacheId = await _preferencesProvider
+        .getCachedCanteenLocationId();
+    return _repository.initializeLocation(
+      CanteenLocations.supportedFromId(configuredId)?.id,
+      legacyCacheId,
+    );
+  }
 
-    return CanteenLocations.supportedFromId(id);
+  Future<CanteenLocation?> getConfiguredLocation() async {
+    return CanteenLocations.supportedFromId(
+      (await readSelection()).configuredId,
+    );
   }
 
   Future<CanteenLocation> getSelectedLocation() async {
@@ -27,21 +39,9 @@ class CanteenLocationService {
   }
 
   Future<void> setSelectedLocation(CanteenLocation location) async {
-    await _preferencesProvider.setSelectedCanteenLocationId(location.id);
-    _notifySelectedLocationChanged(location);
-  }
-
-  void _notifySelectedLocationChanged(CanteenLocation location) {
-    if (_selectedLocationChanges.isClosed) return;
+    await readSelection();
+    await _repository.selectLocation(location.id);
     _selectedLocationChanges.add(location);
-  }
-
-  Future<String?> getCachedLocationId() async {
-    return await _preferencesProvider.getCachedCanteenLocationId();
-  }
-
-  Future<void> setCachedLocation(CanteenLocation location) async {
-    await _preferencesProvider.setCachedCanteenLocationId(location.id);
   }
 
   List<CanteenLocation> supportedLocations() {

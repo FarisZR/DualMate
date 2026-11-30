@@ -41,8 +41,6 @@ class _TimetableCustomizationPageState
         TimetableCustomizationViewModel(
           repository: c.resolve(),
           sourceProvider: c.resolve(),
-          scheduleProvider: c.resolve(),
-          entryRepository: c.resolve(),
           reminders: c.isRegistered<ClassReminderController>()
               ? c.resolve<ClassReminderController>()
               : null,

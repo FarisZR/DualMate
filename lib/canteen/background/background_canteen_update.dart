@@ -18,8 +18,14 @@ class BackgroundCanteenUpdate extends TaskCallback {
     var token = CancellationToken();
 
     try {
-      await _canteenProvider.refreshWeek(today, token);
-      await _canteenProvider.refreshWeek(addDays(today, 7), token);
+      for (final week in [today, addDays(today, 7)]) {
+        await _canteenProvider.refreshWeekIfStale(
+          week,
+          staleAfter: Duration.zero,
+          cancellationToken: token,
+          prefetchNextWeek: false,
+        );
+      }
     } catch (exception, trace) {
       print("Background canteen update failed");
       print(exception);

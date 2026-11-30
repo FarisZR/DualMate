@@ -11,8 +11,11 @@ import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
 import 'package:dualmate/schedule/ui/notification/next_day_information_notification.dart';
+import 'package:dualmate/schedule/data/timetable_repository.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../schedule/schedule_test_data.dart';
 
 void main() {
   setUp(() {
@@ -40,6 +43,7 @@ void main() {
         _FakeScheduleEntryRepository(),
       );
       container.registerInstance<WidgetHelper>(_FakeWidgetHelper());
+      container.registerInstance<TimetableRepository>(TestTimetables());
 
       expect(
         container.isRegistered<TaskCallback>(
@@ -88,6 +92,7 @@ void main() {
         _FakeScheduleEntryRepository(),
       );
       container.registerInstance<WidgetHelper>(_FakeWidgetHelper());
+      container.registerInstance<TimetableRepository>(TestTimetables());
 
       await expectLater(
         BackgroundInitialize(

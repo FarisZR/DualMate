@@ -1,3 +1,4 @@
+import 'package:dualmate/canteen/data/canteen_meal_entity.dart';
 import 'package:dualmate/canteen/data/canteen_meal_repository.dart';
 import 'package:dualmate/canteen/model/canteen_location.dart';
 import 'package:dualmate/canteen/model/meal.dart';
@@ -8,17 +9,17 @@ import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/dualis/service/fake_account_dualis_scraper_decorator.dart';
-import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
-import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
+import 'package:dualmate/schedule/data/schedule_entry_entity.dart';
+import 'package:dualmate/schedule/data/schedule_query_information_entity.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
 import 'package:dualmate/schedule/business/schedule_source_identity.dart';
-import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_information.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart';
 
 /// Seeds data that resembles an actively used app without accessing a service.
 ///
@@ -80,10 +81,21 @@ class ColdNavigationFixture {
       ),
     ];
     await repository.save(sources);
-    final entries = ScheduleEntryRepository(database);
-    if (!preserveSchedule) await entries.deleteAllScheduleEntries();
-    await entries.saveSchedule(
-      Schedule.fromList([
+    final now = DateTime.now();
+    final coveredWeeks = preserveSchedule
+        ? [
+            for (var offset = -1; offset < 17; offset++)
+              currentWeekStart.add(Duration(days: offset * 7)),
+          ].where((week) => week != refreshRequiredWeekStart)
+        : [currentWeekStart];
+    await _writeCachedSchedule(
+      database,
+      clearEntries: !preserveSchedule,
+      coverage: [
+        for (final week in coveredWeeks)
+          ScheduleQueryInformation(week, toNextWeek(week), now),
+      ],
+      entries: [
         for (var sourceIndex = 0; sourceIndex < sources.length; sourceIndex++)
           for (var index = 0; index < 80; index++)
             ScheduleEntry(
@@ -108,26 +120,8 @@ class ColdNavigationFixture {
               room: 'H 101',
               type: ScheduleEntryType.Class,
             ),
-      ]),
+      ],
     );
-    await ScheduleQueryInformationRepository(database)
-        .saveScheduleQueryInformation(
-          ScheduleQueryInformation(
-            currentWeekStart,
-            toNextWeek(currentWeekStart),
-            DateTime.now(),
-          ),
-        );
-    if (preserveSchedule) {
-      for (var offset = -1; offset < 17; offset++) {
-        final week = currentWeekStart.add(Duration(days: offset * 7));
-        if (week == refreshRequiredWeekStart) continue;
-        await ScheduleQueryInformationRepository(database)
-            .saveScheduleQueryInformation(
-              ScheduleQueryInformation(week, toNextWeek(week), DateTime.now()),
-            );
-      }
-    }
   }
 
   static Future<ColdNavigationFixture> prepare() async {
@@ -186,26 +180,56 @@ class ColdNavigationFixture {
     required DateTime databaseCachedWeekStart,
     required DateTime refreshRequiredWeekStart,
   }) async {
-    final entries = ScheduleEntryRepository(database);
-    final queryInformation = ScheduleQueryInformationRepository(database);
-    await entries.deleteAllScheduleEntries();
-    await queryInformation.deleteAllQueryInformation();
-
     final weekStarts = List<DateTime>.generate(
       18,
       (offset) => currentWeekStart.add(Duration(days: (offset - 1) * 7)),
     ).where((weekStart) => weekStart != refreshRequiredWeekStart);
     final queryTime = DateTime.now();
 
-    for (final weekStart in weekStarts) {
-      final isTallWeek = weekStart == tallWeekStart;
-      await entries.saveSchedule(
-        Schedule.fromList(_buildWeekEntries(weekStart, tall: isTallWeek)),
-      );
-      await queryInformation.saveScheduleQueryInformation(
-        ScheduleQueryInformation(weekStart, toNextWeek(weekStart), queryTime),
-      );
-    }
+    await _writeCachedSchedule(
+      database,
+      clearEntries: true,
+      clearCoverage: true,
+      entries: [
+        for (final weekStart in weekStarts)
+          ..._buildWeekEntries(weekStart, tall: weekStart == tallWeekStart),
+      ],
+      coverage: [
+        for (final weekStart in weekStarts)
+          ScheduleQueryInformation(weekStart, toNextWeek(weekStart), queryTime),
+      ],
+    );
+  }
+
+  /// Writes rows as earlier refreshes would have left them in the database.
+  static Future<void> _writeCachedSchedule(
+    DatabaseAccess database, {
+    required bool clearEntries,
+    bool clearCoverage = false,
+    required List<ScheduleEntry> entries,
+    required List<ScheduleQueryInformation> coverage,
+  }) {
+    return database.transaction((tx) async {
+      if (clearEntries) await tx.delete(ScheduleEntryEntity.tableName());
+      if (clearCoverage) {
+        await tx.delete(ScheduleQueryInformationEntity.tableName());
+      }
+      final batch = tx.batch();
+      for (final entry in entries) {
+        batch.insert(
+          ScheduleEntryEntity.tableName(),
+          ScheduleEntryEntity.fromModel(entry).toMap()..remove('id'),
+        );
+      }
+      for (final window in coverage) {
+        batch.insert(
+          ScheduleQueryInformationEntity.tableName(),
+          ScheduleQueryInformationEntity.fromModel(window).toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   static List<ScheduleEntry> _buildWeekEntries(
@@ -264,7 +288,14 @@ class ColdNavigationFixture {
     DateTime currentWeekStart,
   ) async {
     final meals = CanteenMealRepository(database);
-    await meals.clearMeals();
+    await database.transaction((tx) async {
+      await tx.delete('CanteenCacheState');
+      await tx.delete(CanteenMealEntity.tableName());
+    });
+    final selection = await meals.initializeLocation(
+      CanteenLocations.karlsruheId,
+      CanteenLocations.karlsruheId,
+    );
 
     final allMeals = <Meal>[];
     for (var weekOffset = -1; weekOffset <= 1; weekOffset++) {
@@ -292,7 +323,12 @@ class ColdNavigationFixture {
         }
       }
     }
-    await meals.saveMeals(allMeals);
+    await meals.replaceWeek(
+      currentWeekStart.subtract(const Duration(days: 7)),
+      currentWeekStart.add(const Duration(days: 14)),
+      selection.revision,
+      allMeals,
+    );
   }
 
   static Future<void> _seedDualisCredentials() async {

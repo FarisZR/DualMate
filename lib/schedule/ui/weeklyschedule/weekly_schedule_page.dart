@@ -180,7 +180,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     BuildContext context,
     ScheduleEntry entry,
   ) async {
-    final canHide = viewModel.scheduleSourceProvider.timetableRepository != null;
     await showModalBottomSheet<bool>(
       useRootNavigator: true,
       context: context,
@@ -188,7 +187,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       clipBehavior: Clip.antiAlias,
       builder: (_) => ScheduleEntryDetailBottomSheet(
         scheduleEntry: entry,
-        onHideClass: canHide ? () => _setClassHidden(entry, hidden: true) : null,
+        onHideClass: () => _setClassHidden(entry, hidden: true),
       ),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28.0)),
@@ -221,7 +220,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       return false;
     }
 
-    viewModel.scheduleProvider.invalidateScheduleCache();
     unawaited(_runVisibilitySync('widgets', () async {
       final container = KiwiContainer();
       if (container.isRegistered<WidgetHelper>()) {

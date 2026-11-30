@@ -32,20 +32,35 @@ class RaplaScheduleSource extends ScheduleSource {
     var allErrors = <ParseError>[];
 
     var didChangeMonth = false;
+    var lastPageWasMonth = false;
 
     while ((to.isAfter(current) && !token.isCancelled()) || didChangeMonth) {
+      // The extra page after a month change starts after the requested range.
+      // A week page before it already covered the whole week, a month page
+      // only its own month.
+      final insideRequest =
+          to.isAfter(current) ||
+          (lastPageWasMonth &&
+              to.isAfter(DateTime(current.year, current.month)));
+      ParseError scoped(ParseError error) =>
+          insideRequest ? error : error.outsideRequestedRange();
       try {
-        var weekSchedule = await _fetchRaplaSource(current, token);
+        var (weekSchedule, isMonth) = await _fetchRaplaSource(current, token);
+        lastPageWasMonth = isMonth;
 
         schedule.merge(weekSchedule.schedule);
 
-        allErrors.addAll(weekSchedule.errors);
+        allErrors.addAll(weekSchedule.errors.map(scoped));
       } on OperationCancelledException {
         rethrow;
       } on ParseException catch (ex, trace) {
-        allErrors.add(ParseError(ex, trace));
+        allErrors.add(scoped(ParseError.missingRange(ex, trace)));
       } catch (e, trace) {
-        throw ScheduleQueryFailedException(e, trace);
+        if (!insideRequest) {
+          allErrors.add(ParseError(e, trace));
+        } else {
+          throw ScheduleQueryFailedException(e, trace);
+        }
       }
 
       var currentMonth = current.month;
@@ -66,7 +81,7 @@ class RaplaScheduleSource extends ScheduleSource {
     return ScheduleQueryResult(schedule, allErrors);
   }
 
-  Future<ScheduleQueryResult> _fetchRaplaSource(
+  Future<(ScheduleQueryResult, bool isMonth)> _fetchRaplaSource(
     DateTime date,
     CancellationToken cancellationToken,
   ) async {
@@ -79,7 +94,11 @@ class RaplaScheduleSource extends ScheduleSource {
 
       schedule.schedule.urls.add(requestUri.toString());
 
-      return schedule;
+      final body = response.body;
+      // The parser reads a week table first, like this check.
+      final isMonth =
+          !body.contains('week_table') && body.contains('month_table');
+      return (schedule, isMonth);
     } on ParseException catch (_) {
       rethrow;
     } catch (exception, trace) {
