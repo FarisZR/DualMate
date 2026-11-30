@@ -35,6 +35,11 @@ void main() {
   for (final (status, body) in [
     (HttpStatus.serviceUnavailable, '<html>Temporarily unavailable</html>'),
     (HttpStatus.ok, '<html>Sign in to this network</html>'),
+    (
+      HttpStatus.ok,
+      'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\n'
+          'SUMMARY:Morning class\r\nDTSTART:20261201T090000\r\n',
+    ),
   ]) {
     test('a $status response without a calendar keeps the cache', () async {
       final source = await _serve(status, body);
@@ -49,4 +54,16 @@ void main() {
       expect(result.schedule.entries, isEmpty);
     });
   }
+
+  test('an empty calendar is complete', () async {
+    final source = await _serve(
+      HttpStatus.ok,
+      'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n',
+    );
+
+    final result = await source.querySchedule(start, end, CancellationToken());
+
+    expect(result.isComplete, isTrue);
+    expect(result.schedule.entries, isEmpty);
+  });
 }

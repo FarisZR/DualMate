@@ -32,8 +32,9 @@ class IcalScheduleSource extends ScheduleSource {
 
     try {
       var body = utf8.decode(response.bodyBytes, allowMalformed: true);
-      // Error pages and captive portals are not an empty calendar.
-      if (response.statusCode >= 300 || !body.contains('BEGIN:VCALENDAR')) {
+      // Error pages, captive portals and cut-off downloads are not an empty
+      // calendar.
+      if (response.statusCode >= 300 || !_isWholeCalendar(body)) {
         return ScheduleQueryResult(Schedule(), [
           ParseError.missingRange(
             'iCal response ${response.statusCode} contains no calendar',
@@ -52,6 +53,14 @@ class IcalScheduleSource extends ScheduleSource {
     } catch (exception, trace) {
       throw ParseException.withInner(exception, trace);
     }
+  }
+
+  static bool _isWholeCalendar(String body) {
+    int count(String line) =>
+        RegExp('^$line\\r?\$', multiLine: true).allMatches(body).length;
+    return count('BEGIN:VCALENDAR') > 0 &&
+        body.trimRight().endsWith('END:VCALENDAR') &&
+        count('BEGIN:VEVENT') == count('END:VEVENT');
   }
 
   Future<Response> _makeRequest(

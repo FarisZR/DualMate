@@ -125,7 +125,10 @@ ON ScheduledClassNotifications(sourceIdentity, classStart);
       'DELETE FROM TimetableSources WHERE type NOT IN (1,2,3)',
     ],
     // Version 8 - Store the selection with the cache it owns.
+    // A rollback to v2 keeps this table, and v2 may switch canteens without
+    // updating it, so a repeated upgrade starts from the preferences again.
     [
+      'DROP TABLE IF EXISTS CanteenCacheState',
       '''CREATE TABLE CanteenCacheState (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         locationId TEXT,

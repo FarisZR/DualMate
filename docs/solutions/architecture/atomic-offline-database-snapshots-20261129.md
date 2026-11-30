@@ -37,6 +37,14 @@ the same snapshot.
   dialogs, debug overrides and the grades logout all go through
   `ScheduleSourceProvider`. Preferences are read only to migrate a pre-v7
   install.
+- Installing v2 over this version lowers the database version to 7 but keeps
+  the newer table and columns. Migrations therefore skip columns that already
+  exist, and version 8 recreates `CanteenCacheState`, so a repeated upgrade
+  reads the canteen choice from the preferences v2 kept up to date.
+- A refresh replaces the cache only when the source read the whole requested
+  range. A Rapla month page covers only its own month, so the following
+  month's page is part of the request when the requested week reaches into it.
+  An iCal download must end with `END:VCALENDAR` and close every event.
 
 Regression coverage uses the production database opening and migration path
 with SQLite FFI, plus Flutter widget tests for timetable visibility and

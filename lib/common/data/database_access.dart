@@ -35,7 +35,12 @@ class DatabaseAccess {
   static Future<void> _migrate(Database db, int from, int to) async {
     for (var version = from; version < to; version++) {
       for (final statement in SqlScripts.databaseMigrationScripts[version]) {
-        await db.execute(statement);
+        try {
+          await db.execute(statement);
+        } on DatabaseException catch (error) {
+          // A rollback to v2 lowers the version but keeps added columns.
+          if (!error.toString().contains('duplicate column name')) rethrow;
+        }
       }
     }
   }

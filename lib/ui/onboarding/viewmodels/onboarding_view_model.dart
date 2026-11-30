@@ -108,8 +108,8 @@ class OnboardingViewModel extends BaseViewModel {
       }
     }
 
-    // Rapla and iCal steps saved their timetable above; Dualis needs the
-    // credentials the Dualis step just stored.
+    // The Dualis step stores its credentials after the Rapla and iCal steps
+    // saved their timetable, and a supplemental Dualis timetable needs them.
     final selection =
         pages['selectSource']!.viewModel() as SelectSourceViewModel;
     switch (selection.scheduleSourceType) {
@@ -118,7 +118,7 @@ class OnboardingViewModel extends BaseViewModel {
       case ScheduleSourceType.None:
         await scheduleSourceProvider.setupWithoutSchedule();
       case ScheduleSourceType.Rapla || ScheduleSourceType.Ical:
-        break;
+        await scheduleSourceProvider.setupScheduleSource();
     }
 
     _onboardingFinished.call();
