@@ -277,4 +277,5 @@ final en = {
   "timetableNoClassesSelectedMessage": "You haven't selected any classes from {names}, so none of them will appear in your schedule.",
   "timetableIncludeAllClasses": "Include all classes",
   "timetableSaveAnyway": "Save anyway",
+  "scheduleWeekIncomplete": "Some classes may be missing.",
 };

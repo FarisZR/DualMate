@@ -15,11 +15,27 @@ void main() {
     viewModel.setUrl(' webcal://example.com/calendar.ics ');
     expect(viewModel.isValid, isTrue);
     expect(viewModel.urlHasError, isFalse);
-    expect(viewModel.url, 'webcal://example.com/calendar.ics');
+    // The field keeps the raw input; only validation and saving trim it.
+    expect(viewModel.url, ' webcal://example.com/calendar.ics ');
+  });
+
+  test('saving stores the trimmed link', () async {
+    final sources = _UnusedScheduleSourceProvider();
+    final viewModel = IcalUrlViewModel(sources)
+      ..setUrl('  https://example.com/feed.ics ');
+
+    await viewModel.save();
+
+    expect(sources.savedIcalUrl, 'https://example.com/feed.ics');
   });
 }
 
 class _UnusedScheduleSourceProvider implements ScheduleSourceProvider {
+  String? savedIcalUrl;
+
+  @override
+  Future<void> setupForIcal(String url) async => savedIcalUrl = url;
+
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnsupportedError('Unexpected call: $invocation');

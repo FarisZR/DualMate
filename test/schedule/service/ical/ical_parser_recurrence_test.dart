@@ -218,7 +218,7 @@ void main() {
           'DURATION:PT1H30M',
           'SUMMARY:Distributed systems\\, networks',
           ' and more',
-          'LOCATION:Room A\; B',
+          r'LOCATION:Room A\; B',
           'DESCRIPTION:Line one\\nLine two',
         ]),
       ),
@@ -306,5 +306,263 @@ void main() {
       DateTime.utc(2027, 3, 28, 1, 30),
       DateTime.utc(2027, 3, 29, 0, 30),
     ]);
+  });
+  group('CodeRabbit edge cases', () {
+    List<DateTime> starts(String events, {DateTime? from, DateTime? to}) =>
+        parser
+            .parseIcal(_calendar(events), from: from, to: to)
+            .schedule
+            .entries
+            .map((e) => e.start)
+            .toList();
+
+    test('an RDATE period is reported instead of dropped', () {
+      final result = parser.parseIcal(
+        _calendar(
+          _event([
+            'UID:period@test',
+            'DTSTART:20261201T090000Z',
+            'DTEND:20261201T100000Z',
+            'RDATE;VALUE=PERIOD:20261208T090000Z/20261208T110000Z',
+            'SUMMARY:Extra session',
+          ]),
+        ),
+      );
+      expect(result.isComplete, isFalse);
+    });
+
+    test('RANGE=THISANDFUTURE marks the import incomplete', () {
+      final result = parser.parseIcal(
+        _calendar(
+          [
+            _event([
+              'UID:range@test',
+              'DTSTART:20261201T090000',
+              'DTEND:20261201T100000',
+              'RRULE:FREQ=WEEKLY;COUNT=3',
+              'SUMMARY:Lab',
+            ]),
+            _event([
+              'UID:range@test',
+              'RECURRENCE-ID;RANGE=THISANDFUTURE:20261208T090000',
+              'DTSTART:20261208T100000',
+              'DTEND:20261208T110000',
+              'SUMMARY:Lab',
+            ]),
+          ].join('\r\n'),
+        ),
+      );
+      expect(result.isComplete, isFalse);
+    });
+
+    test('P1D across the DST change ends at the same wall time', () {
+      final entry = parser
+          .parseIcal(
+            _calendar(
+              _event([
+                'UID:p1d@test',
+                'DTSTART;TZID=Europe/Berlin:20270327T120000',
+                'DURATION:P1D',
+                'SUMMARY:Field trip',
+              ]),
+            ),
+          )
+          .schedule
+          .entries
+          .single;
+      // 12:00 CET to 12:00 CEST is 23 elapsed hours.
+      expect(entry.end.difference(entry.start), const Duration(hours: 23));
+    });
+
+    test('PT24H stays 24 elapsed hours across the DST change', () {
+      final entry = parser
+          .parseIcal(
+            _calendar(
+              _event([
+                'UID:pt24h@test',
+                'DTSTART;TZID=Europe/Berlin:20270327T120000',
+                'DURATION:PT24H',
+                'SUMMARY:Hackathon',
+              ]),
+            ),
+          )
+          .schedule
+          .entries
+          .single;
+      expect(entry.end.difference(entry.start), const Duration(hours: 24));
+    });
+
+    test('a feed-defined fixed-offset zone is honoured', () {
+      final event = _event([
+        'UID:campus@test',
+        'DTSTART;TZID=CampusClock:20261201T090000',
+        'DTEND;TZID=CampusClock:20261201T100000',
+        'SUMMARY:Campus',
+      ]);
+      final result = parser.parseIcal(
+        'BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'
+        'BEGIN:VTIMEZONE\r\nTZID:CampusClock\r\nBEGIN:STANDARD\r\n'
+        'DTSTART:19700101T000000\r\nTZOFFSETFROM:+0200\r\n'
+        'TZOFFSETTO:+0200\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n'
+        '$event\r\nEND:VCALENDAR\r\n',
+      );
+      expect(result.isComplete, isTrue);
+      expect(
+        result.schedule.entries.single.start.toUtc(),
+        DateTime.utc(2026, 12, 1, 7),
+      );
+    });
+
+    test('a feed zone naming an IANA location is honoured', () {
+      final event = _event([
+        'UID:mez@test',
+        'DTSTART;TZID=Mitteleuropa:20260706T090000',
+        'DTEND;TZID=Mitteleuropa:20260706T100000',
+        'SUMMARY:Summer',
+      ]);
+      final result = parser.parseIcal(
+        'BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'
+        'BEGIN:VTIMEZONE\r\nTZID:Mitteleuropa\r\n'
+        'X-LIC-LOCATION:Europe/Berlin\r\nBEGIN:STANDARD\r\n'
+        'TZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\n'
+        'TZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n'
+        '$event\r\nEND:VCALENDAR\r\n',
+      );
+      expect(result.isComplete, isTrue);
+      expect(
+        result.schedule.entries.single.start.toUtc(),
+        DateTime.utc(2026, 7, 6, 7),
+      );
+    });
+
+    test('an unresolvable TZID marks the import incomplete', () {
+      final result = parser.parseIcal(
+        _calendar(
+          _event([
+            'UID:unknown@test',
+            'DTSTART;TZID=Nowhere/Clock:20261201T090000',
+            'DTEND;TZID=Nowhere/Clock:20261201T100000',
+            'SUMMARY:Somewhere',
+          ]),
+        ),
+      );
+      expect(result.isComplete, isFalse);
+      expect(result.schedule.entries, hasLength(1));
+    });
+
+    test('an unreadable INTERVAL is rejected, not defaulted', () {
+      final result = parser.parseIcal(
+        _calendar(
+          _event([
+            'UID:interval@test',
+            'DTSTART:20261201T090000',
+            'DTEND:20261201T100000',
+            'RRULE:FREQ=DAILY;INTERVAL=oops',
+            'SUMMARY:Oops',
+          ]),
+        ),
+      );
+      expect(result.isComplete, isFalse);
+      expect(result.schedule.entries, hasLength(1));
+    });
+
+    test('a DATE UNTIL ends on that calendar date', () {
+      final days = starts(
+        _event([
+          'UID:until@test',
+          'DTSTART;VALUE=DATE:20270326',
+          'DTEND;VALUE=DATE:20270327',
+          'RRULE:FREQ=DAILY;UNTIL=20270328',
+          'SUMMARY:Block week',
+        ]),
+      );
+      expect(days.map((d) => d.day), [26, 27, 28]);
+    });
+
+    test('a series far in the past still reaches the requested window', () {
+      final result = parser.parseIcal(
+        _calendar(
+          _event([
+            'UID:old@test',
+            'DTSTART:20100101T090000',
+            'DTEND:20100101T100000',
+            'RRULE:FREQ=DAILY',
+            'SUMMARY:Daily',
+          ]),
+        ),
+        from: DateTime(2026, 12, 7),
+        to: DateTime(2026, 12, 14),
+      );
+      expect(result.isComplete, isTrue);
+      expect(result.schedule.entries, hasLength(7));
+    });
+
+    test('a COUNT series beyond the work limit is reported incomplete', () {
+      final result = parser.parseIcal(
+        _calendar(
+          _event([
+            'UID:huge@test',
+            'DTSTART:20100101T090000',
+            'DTEND:20100101T100000',
+            'RRULE:FREQ=DAILY;COUNT=100000',
+            'SUMMARY:Daily',
+          ]),
+        ),
+        from: DateTime(2026, 12, 7),
+        to: DateTime(2026, 12, 14),
+      );
+      expect(result.isComplete, isFalse);
+    });
+
+    test('yearly BYDAY covers every month', () {
+      final days = starts(
+        _event([
+          'UID:yearly@test',
+          'DTSTART:20260105T090000',
+          'DTEND:20260105T100000',
+          'RRULE:FREQ=YEARLY;BYDAY=MO;COUNT=6',
+          'SUMMARY:Mondays',
+        ]),
+      );
+      expect(days.last, DateTime(2026, 2, 9, 9));
+    });
+
+    test('an ordinal BYDAY intersects with BYMONTHDAY', () {
+      final days = starts(
+        _event([
+          'UID:ordinal@test',
+          'DTSTART:20260105T090000',
+          'DTEND:20260105T100000',
+          'RRULE:FREQ=MONTHLY;BYDAY=1MO;BYMONTHDAY=1,5,12;COUNT=2',
+          'SUMMARY:First Monday on listed days',
+        ]),
+      );
+      expect(days, [DateTime(2026, 1, 5, 9), DateTime(2026, 6, 1, 9)]);
+    });
+
+    test('RDATEs and moved occurrences outside the window are left out', () {
+      final days = starts(
+        [
+          _event([
+            'UID:window@test',
+            'DTSTART:20261207T090000',
+            'DTEND:20261207T100000',
+            'RRULE:FREQ=WEEKLY;COUNT=2',
+            'RDATE:20261220T090000',
+            'SUMMARY:Lab',
+          ]),
+          _event([
+            'UID:window@test',
+            'RECURRENCE-ID:20261214T090000',
+            'DTSTART:20261221T090000',
+            'DTEND:20261221T100000',
+            'SUMMARY:Lab moved',
+          ]),
+        ].join('\r\n'),
+        from: DateTime(2026, 12, 7),
+        to: DateTime(2026, 12, 14),
+      );
+      expect(days, [DateTime(2026, 12, 7, 9)]);
+    });
   });
 }

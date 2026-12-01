@@ -57,7 +57,7 @@ class MealCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            _localizedCategory(context),
+                            localizedMealCategory(context, meal.category),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
@@ -107,18 +107,20 @@ class MealCard extends StatelessWidget {
     }
     return text;
   }
+}
 
-  String _localizedCategory(BuildContext context) {
-    var match = RegExp(r"Wahlessen\s*(\d)").firstMatch(meal.category);
-    if (match != null) {
-      return L
-          .of(context)
-          .canteenCategoryWahlessen
-          .replaceFirst("%0", match.group(1) ?? "");
-    }
-
-    return meal.category;
+/// "Wahlessen 1" is shown as the localized "Choice 1"; other categories keep
+/// the canteen's wording.
+String localizedMealCategory(BuildContext context, String category) {
+  var match = RegExp(r"Wahlessen\s*(\d)").firstMatch(category);
+  if (match != null) {
+    return L
+        .of(context)
+        .canteenCategoryWahlessen
+        .replaceFirst("%0", match.group(1) ?? "");
   }
+
+  return category;
 }
 
 /// Every allergen and additive of a meal, with the canteen's code legend
@@ -143,7 +145,10 @@ class MealDetailsSheet extends StatelessWidget {
           children: [
             Text(meal.name, style: theme.textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text(meal.category, style: theme.textTheme.bodyMedium),
+            Text(
+              localizedMealCategory(context, meal.category),
+              style: theme.textTheme.bodyMedium,
+            ),
             const SizedBox(height: 24),
             Text(l.canteenMealNotesTitle, style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),

@@ -81,6 +81,10 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   /// leaves the week, so an empty grid always explains itself.
   bool visibleWeekLoadFailed = false;
 
+  /// The visible week shows classes, but at least one timetable could not be
+  /// read, so some may be missing.
+  bool visibleWeekIncomplete = false;
+
   static const List<Duration> _visibleRetryDelays = <Duration>[
     Duration(seconds: 2),
     Duration(seconds: 4),
@@ -88,7 +92,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     Duration(seconds: 15),
     Duration(seconds: 30),
   ];
-  static const int _maxIncompleteRetries = 5;
+  static const int _maxCachedWeekRetries = 5;
   Timer? _visibleRetryTimer;
   int _visibleRetryAttempt = 0;
   int _visibleOutcomeSequence = 0;
@@ -334,6 +338,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _hasCurrentDateRange = true;
     _cancelVisibleRetry(resetAttempts: true);
     _setVisibleWeekLoadFailed(false);
+    _setVisibleWeekIncomplete(false);
     // A memory-cached week is applied within the same task, which repaints the
     // header together with the grid. Only announce the week separately when the
     // cache read has to wait for storage.
@@ -400,6 +405,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _cancelVisibleRetry(resetAttempts: true);
     _queryFailedNotifiedWindow = null;
     _setVisibleWeekLoadFailed(false);
+    _setVisibleWeekIncomplete(false);
     if (!setupSuccess) {
       _updateMutex.cancel();
       _visibleInitialRefreshTimer?.cancel();
@@ -1223,26 +1229,29 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     // An empty week that could not be (fully) loaded keeps explaining itself
     // and offers Retry, also after a 503 that returned an empty result.
     _setVisibleWeekLoadFailed((failed || incomplete) && hasNothingToShow);
+    // Classes are on screen but some may be missing or outdated: keep a
+    // quieter warning until a complete load or the student leaves the week.
+    _setVisibleWeekIncomplete(incomplete && !hasNothingToShow);
 
     if (result != null && result.isComplete) {
       _cancelVisibleRetry(resetAttempts: true);
       return;
     }
-    if (failed && !hasNothingToShow) {
-      // Cached classes are on screen; the regular refresh policy catches up.
-      _cancelVisibleRetry(resetAttempts: true);
-      return;
-    }
-    if (incomplete &&
-        !hasNothingToShow &&
+    if (!hasNothingToShow &&
         _visibleRetryWindow == _windowKey(start, end) &&
-        _visibleRetryAttempt >= _maxIncompleteRetries) {
-      // A permanently broken extra feed must not refetch every source
-      // forever; Retry and pull-to-refresh still work.
+        _visibleRetryAttempt >= _maxCachedWeekRetries) {
+      // Cached classes are on screen. A permanently broken feed must not
+      // refetch every source forever; Retry and pull-to-refresh still work.
       _cancelVisibleRetry();
       return;
     }
     _scheduleVisibleRetry(start, end);
+  }
+
+  void _setVisibleWeekIncomplete(bool value) {
+    if (visibleWeekIncomplete == value) return;
+    visibleWeekIncomplete = value;
+    notifyIfMounted("visibleWeekIncomplete");
   }
 
   void _setVisibleWeekLoadFailed(bool value) {
@@ -1290,7 +1299,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     if (_isDisposed || outcomeBefore != _visibleOutcomeSequence) return;
     if (currentDateStart != start || currentDateEnd != end) return;
     if (_visibleRetryTimer != null) return;
-    if (visibleWeekLoadFailed || hasPendingVisibleRetry) {
+    if (visibleWeekLoadFailed ||
+        visibleWeekIncomplete ||
+        hasPendingVisibleRetry) {
       _scheduleVisibleRetry(start, end);
     }
   }
@@ -1330,7 +1341,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       _visibleRetryTimer = null;
       return;
     }
-    if (visibleWeekLoadFailed || hasPendingVisibleRetry) {
+    if (visibleWeekLoadFailed ||
+        visibleWeekIncomplete ||
+        hasPendingVisibleRetry) {
       _visibleRetryAttempt = 0;
       unawaited(_retryVisibleWeek(currentDateStart, currentDateEnd));
     }
@@ -1339,7 +1352,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   /// The Retry action on the schedule: fetch the visible week now.
   Future<void> retryVisibleWeek() {
     _cancelVisibleRetry(resetAttempts: true);
-    return refreshVisibleWeek();
+    // Same path as automatic retries, which rearm if other refresh work
+    // cancels this one before it reports an outcome.
+    return _retryVisibleWeek(currentDateStart, currentDateEnd);
   }
 
   void _cancelErrorInFuture() {

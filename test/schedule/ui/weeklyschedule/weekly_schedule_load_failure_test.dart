@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 void main() {
+  _incompleteBannerTest();
   test('browser action only exists for http(s) pages', () {
     expect(WeeklySchedulePage.browserUrlFor(null), isNull);
     expect(WeeklySchedulePage.browserUrlFor(''), isNull);
@@ -67,6 +68,42 @@ void main() {
   });
 }
 
+void _incompleteBannerTest() {
+  testWidgets('a week shown from cache with a failed feed keeps a warning', (
+    tester,
+  ) async {
+    final provider = _OfflineProvider()
+      ..online = true
+      ..incomplete = true;
+    final viewModel = WeeklyScheduleViewModel(
+      provider,
+      _SourceProvider(),
+      nowProvider: () => DateTime(2026, 12, 1, 10),
+    );
+    await tester.runAsync(() async {
+      await viewModel.openWeekContaining(DateTime(2026, 11, 30));
+      await viewModel.refreshVisibleWeek();
+    });
+
+    await tester.pumpWidget(_wrap(viewModel));
+    await tester.pump();
+
+    final banner = find.byKey(const ValueKey('weekly_week_incomplete'));
+    expect(banner, findsOneWidget);
+    expect(find.text('Some classes may be missing.'), findsOneWidget);
+    expect(find.text('Math'), findsOneWidget);
+
+    provider.incomplete = false;
+    await tester.tap(find.descendant(of: banner, matching: find.text('Retry')));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+
+    expect(banner, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    viewModel.dispose();
+  });
+}
+
 Widget _wrap(WeeklyScheduleViewModel viewModel) =>
     ChangeNotifierProvider<WeeklyScheduleViewModel>.value(
       value: viewModel,
@@ -84,6 +121,7 @@ Widget _wrap(WeeklyScheduleViewModel viewModel) =>
 
 class _OfflineProvider implements ScheduleProvider {
   bool online = false;
+  bool incomplete = false;
 
   @override
   Future<Schedule> getCachedSchedule(DateTime start, DateTime end) async =>
@@ -113,7 +151,10 @@ class _OfflineProvider implements ScheduleProvider {
           type: ScheduleEntryType.Class,
         ),
       ]),
-      const [],
+      [
+        if (incomplete)
+          ParseError.missingRange('extra feed down', StackTrace.current),
+      ],
     );
   }
 

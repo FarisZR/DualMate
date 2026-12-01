@@ -62,6 +62,7 @@ class L {
       _getValue("scheduleBackToCurrentWeek");
   String get schedulePreviousWeek => _getValue("schedulePreviousWeek");
   String get scheduleNextWeek => _getValue("scheduleNextWeek");
+  String get scheduleWeekIncomplete => _getValue("scheduleWeekIncomplete");
   String get timetableNoClassesSelectedTitle => _getValue("timetableNoClassesSelectedTitle");
   String get timetableNoClassesSelectedMessage => _getValue("timetableNoClassesSelectedMessage");
   String get timetableIncludeAllClasses => _getValue("timetableIncludeAllClasses");

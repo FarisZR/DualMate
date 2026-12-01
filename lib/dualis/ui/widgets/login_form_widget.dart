@@ -91,9 +91,12 @@ class _LoginFormState extends State<LoginForm> {
         _usernameEditingController.text = value.username;
         _passwordEditingController.text = value.password;
 
-        if (mounted) {
-          setState(() {});
-        }
+        setState(() {
+          // Saved credentials can arrive after an early Login tap; keep an
+          // error only for a field that is still empty.
+          _usernameMissing &= value.username.trim().isEmpty;
+          _passwordMissing &= value.password.isEmpty;
+        });
       });
     });
   }

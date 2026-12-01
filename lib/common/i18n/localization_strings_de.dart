@@ -284,4 +284,5 @@ final de = {
   "timetableNoClassesSelectedMessage": "Du hast keine Vorlesungen aus {names} ausgewählt, daher erscheinen sie nicht in deinem Stundenplan.",
   "timetableIncludeAllClasses": "Alle Vorlesungen übernehmen",
   "timetableSaveAnyway": "Trotzdem speichern",
+  "scheduleWeekIncomplete": "Einige Vorlesungen fehlen eventuell.",
 };

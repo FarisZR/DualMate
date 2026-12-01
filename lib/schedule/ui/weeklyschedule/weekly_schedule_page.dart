@@ -381,6 +381,31 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                                 return _buildNavigationHeader(context, model);
                               },
                         ),
+                        PropertyChangeConsumer<WeeklyScheduleViewModel, String>(
+                          properties: const [
+                            'visibleWeekIncomplete',
+                            'isUpdating',
+                          ],
+                          builder:
+                              (
+                                BuildContext context,
+                                WeeklyScheduleViewModel? model,
+                                Set<String>? properties,
+                              ) {
+                                final show =
+                                    model?.visibleWeekIncomplete ?? false;
+                                return AnimatedSize(
+                                  duration: const Duration(milliseconds: 200),
+                                  curve: Curves.easeOutCubic,
+                                  child: show
+                                      ? _WeekIncompleteBanner(
+                                          isRetrying: model!.isUpdating,
+                                          onRetry: model.retryVisibleWeek,
+                                        )
+                                      : const SizedBox(width: double.infinity),
+                                );
+                              },
+                        ),
                         Expanded(
                           child: Stack(
                             children: <Widget>[
@@ -1043,6 +1068,55 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                 ((model?.updateFailed ?? false) ||
                     (model?.initializeFailed ?? false)),
           ),
+    );
+  }
+}
+
+/// Classes are shown, but a timetable could not be read, so some may be
+/// missing. Stays until a complete load or the student leaves the week.
+class _WeekIncompleteBanner extends StatelessWidget {
+  final bool isRetrying;
+  final Future<void> Function() onRetry;
+
+  const _WeekIncompleteBanner({
+    required this.isRetrying,
+    required this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l = L.of(context);
+    return Padding(
+      key: const ValueKey<String>('weekly_week_incomplete'),
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: Material(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+          child: Row(
+            children: [
+              Icon(
+                Icons.sync_problem_outlined,
+                size: 20,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  l.scheduleWeekIncomplete,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+              TextButton(
+                onPressed: isRetrying ? null : () => unawaited(onRetry()),
+                child: Text(l.scheduleRetry),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

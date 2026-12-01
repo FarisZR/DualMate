@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/dualis/model/credentials.dart';
 import 'package:dualmate/dualis/ui/widgets/login_form_widget.dart';
@@ -136,6 +138,47 @@ void main() {
 }
 
 void _missingFieldTests() {
+  testWidgets(
+    'saved credentials arriving late clear the missing-field errors',
+    (tester) async {
+      final pending = Completer<Credentials>();
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            LocalizationDelegate(),
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('en'), Locale('de')],
+          home: Scaffold(
+            body: LoginForm(
+              title: const Text('Dualis login'),
+              loginFailedText: 'Login failed',
+              onLogin: (_) async => true,
+              onLoadCredentials: () => pending.future,
+              getDoSaveCredentials: () async => true,
+              onSaveCredentials: (_) async {},
+              onClearCredentials: () async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byType(TextButton));
+      await tester.pump();
+      expect(find.text('Enter your username.'), findsOneWidget);
+      expect(find.text('Enter your password.'), findsOneWidget);
+
+      pending.complete(Credentials('student', ''));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enter your username.'), findsNothing);
+      expect(find.text('Enter your password.'), findsOneWidget);
+    },
+  );
+
   testWidgets('empty login marks both fields and focuses the username', (
     tester,
   ) async {

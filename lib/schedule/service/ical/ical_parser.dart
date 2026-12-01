@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -33,7 +35,10 @@ class IcalParser {
     DateTime? to,
   }) {
     final errors = <ParseError>[];
-    final groups = _EventGroups.of(_readEvents(icalData, errors));
+    final groups = _FeedZones.within(
+      _FeedZones.read(icalData),
+      () => _EventGroups.of(_readEvents(icalData, errors)),
+    );
 
     final entries = <ScheduleEntry>[];
     for (final event in groups.singles) {
@@ -55,6 +60,10 @@ class IcalParser {
       }
     }
 
+    if (from != null && to != null) {
+      // Half-open [from, to): keep everything that overlaps the window.
+      entries.retainWhere((e) => e.end.isAfter(from) && e.start.isBefore(to));
+    }
     entries.sort((a, b) => a.start.compareTo(b.start));
     return ScheduleQueryResult(Schedule.fromList(entries), errors);
   }
@@ -171,11 +180,22 @@ class IcalParser {
       } else {
         final horizonEnd = to ?? start.toLocal().add(_defaultExpansionHorizon);
         final rangeStart = from?.subtract(duration);
+        final expansion = parsed.expand(
+          start,
+          rangeStart: rangeStart,
+          rangeEnd: horizonEnd,
+        );
         instances
           ..clear()
-          ..addAll(
-            parsed.expand(start, rangeStart: rangeStart, rangeEnd: horizonEnd),
+          ..addAll(expansion.instances);
+        if (!expansion.covered) {
+          errors.add(
+            ParseError.missingRange(
+              'Recurrence of ${event.summary} exceeds the expansion limit',
+              StackTrace.current,
+            ),
           );
+        }
       }
     }
 
@@ -276,6 +296,48 @@ class _IcalProperty {
   }).trim();
 }
 
+/// Property lookups for one VEVENT.
+class _EventProperties {
+  final List<_IcalProperty> _properties;
+
+  /// An RDATE or EXDATE value could not be read, e.g. a PERIOD (start/end).
+  bool hasUnreadableTimes = false;
+
+  _EventProperties(this._properties);
+
+  _IcalProperty? first(String name) {
+    for (final property in _properties) {
+      if (property.name == name) return property;
+    }
+    return null;
+  }
+
+  String text(String name) => first(name)?.text ?? '';
+
+  _IcalTime? time(String name) {
+    final property = first(name);
+    return property == null
+        ? null
+        : _IcalTime.parse(property.value, property.params);
+  }
+
+  List<_IcalTime> times(String name) {
+    final times = <_IcalTime>[];
+    for (final property in _properties.where((p) => p.name == name)) {
+      for (final value in property.value.split(',')) {
+        final time = _IcalTime.parse(value, property.params);
+        if (time == null) {
+          // Never drop a listed date silently.
+          hasUnreadableTimes = true;
+        } else {
+          times.add(time);
+        }
+      }
+    }
+    return times;
+  }
+}
+
 class _IcalEvent {
   final String? uid;
   final String summary;
@@ -283,7 +345,7 @@ class _IcalEvent {
   final String description;
   final _IcalTime? start;
   final _IcalTime? end;
-  final Duration? duration;
+  final _IcalDuration? duration;
   final String? rrule;
   final List<_IcalTime> rdates;
   final List<_IcalTime> exdates;
@@ -311,66 +373,76 @@ class _IcalEvent {
     List<_IcalProperty> properties,
     List<ParseError> errors,
   ) {
-    _IcalProperty? first(String name) {
-      for (final property in properties) {
-        if (property.name == name) return property;
-      }
-      return null;
-    }
-
-    List<_IcalTime> times(String name) => [
-      for (final property in properties.where((p) => p.name == name))
-        for (final value in property.value.split(','))
-          ?_IcalTime.parse(value, property.params),
-    ];
-
-    final summary = first('SUMMARY')?.text ?? '';
-    final startProperty = first('DTSTART');
-    final start = startProperty == null
-        ? null
-        : _IcalTime.parse(startProperty.value, startProperty.params);
+    final props = _EventProperties(properties);
+    final summary = props.text('SUMMARY');
+    final start = props.time('DTSTART');
     if (start == null) {
       errors.add(
         ParseError(
           'Event "$summary" has no readable start '
-          '(${startProperty?.value ?? 'missing'})',
+          '(${props.first('DTSTART')?.value ?? 'missing'})',
           StackTrace.current,
         ),
       );
       return null;
     }
 
-    final endProperty = first('DTEND');
-    final durationProperty = first('DURATION');
-    return _IcalEvent(
-      uid: first('UID')?.value.trim(),
+    final durationProperty = props.first('DURATION');
+    final event = _IcalEvent(
+      uid: props.first('UID')?.value.trim(),
       summary: summary,
-      location: first('LOCATION')?.text ?? '',
-      description: first('DESCRIPTION')?.text ?? '',
+      location: props.text('LOCATION'),
+      description: props.text('DESCRIPTION'),
       start: start,
-      end: endProperty == null
-          ? null
-          : _IcalTime.parse(endProperty.value, endProperty.params),
+      end: props.time('DTEND'),
       duration: durationProperty == null
           ? null
           : _parseDuration(durationProperty.value),
-      rrule: first('RRULE')?.value.trim(),
-      rdates: times('RDATE'),
-      exdates: times('EXDATE'),
-      recurrenceId: first('RECURRENCE-ID') == null
-          ? null
-          : _IcalTime.parse(
-              first('RECURRENCE-ID')!.value,
-              first('RECURRENCE-ID')!.params,
-            ),
-      isCancelled: first('STATUS')?.value.trim().toUpperCase() == 'CANCELLED',
+      rrule: props.first('RRULE')?.value.trim(),
+      rdates: props.times('RDATE'),
+      exdates: props.times('EXDATE'),
+      recurrenceId: props.time('RECURRENCE-ID'),
+      isCancelled:
+          props.first('STATUS')?.value.trim().toUpperCase() == 'CANCELLED',
     );
+    final problem = event._incompleteReason(
+      unreadableTimes: props.hasUnreadableTimes,
+      range: props.first('RECURRENCE-ID')?.params['RANGE'],
+    );
+    if (problem != null) {
+      // The occurrences this event affects are unknown, so the import must
+      // not replace cached classes.
+      errors.add(ParseError.missingRange(problem, StackTrace.current));
+    }
+    return event;
   }
 
-  /// Length of the original event, applied to every recurrence.
+  String? _incompleteReason({
+    required bool unreadableTimes,
+    required String? range,
+  }) {
+    if (unreadableTimes) {
+      return 'Unreadable RDATE/EXDATE in "$summary"';
+    }
+    if (range != null && range.toUpperCase() == 'THISANDFUTURE') {
+      return 'RANGE=THISANDFUTURE override in "$summary" is not supported';
+    }
+    final unresolved = [
+      start,
+      end,
+      recurrenceId,
+    ].map((time) => time?.unresolvedZone).whereType<String>();
+    if (unresolved.isNotEmpty) {
+      return 'Unknown time zone ${unresolved.first} in "$summary"';
+    }
+    return null;
+  }
+
+  /// Approximate length of the original event, used to widen the expansion
+  /// window and for all-day spans.
   Duration durationFor(_IcalTime instanceStart) {
     final explicit = duration;
-    if (explicit != null) return explicit;
+    if (explicit != null) return explicit.approximate;
     final originalStart = start!;
     final originalEnd = end;
     if (originalEnd == null) {
@@ -386,12 +458,17 @@ class _IcalEvent {
 
   DateTime? endFor(_IcalTime instanceStart) {
     if (end == null && duration == null) return null;
-    final length = durationFor(instanceStart);
-    if (length <= Duration.zero) return null;
-    if (identical(instanceStart, start) && end != null && duration == null) {
-      return end!.toLocal();
+    final explicit = duration;
+    final startInstant = instanceStart.toLocal();
+    final DateTime endInstant;
+    if (explicit != null) {
+      endInstant = explicit.endFrom(instanceStart);
+    } else if (identical(instanceStart, start)) {
+      endInstant = end!.toLocal();
+    } else {
+      endInstant = startInstant.add(durationFor(instanceStart));
     }
-    return instanceStart.toLocal().add(length);
+    return endInstant.isAfter(startInstant) ? endInstant : null;
   }
 
   int get allDayLengthInDays {
@@ -410,22 +487,104 @@ class _IcalEvent {
   );
 }
 
-Duration? _parseDuration(String value) {
+_IcalDuration? _parseDuration(String value) {
   final match = RegExp(
     r'^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$',
   ).firstMatch(value.trim().toUpperCase());
   if (match == null) return null;
   int part(int group) => int.tryParse(match.group(group) ?? '') ?? 0;
-  final duration = Duration(
-    days: part(2) * 7 + part(3),
-    hours: part(4),
-    minutes: part(5),
-    seconds: part(6),
+  final sign = match.group(1) == '-' ? -1 : 1;
+  return _IcalDuration(
+    days: sign * (part(2) * 7 + part(3)),
+    time: Duration(hours: part(4), minutes: part(5), seconds: part(6)) * sign,
   );
-  return match.group(1) == '-' ? -duration : duration;
 }
 
-enum _ZoneKind { floating, utc, named }
+/// RFC 5545 durations: days and weeks are calendar days in the event's zone
+/// (P1D across a DST change is still "same time tomorrow"), while hours,
+/// minutes and seconds are elapsed time (PT24H is exactly 24 hours).
+class _IcalDuration {
+  final int days;
+  final Duration time;
+
+  const _IcalDuration({required this.days, required this.time});
+
+  Duration get approximate => Duration(days: days) + time;
+
+  DateTime endFrom(_IcalTime start) =>
+      start.withWall(start.wall.add(Duration(days: days))).toLocal().add(time);
+}
+
+enum _ZoneKind { floating, utc, named, fixed }
+
+/// Time zones a feed defines in its own `VTIMEZONE` components, for TZIDs the
+/// time zone database does not know (custom names, Outlook names).
+class _FeedZones {
+  static Map<String, _FeedZone> _current = const {};
+
+  /// Runs [parse] with [zones] available to every `TZID` lookup.
+  static T within<T>(Map<String, _FeedZone> zones, T Function() parse) {
+    final previous = _current;
+    _current = zones;
+    try {
+      return parse();
+    } finally {
+      _current = previous;
+    }
+  }
+
+  static _FeedZone? lookup(String tzid) => _current[tzid];
+
+  static Map<String, _FeedZone> read(String icalData) {
+    final zones = <String, _FeedZone>{};
+    final blocks = RegExp(
+      r'BEGIN:VTIMEZONE(.*?)END:VTIMEZONE',
+      dotAll: true,
+    ).allMatches(icalData);
+    for (final block in blocks) {
+      final body = block.group(1)!;
+      final tzid = _value(body, 'TZID');
+      if (tzid == null) continue;
+      final zone = _FeedZone.from(body);
+      if (zone != null) zones[tzid] = zone;
+    }
+    return zones;
+  }
+
+  static String? _value(String body, String name) => RegExp(
+    '^$name(?:;[^:]*)?:(.*?)\r?\$',
+    multiLine: true,
+  ).firstMatch(body)?.group(1)?.trim();
+}
+
+/// A feed-defined zone: an IANA location it names (`X-LIC-LOCATION`), or a
+/// fixed offset when the zone has no daylight saving rules.
+class _FeedZone {
+  final String? location;
+  final Duration? fixedOffset;
+
+  const _FeedZone({this.location, this.fixedOffset});
+
+  static _FeedZone? from(String body) {
+    final location = _FeedZones._value(body, 'X-LIC-LOCATION');
+    if (location != null) return _FeedZone(location: location);
+    if (body.contains('BEGIN:DAYLIGHT')) return null;
+    final offset = _parseOffset(_FeedZones._value(body, 'TZOFFSETTO'));
+    return offset == null ? null : _FeedZone(fixedOffset: offset);
+  }
+
+  static Duration? _parseOffset(String? value) {
+    final match = RegExp(r'^([+-])(\d{2})(\d{2})(\d{2})?$')
+        .firstMatch(value ?? '');
+    if (match == null) return null;
+    final offset = Duration(
+      hours: int.parse(match.group(2)!),
+      minutes: int.parse(match.group(3)!),
+      seconds: int.tryParse(match.group(4) ?? '') ?? 0,
+    );
+    return match.group(1) == '-' ? -offset : offset;
+  }
+}
 
 /// A DATE or DATE-TIME value with its wall-clock fields and zone.
 ///
@@ -437,12 +596,19 @@ class _IcalTime {
   final bool isDate;
   final _ZoneKind zone;
   final tz.Location? location;
+  final Duration? fixedOffset;
+
+  /// A `TZID` that neither the database nor the feed could resolve; the time
+  /// is read as floating and the import reported incomplete.
+  final String? unresolvedZone;
 
   _IcalTime(
     this.wall, {
     required this.isDate,
     required this.zone,
     this.location,
+    this.fixedOffset,
+    this.unresolvedZone,
   });
 
   int get year => wall.year;
@@ -451,8 +617,14 @@ class _IcalTime {
 
   DateTime get wallDate => DateTime.utc(wall.year, wall.month, wall.day);
 
-  _IcalTime withWall(DateTime nextWall) =>
-      _IcalTime(nextWall, isDate: isDate, zone: zone, location: location);
+  _IcalTime withWall(DateTime nextWall) => _IcalTime(
+    nextWall,
+    isDate: isDate,
+    zone: zone,
+    location: location,
+    fixedOffset: fixedOffset,
+    unresolvedZone: unresolvedZone,
+  );
 
   static final RegExp _pattern = RegExp(
     r'^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$',
@@ -473,7 +645,16 @@ class _IcalTime {
     if (match.group(7) == 'Z') {
       return _IcalTime(wall, isDate: false, zone: _ZoneKind.utc);
     }
-    final location = _resolveLocation(params['TZID']);
+    return _zoned(wall, params['TZID']);
+  }
+
+  static _IcalTime _zoned(DateTime wall, String? tzid) {
+    if (tzid == null || tzid.isEmpty) {
+      return _IcalTime(wall, isDate: false, zone: _ZoneKind.floating);
+    }
+    final feedZone = _FeedZones.lookup(tzid);
+    final location =
+        _resolveLocation(tzid) ?? _resolveLocation(feedZone?.location);
     if (location != null) {
       return _IcalTime(
         wall,
@@ -482,7 +663,20 @@ class _IcalTime {
         location: location,
       );
     }
-    return _IcalTime(wall, isDate: false, zone: _ZoneKind.floating);
+    if (feedZone?.fixedOffset != null) {
+      return _IcalTime(
+        wall,
+        isDate: false,
+        zone: _ZoneKind.fixed,
+        fixedOffset: feedZone!.fixedOffset,
+      );
+    }
+    return _IcalTime(
+      wall,
+      isDate: false,
+      zone: _ZoneKind.floating,
+      unresolvedZone: tzid,
+    );
   }
 
   static tz.Location? _resolveLocation(String? tzid) {
@@ -496,7 +690,6 @@ class _IcalTime {
       final name = tzid.startsWith('/') ? tzid.substring(1) : tzid;
       return tz.getLocation(_windowsZoneNames[name] ?? name);
     } catch (_) {
-      // Unknown zone: fall back to the device's wall clock.
       return null;
     }
   }
@@ -527,6 +720,8 @@ class _IcalTime {
         return DateTime.fromMillisecondsSinceEpoch(
           zoned.millisecondsSinceEpoch,
         );
+      case _ZoneKind.fixed:
+        return wall.subtract(fixedOffset!).toLocal();
       case _ZoneKind.floating:
         return DateTime(
           wall.year,
@@ -683,52 +878,51 @@ class _RecurrenceRule {
     return byDay;
   }
 
-  List<_IcalTime> expand(
+  ({List<_IcalTime> instances, bool covered}) expand(
     _IcalTime start, {
     required DateTime? rangeStart,
     required DateTime rangeEnd,
   }) {
-    final results = <_IcalTime>[];
-    final untilMillis = until?.isDate == true
-        ? DateTime(
-                until!.year,
-                until!.month,
-                until!.day,
-              ).add(const Duration(days: 1)).millisecondsSinceEpoch -
-              1
-        : until?.toLocal().millisecondsSinceEpoch;
-    final rangeEndMillis = rangeEnd.millisecondsSinceEpoch;
-    final rangeStartMillis = rangeStart?.millisecondsSinceEpoch;
-    final startMillis = start.instantMillis;
-    var produced = 0;
-
+    final emitter = _Emitter(this, start, rangeStart, rangeEnd);
     // DTSTART is always the first instance.
-    bool emit(_IcalTime instance) {
-      final millis = instance.instantMillis;
-      if (untilMillis != null && millis > untilMillis) return false;
-      if (millis > rangeEndMillis) return false;
-      if (count != null && produced >= count!) return false;
-      produced++;
-      if (rangeStartMillis == null || millis >= rangeStartMillis) {
-        results.add(instance);
-      }
-      return results.length < IcalParser._maxOccurrencesPerEvent;
-    }
-
-    if (!emit(start)) return results;
+    if (!emitter.emit(start))
+      return (instances: emitter.results, covered: true);
 
     final wall = start.wall;
-    for (var period = 0; period < IcalParser._maxPeriodsPerEvent; period++) {
+    final startMillis = start.instantMillis;
+    final firstPeriod = _firstPeriodNear(start, rangeStart);
+    for (
+      var period = firstPeriod;
+      period < firstPeriod + IcalParser._maxPeriodsPerEvent;
+      period++
+    ) {
       final candidates = _applySetPositions(
         _candidatesForPeriod(wall, period * interval),
       );
       for (final candidate in candidates) {
         final instance = start.withWall(candidate);
         if (instance.instantMillis <= startMillis) continue;
-        if (!emit(instance)) return results;
+        if (!emitter.emit(instance)) {
+          return (instances: emitter.results, covered: true);
+        }
       }
     }
-    return results;
+    // The work limit ran out before the window was proven covered.
+    return (instances: emitter.results, covered: false);
+  }
+
+  /// Without COUNT, the periods before the requested window cannot affect it,
+  /// so expansion may start just before the window instead of at DTSTART.
+  int _firstPeriodNear(_IcalTime start, DateTime? rangeStart) {
+    if (count != null || rangeStart == null) return 0;
+    final days = rangeStart.difference(start.toLocal()).inDays;
+    final maxDaysPerUnit = switch (frequency) {
+      'DAILY' => 1,
+      'WEEKLY' => 7,
+      'MONTHLY' => 31,
+      _ => 366,
+    };
+    return max(0, days ~/ (maxDaysPerUnit * interval) - 1);
   }
 
   /// BYSETPOS=-1 is "the last of the period's candidates", e.g. the last
@@ -784,9 +978,12 @@ class _RecurrenceRule {
         return _daysInMonth(wall, month.year, month.month);
       case 'YEARLY':
         final year = wall.year + offset;
-        final months = byMonth.isEmpty
-            ? [wall.month]
-            : (byMonth.toList()..sort());
+        // Day filters without BYMONTH apply to every month of the year.
+        final months = byMonth.isNotEmpty
+            ? (byMonth.toList()..sort())
+            : byDay.isNotEmpty || byMonthDay.isNotEmpty
+            ? [for (var month = 1; month <= 12; month++) month]
+            : [wall.month];
         return [for (final month in months) ..._daysInMonth(wall, year, month)];
     }
     return const [];
@@ -809,38 +1006,78 @@ class _RecurrenceRule {
 
   List<DateTime> _daysInMonth(DateTime wall, int year, int month) {
     final lastDay = DateTime.utc(year, month + 1, 0).day;
-    final days = <int>{};
-    if (byMonthDay.isNotEmpty) {
-      for (final d in byMonthDay) {
-        final day = d > 0 ? d : lastDay + d + 1;
-        if (day >= 1 && day <= lastDay) days.add(day);
-      }
-      if (byDay.isNotEmpty) {
-        days.removeWhere(
-          (day) => !byDay.any(
-            (d) => d.weekday == DateTime.utc(year, month, day).weekday,
-          ),
-        );
-      }
-    } else if (byDay.isNotEmpty) {
-      for (final rule in byDay) {
-        final matching = [
-          for (var day = 1; day <= lastDay; day++)
-            if (DateTime.utc(year, month, day).weekday == rule.weekday) day,
-        ];
-        final ordinal = rule.ordinal;
-        if (ordinal == null) {
-          days.addAll(matching);
-        } else {
-          final index = ordinal > 0 ? ordinal - 1 : matching.length + ordinal;
-          if (index >= 0 && index < matching.length) days.add(matching[index]);
-        }
-      }
-    } else if (wall.day <= lastDay) {
-      days.add(wall.day);
+    final byMonthDays = byMonthDay.isEmpty
+        ? null
+        : {
+            for (final d in byMonthDay)
+              if ((d > 0 ? d : lastDay + d + 1) case final day
+                  when day >= 1 && day <= lastDay)
+                day,
+          };
+    final byWeekdays = byDay.isEmpty ? null : _byDayIn(year, month, lastDay);
+    final Set<int> days;
+    if (byMonthDays != null && byWeekdays != null) {
+      // Both filters apply; ordinals keep their meaning (1MO is the first).
+      days = byMonthDays.intersection(byWeekdays);
+    } else {
+      days = byMonthDays ?? byWeekdays ?? {if (wall.day <= lastDay) wall.day};
     }
     return [
       for (final day in days.toList()..sort()) _at(wall, year, month, day),
     ];
+  }
+
+  Set<int> _byDayIn(int year, int month, int lastDay) {
+    final days = <int>{};
+    for (final rule in byDay) {
+      final matching = [
+        for (var day = 1; day <= lastDay; day++)
+          if (DateTime.utc(year, month, day).weekday == rule.weekday) day,
+      ];
+      final ordinal = rule.ordinal;
+      if (ordinal == null) {
+        days.addAll(matching);
+      } else {
+        final index = ordinal > 0 ? ordinal - 1 : matching.length + ordinal;
+        if (index >= 0 && index < matching.length) days.add(matching[index]);
+      }
+    }
+    return days;
+  }
+}
+
+/// Applies COUNT, UNTIL and the requested window while a rule is expanded.
+class _Emitter {
+  final _RecurrenceRule rule;
+  final DateTime? rangeStart;
+  final int rangeEndMillis;
+  final int? untilMillis;
+  final DateTime? untilDate;
+  final List<_IcalTime> results = [];
+  int produced = 0;
+
+  _Emitter(this.rule, _IcalTime start, this.rangeStart, DateTime rangeEnd)
+    : rangeEndMillis = rangeEnd.millisecondsSinceEpoch,
+      // A DATE UNTIL is a calendar date, compared with each occurrence's date.
+      untilDate = rule.until?.isDate == true ? rule.until!.wallDate : null,
+      untilMillis = rule.until?.isDate == true
+          ? null
+          : rule.until?.toLocal().millisecondsSinceEpoch;
+
+  /// Returns false once the series ends or enough occurrences were produced.
+  bool emit(_IcalTime instance) {
+    final millis = instance.instantMillis;
+    if (untilDate != null && instance.wallDate.isAfter(untilDate!)) {
+      return false;
+    }
+    if (untilMillis != null && millis > untilMillis!) return false;
+    if (millis > rangeEndMillis) return false;
+    if (rule.count != null && produced >= rule.count!) return false;
+    produced++;
+    final start = rangeStart;
+    if (start == null || millis >= start.millisecondsSinceEpoch) {
+      results.add(instance);
+    }
+    return results.length < IcalParser._maxOccurrencesPerEvent;
   }
 }

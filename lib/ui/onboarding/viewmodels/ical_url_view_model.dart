@@ -14,7 +14,9 @@ class IcalUrlViewModel extends OnboardingStepViewModel {
   IcalUrlViewModel(this.scheduleSourceProvider);
 
   void setUrl(String url) {
-    _url = url.trim();
+    // Keep what the student typed so the text field never jumps; validation
+    // and saving use the trimmed link.
+    _url = url;
 
     notifyListeners("url");
 
@@ -22,7 +24,7 @@ class IcalUrlViewModel extends OnboardingStepViewModel {
   }
 
   void _validateUrl() {
-    urlHasError = !IcalScheduleSource.isValidUrl(_url);
+    urlHasError = !IcalScheduleSource.isValidUrl(_url.trim());
 
     setIsValid(!urlHasError);
 
@@ -39,6 +41,6 @@ class IcalUrlViewModel extends OnboardingStepViewModel {
 
   @override
   Future<void> save() async {
-    await scheduleSourceProvider.setupForIcal(_url);
+    await scheduleSourceProvider.setupForIcal(_url.trim());
   }
 }

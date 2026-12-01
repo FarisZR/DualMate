@@ -254,6 +254,74 @@ void main() {
       model.dispose();
     });
   });
+  test('a week with classes keeps an incomplete warning until complete', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')])
+        ..online = true
+        ..incomplete = true;
+      final model = buildModel(provider);
+
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 200));
+      expect(model.visibleWeekIncomplete, isTrue);
+      expect(model.visibleWeekLoadFailed, isFalse);
+
+      // Still warned long after the 15 s snackbar.
+      async.elapse(const Duration(seconds: 20));
+      expect(model.visibleWeekIncomplete, isTrue);
+
+      provider.incomplete = false;
+      async.elapse(const Duration(seconds: 31));
+      expect(model.visibleWeekIncomplete, isFalse);
+      model.dispose();
+    });
+  });
+
+  test('a cached week that fails to refresh recovers after reconnecting', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')])
+        ..online = true;
+      final model = buildModel(provider);
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 200));
+      expect(model.weekSchedule!.entries.single.title, 'Math');
+
+      provider
+        ..online = false
+        ..remote.add(_entry(weekStart.add(const Duration(days: 1)), 'Lab'));
+      unawaited(model.refreshVisibleWeek());
+      async.elapse(const Duration(seconds: 1));
+      expect(model.weekSchedule!.entries, hasLength(1));
+
+      provider.online = true;
+      async.elapse(const Duration(seconds: 31));
+      expect(model.weekSchedule!.entries, hasLength(2));
+
+      final fetches = provider.fetches;
+      async.elapse(const Duration(minutes: 5));
+      expect(provider.fetches, fetches);
+      model.dispose();
+    });
+  });
+
+  test('a manual retry that maintenance cancels is rearmed', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')]);
+      final model = buildModel(provider);
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 200));
+      expect(model.visibleWeekLoadFailed, isTrue);
+
+      provider.online = true;
+      unawaited(model.retryVisibleWeek());
+      unawaited(model.refreshWidgetRangeInBackground());
+      async.elapse(const Duration(seconds: 5));
+
+      expect(model.visibleWeekLoadFailed, isFalse);
+      expect(model.weekSchedule!.entries.single.title, 'Math');
+      model.dispose();
+    });
+  });
 }
 
 ScheduleEntry _entry(DateTime day, String title) => ScheduleEntry(

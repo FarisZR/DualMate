@@ -43,6 +43,10 @@ void main() {
     final sheet = find.byType(MealDetailsSheet);
     expect(sheet, findsOneWidget);
     expect(
+      find.descendant(of: sheet, matching: find.text('Choice 1')),
+      findsOneWidget,
+    );
+    expect(
       find.descendant(of: sheet, matching: find.text('Allergens and additives')),
       findsOneWidget,
     );

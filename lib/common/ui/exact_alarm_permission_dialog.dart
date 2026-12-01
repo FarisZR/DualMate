@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/logging/crash_reporting.dart';
 import 'package:dualmate/common/util/platform_util.dart';
 import 'package:dualmate/native/widget/widget_helper.dart';
 import 'package:flutter/material.dart';
@@ -47,7 +48,7 @@ class ExactAlarmPermissionDialog {
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
                 child: _buildButtonBar(context),
-              )
+              ),
             ],
           ),
         );
@@ -65,7 +66,11 @@ class ExactAlarmPermissionDialog {
           onPressed: () {
             Navigator.of(context).pop();
             final later = onLater;
-            if (later != null) unawaited(later());
+            if (later != null) {
+              // Closing the dialog must not wait on storage, but a failed
+              // write still has to reach crash reporting.
+              unawaited(later().catchError(reportException));
+            }
           },
         ),
         TextButton(
