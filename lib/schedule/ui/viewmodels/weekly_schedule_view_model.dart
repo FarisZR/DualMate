@@ -232,8 +232,12 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     final saturday = toStartOfDay(
       toDayOfWeek(referenceStart, DateTime.saturday),
     );
+    final sunday = toStartOfDay(toDayOfWeek(referenceStart, DateTime.sunday));
 
-    if (_hasEntriesOnDay(schedule, saturday)) {
+    // Extend to the last weekend day with a class so it is never cut off.
+    if (_hasEntriesOnDay(schedule, sunday)) {
+      displayEnd = sunday;
+    } else if (_hasEntriesOnDay(schedule, saturday)) {
       displayEnd = saturday;
     }
 

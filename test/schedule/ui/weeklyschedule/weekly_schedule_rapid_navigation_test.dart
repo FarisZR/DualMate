@@ -155,6 +155,33 @@ void main() {
     viewModel.dispose();
   });
 
+  testWidgets('renders a Sunday class in the week grid', (tester) async {
+    final viewModel = WeeklyScheduleViewModel(
+      _DelayedScheduleProvider(<ScheduleEntry>[
+        _entry(DateTime(2026, 12, 5), 'Saturday lab'),
+        _entry(DateTime(2026, 12, 6), 'Sunday lab'),
+      ], Duration.zero),
+      _FakeScheduleSourceProvider(),
+      nowProvider: () => DateTime(2026, 12, 1, 10),
+    );
+    await tester.runAsync(
+      () => viewModel.updateSchedule(
+        DateTime(2026, 11, 30),
+        DateTime(2026, 12, 7),
+        force: true,
+      ),
+    );
+
+    await tester.pumpWidget(_wrapWithApp(viewModel));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Saturday lab'), findsOneWidget);
+    expect(find.text('Sunday lab'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    viewModel.dispose();
+  });
+
   testWidgets('alternating arrows and swipes settle on one committed week', (
     tester,
   ) async {
