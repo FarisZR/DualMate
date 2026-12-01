@@ -230,20 +230,81 @@ void main() {
     expect(entry.end, DateTime(2026, 12, 1, 10, 30));
   });
 
-  test('a rule that cannot be interpreted is reported, not dropped', () {
+  test('a rule that cannot be interpreted keeps the import incomplete', () {
     final result = parser.parseIcal(
       _calendar(
         _event([
           'UID:odd@test',
           'DTSTART:20261201T090000',
           'DTEND:20261201T100000',
-          'RRULE:FREQ=MONTHLY;BYSETPOS=-1;BYDAY=MO,TU',
+          'RRULE:FREQ=YEARLY;BYWEEKNO=20',
           'SUMMARY:Odd rule',
         ]),
       ),
     );
     expect(result.schedule.entries.single.start, DateTime(2026, 12, 1, 9));
-    expect(result.hasError, isTrue);
+    // Unknown occurrences must never replace cached classes.
+    expect(result.isComplete, isFalse);
+  });
+
+  test('BYSETPOS picks the last weekday of each month', () {
+    final result = parser.parseIcal(
+      _calendar(
+        _event([
+          'UID:setpos@test',
+          'DTSTART:20261130T090000',
+          'DTEND:20261130T100000',
+          'RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=3',
+          'SUMMARY:Last weekday',
+        ]),
+      ),
+    );
     expect(result.isComplete, isTrue);
+    expect(result.schedule.entries.map((e) => e.start), [
+      DateTime(2026, 11, 30, 9),
+      DateTime(2026, 12, 31, 9),
+      DateTime(2027, 1, 29, 9),
+    ]);
+  });
+
+  for (final (wkst, expected) in [
+    ('MO', [5, 10, 19, 24]),
+    ('SU', [5, 17, 19, 31]),
+  ]) {
+    test('WKST=$wkst follows the RFC 5545 biweekly example', () {
+      final result = parser.parseIcal(
+        _calendar(
+          _event([
+            'UID:wkst@test',
+            'DTSTART:19970805T090000',
+            'DTEND:19970805T100000',
+            'RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST=$wkst',
+            'SUMMARY:Biweekly',
+          ]),
+        ),
+      );
+      expect(result.schedule.entries.map((e) => e.start.day), expected);
+    });
+  }
+
+  test('a class in the spring-forward gap moves to the next valid time', () {
+    // RFC 5545 3.3.5: a nonexistent local time uses the offset before the
+    // gap, so 02:30 becomes 03:30 CEST; the series keeps every other day.
+    final result = parser.parseIcal(
+      _calendar(
+        _event([
+          'UID:gap@test',
+          'DTSTART;TZID=Europe/Berlin:20270327T023000',
+          'DTEND;TZID=Europe/Berlin:20270327T033000',
+          'RRULE:FREQ=DAILY;COUNT=3',
+          'SUMMARY:Night lab',
+        ]),
+      ),
+    );
+    expect(result.schedule.entries.map((e) => e.start.toUtc()), [
+      DateTime.utc(2027, 3, 27, 1, 30),
+      DateTime.utc(2027, 3, 28, 1, 30),
+      DateTime.utc(2027, 3, 29, 0, 30),
+    ]);
   });
 }

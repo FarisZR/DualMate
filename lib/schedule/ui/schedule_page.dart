@@ -156,6 +156,7 @@ class _SchedulePageState extends State<SchedulePage> {
 
   void _syncDeferredWorkWithVisibility() {
     if (!mounted) return;
+    weeklyScheduleViewModel.setScheduleVisible(_isScheduleSectionVisible);
     if (!_isScheduleSectionVisible) {
       _weeklyInitTimer?.cancel();
       _weeklyInitTimer = null;

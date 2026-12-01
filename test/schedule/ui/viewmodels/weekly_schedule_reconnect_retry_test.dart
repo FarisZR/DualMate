@@ -147,6 +147,113 @@ void main() {
       model.dispose();
     });
   });
+  test('widget maintenance on resume cannot strand a failing week', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')]);
+      final model = buildModel(provider);
+
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 200));
+      model.setAppInForeground(false);
+      provider.online = true;
+
+      // The page resumes both the visible retry and the widget range refresh;
+      // the latter supersedes the former through the shared update mutex.
+      model.setAppInForeground(true);
+      unawaited(model.refreshWidgetRangeInBackground());
+      async.elapse(const Duration(seconds: 5));
+
+      expect(model.visibleWeekLoadFailed, isFalse);
+      expect(model.weekSchedule!.entries.single.title, 'Math');
+      model.dispose();
+    });
+  });
+
+  test('an empty week whose source answered 503 keeps the Retry notice', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider(const [])
+        ..online = true
+        ..incomplete = true;
+      final model = buildModel(provider);
+
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 200));
+
+      expect(model.visibleWeekLoadFailed, isTrue);
+      model.dispose();
+    });
+  });
+
+  test('a permanently incomplete week stops refetching after a few tries', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')])
+        ..online = true
+        ..incomplete = true;
+      final model = buildModel(provider);
+
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(minutes: 10));
+
+      expect(provider.fetches, lessThanOrEqualTo(7));
+      model.dispose();
+    });
+  });
+
+  test('no retries while another section is shown', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')]);
+      final model = buildModel(provider);
+
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 200));
+      model.setScheduleVisible(false);
+      final fetches = provider.fetches;
+      async.elapse(const Duration(minutes: 5));
+      expect(provider.fetches, fetches);
+
+      provider.online = true;
+      model.setScheduleVisible(true);
+      async.elapse(const Duration(milliseconds: 100));
+      expect(model.weekSchedule!.entries.single.title, 'Math');
+      model.dispose();
+    });
+  });
+
+  test('paging away from a widget week still loads the new week', () {
+    fakeAsync((async) {
+      final nextWeek = DateTime(2027, 1, 11);
+      final provider = _NetworkScheduleProvider([_entry(nextWeek, 'Lab')])
+        ..online = true;
+      final model = buildModel(provider);
+
+      unawaited(model.openWeekContainingFromWidget(weekStart));
+      async.elapse(const Duration(milliseconds: 100));
+      unawaited(model.openWeekContaining(nextWeek));
+      async.elapse(const Duration(milliseconds: 300));
+
+      expect(model.currentDateStart, nextWeek);
+      expect(model.weekSchedule!.entries.single.title, 'Lab');
+      model.dispose();
+    });
+  });
+
+  test('the incomplete notice can read the browser page it offers', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')])
+        ..online = true
+        ..incomplete = true
+        ..url = 'https://rapla.example/week';
+      final model = buildModel(provider);
+      String? urlAtNotice;
+      model.setQueryFailedCallback(() => urlAtNotice = model.scheduleUrl);
+
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 200));
+
+      expect(urlAtNotice, 'https://rapla.example/week');
+      model.dispose();
+    });
+  });
 }
 
 ScheduleEntry _entry(DateTime day, String title) => ScheduleEntry(
@@ -163,6 +270,7 @@ class _NetworkScheduleProvider implements ScheduleProvider {
   final List<ScheduleEntry> remote;
   bool online = false;
   bool incomplete = false;
+  String? url;
   int fetches = 0;
   int _inFlight = 0;
   int maxConcurrentFetches = 0;
@@ -200,6 +308,7 @@ class _NetworkScheduleProvider implements ScheduleProvider {
             .where((e) => e.start.isBefore(end) && e.end.isAfter(start))
             .toList(),
       );
+      if (url != null) schedule.urls.add(url!);
       if (incomplete) {
         return ScheduleQueryResult(schedule, [
           ParseError.missingRange(

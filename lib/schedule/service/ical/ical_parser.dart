@@ -1,7 +1,9 @@
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
-import 'package:timezone/data/latest.dart' as tz_data;
+// The 10-year database is a fraction of the full one to decode in each
+// parser isolate and covers any realistic timetable.
+import 'package:timezone/data/latest_10y.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 ///
@@ -167,8 +169,10 @@ class IcalParser {
     if (rule != null) {
       final parsed = _RecurrenceRule.parse(rule);
       if (parsed == null) {
+        // The occurrences in this range are unknown, so the import is
+        // incomplete: it must not replace cached classes.
         errors.add(
-          ParseError(
+          ParseError.missingRange(
             'Unsupported recurrence rule for ${event.summary}: $rule',
             StackTrace.current,
           ),
@@ -541,6 +545,7 @@ class _RecurrenceRule {
     'BYDAY',
     'BYMONTHDAY',
     'BYMONTH',
+    'BYSETPOS',
     'WKST',
   };
 
@@ -551,6 +556,8 @@ class _RecurrenceRule {
   final List<({int? ordinal, int weekday})> byDay;
   final List<int> byMonthDay;
   final List<int> byMonth;
+  final List<int> bySetPos;
+  final int weekStart;
 
   _RecurrenceRule({
     required this.frequency,
@@ -560,6 +567,8 @@ class _RecurrenceRule {
     required this.byDay,
     required this.byMonthDay,
     required this.byMonth,
+    required this.bySetPos,
+    required this.weekStart,
   });
 
   static _RecurrenceRule? parse(String rule) {
@@ -602,7 +611,12 @@ class _RecurrenceRule {
 
     final byMonthDay = numbers('BYMONTHDAY');
     final byMonth = numbers('BYMONTH');
-    if (byMonthDay == null || byMonth == null) return null;
+    final bySetPos = numbers('BYSETPOS');
+    if (byMonthDay == null || byMonth == null || bySetPos == null) return null;
+    // BYSETPOS picks from the set of a period; DAILY periods have one day.
+    if (bySetPos.isNotEmpty && frequency == 'DAILY') return null;
+    final weekStart = _weekdays[parts['WKST'] ?? 'MO'];
+    if (weekStart == null) return null;
 
     final interval = int.tryParse(parts['INTERVAL'] ?? '1') ?? 1;
     final count = parts['COUNT'] == null ? null : int.tryParse(parts['COUNT']!);
@@ -623,6 +637,8 @@ class _RecurrenceRule {
       byDay: byDay,
       byMonthDay: byMonthDay,
       byMonth: byMonth,
+      bySetPos: bySetPos,
+      weekStart: weekStart,
     );
   }
 
@@ -662,7 +678,9 @@ class _RecurrenceRule {
 
     final wall = start.wall;
     for (var period = 0; period < IcalParser._maxPeriodsPerEvent; period++) {
-      final candidates = _candidatesForPeriod(wall, period * interval);
+      final candidates = _applySetPositions(
+        _candidatesForPeriod(wall, period * interval),
+      );
       for (final candidate in candidates) {
         final instance = start.withWall(candidate);
         if (instance.instantMillis <= startMillis) continue;
@@ -670,6 +688,19 @@ class _RecurrenceRule {
       }
     }
     return results;
+  }
+
+  /// BYSETPOS=-1 is "the last of the period's candidates", e.g. the last
+  /// weekday of a month.
+  List<DateTime> _applySetPositions(List<DateTime> candidates) {
+    if (bySetPos.isEmpty || candidates.isEmpty) return candidates;
+    final sorted = candidates.toList()..sort();
+    final picked = <DateTime>{};
+    for (final position in bySetPos) {
+      final index = position > 0 ? position - 1 : sorted.length + position;
+      if (index >= 0 && index < sorted.length) picked.add(sorted[index]);
+    }
+    return picked.toList()..sort();
   }
 
   DateTime _at(DateTime wall, int year, int month, int day) =>
@@ -681,25 +712,29 @@ class _RecurrenceRule {
         final day = _at(wall, wall.year, wall.month, wall.day + offset);
         return _matchesFilters(day) ? [day] : const [];
       case 'WEEKLY':
-        final weekStart = DateTime.utc(
+        // Weeks begin on WKST (Monday by default); with INTERVAL > 1 this
+        // decides which weeks are skipped.
+        final daysIntoWeek = (wall.weekday - weekStart + 7) % 7;
+        final periodStart = DateTime.utc(
           wall.year,
           wall.month,
-          wall.day - (wall.weekday - DateTime.monday) + offset * 7,
+          wall.day - daysIntoWeek + offset * 7,
         );
         final weekdays = byDay.isEmpty
-            ? [wall.weekday]
-            : (byDay.map((d) => d.weekday).toSet().toList()..sort());
+            ? {wall.weekday}
+            : byDay.map((d) => d.weekday).toSet();
         return [
               for (final weekday in weekdays)
                 _at(
                   wall,
-                  weekStart.year,
-                  weekStart.month,
-                  weekStart.day + weekday - 1,
+                  periodStart.year,
+                  periodStart.month,
+                  periodStart.day + (weekday - weekStart + 7) % 7,
                 ),
             ]
             .where((day) => byMonth.isEmpty || byMonth.contains(day.month))
-            .toList();
+            .toList()
+          ..sort();
       case 'MONTHLY':
         final month = DateTime.utc(wall.year, wall.month + offset);
         if (byMonth.isNotEmpty && !byMonth.contains(month.month)) {

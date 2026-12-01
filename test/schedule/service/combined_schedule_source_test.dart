@@ -7,6 +7,7 @@ import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/combined_schedule_source.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -83,15 +84,21 @@ void main() {
     },
   );
 
-  test('a dropped socket on an additional source keeps the main source', () async {
-    final combined = CombinedScheduleSource({
-      'main': _Source(),
-      'extra': _Source(throwSocket: true),
-    });
-    final result = await combined.querySchedule(DateTime(2026), DateTime(2027));
-    expect(result.schedule.entries.single.sourceIdentity, 'main');
-    expect(result.failedSourceIdentities, {'extra'});
-  });
+  test(
+    'a dropped socket on an additional source keeps the main source',
+    () async {
+      final combined = CombinedScheduleSource({
+        'main': _Source(),
+        'extra': _Source(throwSocket: true),
+      });
+      final result = await combined.querySchedule(
+        DateTime(2026),
+        DateTime(2027),
+      );
+      expect(result.schedule.entries.single.sourceIdentity, 'main');
+      expect(result.failedSourceIdentities, {'extra'});
+    },
+  );
 
   test('parse errors are attributed to their source', () async {
     final combined = CombinedScheduleSource({
@@ -100,6 +107,28 @@ void main() {
     });
     final result = await combined.querySchedule(DateTime(2026), DateTime(2027));
     expect(result.failedSourceIdentities, {'extra'});
+  });
+
+  test('a stalled extra source times out without hiding the main one', () {
+    fakeAsync((async) {
+      final stalled = _WaitingSource();
+      final combined = CombinedScheduleSource({
+        'main': _Source(),
+        'extra': stalled,
+      }, perSourceTimeout: const Duration(seconds: 45));
+      ScheduleQueryResult? result;
+      combined
+          .querySchedule(DateTime(2026), DateTime(2027), CancellationToken())
+          .then((value) => result = value);
+
+      async.elapse(const Duration(seconds: 44));
+      expect(result, isNull);
+      async.elapse(const Duration(seconds: 2));
+
+      expect(result!.schedule.entries.single.sourceIdentity, 'main');
+      expect(result!.failedSourceIdentities, {'extra'});
+      expect(stalled.cancelled, isTrue);
+    });
   });
 
   test('every source failing still fails the query', () async {

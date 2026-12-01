@@ -87,11 +87,17 @@ class ScheduleSourceProvider {
     if (_configurationRevision != snapshot.revision) _sourceGeneration++;
     _configurationRevision = snapshot.revision;
     timetables = snapshot.sources;
+    // Only an unusable main timetable makes the schedule unusable. An extra
+    // timetable that cannot be built (e.g. a mistyped link) is left out so it
+    // cannot hide the classes of the healthy ones.
+    final usableSources = {
+      for (final entry in sources.entries)
+        if (entry.value is! InvalidScheduleSource) entry.key: entry.value,
+    };
     _currentScheduleSource =
-        sources.isEmpty ||
-            sources.values.any((source) => source is InvalidScheduleSource)
+        sources.isEmpty || sources.values.first is InvalidScheduleSource
         ? InvalidScheduleSource()
-        : _performanceFixtureSource ?? CombinedScheduleSource(sources);
+        : _performanceFixtureSource ?? CombinedScheduleSource(usableSources);
     _currentScheduleSourceType = timetables.isEmpty
         ? ScheduleSourceType.None
         : timetables.first.type;

@@ -8,6 +8,7 @@ import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
+import 'package:dualmate/schedule/service/combined_schedule_source.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,27 +44,37 @@ void main() {
     },
   );
 
-  test(
-    'an invalid child marks the combined timetable setup as invalid',
-    () async {
-      final configs = _Timetables([
+  test('an invalid extra timetable cannot hide the main timetable', () async {
+    final provider = _provider(
+      _Timetables([
         _configuration(
           ScheduleSourceType.Ical,
           'https://example.com/calendar.ics',
         ),
         _configuration(ScheduleSourceType.Rapla, 'invalid-url'),
-      ]);
-      final provider = _provider(configs);
-      bool? setupSuccess;
-      provider.addDidChangeScheduleSourceCallback(
-        (_, success) => setupSuccess = success,
-      );
-      expect(await provider.setupScheduleSource(), isFalse);
-      expect(provider.didSetupCorrectly(), isFalse);
-      expect(provider.currentScheduleSource.canQuery(), isFalse);
-      expect(setupSuccess, isFalse);
-    },
-  );
+      ]),
+    );
+    expect(await provider.setupScheduleSource(), isTrue);
+    expect(provider.didSetupCorrectly(), isTrue);
+    final source = provider.currentScheduleSource as CombinedScheduleSource;
+    expect(source.sources.keys, [provider.timetables.first.id]);
+  });
+
+  test('an invalid main timetable marks the setup as invalid', () async {
+    final configs = _Timetables([
+      _configuration(ScheduleSourceType.Rapla, 'invalid-url'),
+      _configuration(ScheduleSourceType.Ical, 'https://example.com/b.ics'),
+    ]);
+    final provider = _provider(configs);
+    bool? setupSuccess;
+    provider.addDidChangeScheduleSourceCallback(
+      (_, success) => setupSuccess = success,
+    );
+    expect(await provider.setupScheduleSource(), isFalse);
+    expect(provider.didSetupCorrectly(), isFalse);
+    expect(provider.currentScheduleSource.canQuery(), isFalse);
+    expect(setupSuccess, isFalse);
+  });
 
   test(
     'source callbacks during Save keep the active performance fixture',

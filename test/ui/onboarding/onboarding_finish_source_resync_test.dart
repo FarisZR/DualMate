@@ -79,7 +79,9 @@ void main() {
           includeAll: true,
         ),
       ]);
-      expect(stack.sources.didSetupCorrectly(), isFalse);
+      // Without credentials the Dualis extra is left out, so it cannot hide
+      // the main timetable's classes.
+      expect(stack.sources.didSetupCorrectly(), isTrue);
 
       await _completeOnboarding(stack, ScheduleSourceType.Rapla, raplaUrl);
 

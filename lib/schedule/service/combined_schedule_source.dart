@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -10,9 +12,16 @@ import 'package:dualmate/schedule/service/schedule_source.dart';
 /// while the result is never persisted as complete (a failed source never looks
 /// like deleted lessons). Only when every source fails does the query throw.
 class CombinedScheduleSource implements ScheduleSource {
+  /// With several timetables, one that accepts the connection and then stalls
+  /// must not hold back the others indefinitely.
+  static const Duration defaultPerSourceTimeout = Duration(seconds: 45);
+
   final Map<String, ScheduleSource> sources;
-  CombinedScheduleSource(Map<String, ScheduleSource> sources)
-    : sources = Map.unmodifiable(sources);
+  final Duration perSourceTimeout;
+  CombinedScheduleSource(
+    Map<String, ScheduleSource> sources, {
+    this.perSourceTimeout = defaultPerSourceTimeout,
+  }) : sources = Map.unmodifiable(sources);
   @override
   bool canQuery() =>
       sources.isNotEmpty && sources.values.every((s) => s.canQuery());
@@ -35,11 +44,24 @@ class CombinedScheduleSource implements ScheduleSource {
       final outcomes = await Future.wait(
         sources.entries.map((source) async {
           try {
-            final result = await source.value.querySchedule(
+            var query = source.value.querySchedule(
               from,
               to,
               children[source.key],
             );
+            if (sources.length > 1) {
+              query = query.timeout(
+                perSourceTimeout,
+                onTimeout: () {
+                  children[source.key]!.cancel();
+                  throw TimeoutException(
+                    'Timetable ${source.key} did not respond',
+                    perSourceTimeout,
+                  );
+                },
+              );
+            }
+            final result = await query;
             return _SourceOutcome.success(
               ScheduleQueryResult(
                 result.schedule.copyWith(
