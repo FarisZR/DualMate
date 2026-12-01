@@ -27,27 +27,26 @@ void main() {
     mealTypes: const [MealType.vegetarian],
   );
 
-  testWidgets('the card keeps a short summary', (tester) async {
-    await tester.pumpWidget(_app(MealCard(meal: meal)));
-    expect(find.text('Kr · Ei · En · So · …'), findsOneWidget);
-  });
-
   testWidgets('tapping the card lists every allergen with its legend', (
     tester,
   ) async {
     await tester.pumpWidget(_app(MealCard(meal: meal)));
+    expect(find.text('Kr · Ei · En · So · …'), findsOneWidget);
 
     await tester.tap(find.byType(MealCard));
     await tester.pumpAndSettle();
 
-    final sheet = find.byType(MealDetailsSheet);
+    final sheet = find.byType(BottomSheet);
     expect(sheet, findsOneWidget);
     expect(
       find.descendant(of: sheet, matching: find.text('Choice 1')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: sheet, matching: find.text('Allergens and additives')),
+      find.descendant(
+        of: sheet,
+        matching: find.text('Allergens and additives'),
+      ),
       findsOneWidget,
     );
     for (final text in [
@@ -83,6 +82,6 @@ void main() {
     );
     await tester.tap(find.byType(MealCard));
     await tester.pumpAndSettle();
-    expect(find.byType(MealDetailsSheet), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
   });
 }

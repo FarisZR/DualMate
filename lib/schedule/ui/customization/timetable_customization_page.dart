@@ -19,6 +19,8 @@ typedef _TimetableDraft = ({
   Credentials? credentials,
 });
 
+enum _EmptySelectionChoice { save, includeAll }
+
 class TimetableCustomizationPage extends StatefulWidget {
   final TimetableCustomizationViewModel? viewModel;
   const TimetableCustomizationPage({super.key, this.viewModel});
@@ -90,15 +92,13 @@ class _TimetableCustomizationPageState
     });
   }
 
-  /// Returns false when the student backs out of saving.
   Future<bool> _confirmSelectedClasses() async {
     final empty = model.sourcesWithoutSelectedClasses;
     if (empty.isEmpty) return true;
     final l = L.of(context);
-    final includeAll = await showDialog<bool>(
+    final choice = await showDialog<_EmptySelectionChoice>(
       context: context,
       builder: (context) => AlertDialog(
-        key: const ValueKey('timetable_no_classes_selected'),
         title: Text(l.timetableNoClassesSelectedTitle),
         content: Text(
           l.timetableNoClassesSelectedMessage.replaceAll(
@@ -108,21 +108,20 @@ class _TimetableCustomizationPageState
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(context, _EmptySelectionChoice.save),
             child: Text(l.timetableSaveAnyway),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () =>
+                Navigator.pop(context, _EmptySelectionChoice.includeAll),
             child: Text(l.timetableIncludeAllClasses),
           ),
         ],
       ),
     );
-    if (includeAll == null || !mounted) return false;
-    if (includeAll) {
-      for (final source in empty) {
-        model.includeAllClasses(source);
-      }
+    if (choice == null || !mounted) return false;
+    if (choice == _EmptySelectionChoice.includeAll) {
+      model.includeAllClasses(empty);
     }
     return true;
   }
@@ -608,22 +607,19 @@ class _ConfigureTimetableDialogState extends State<_ConfigureTimetableDialog> {
       : null;
 
   String? _validateUrl(String? value) {
-    final l = L.of(context);
     final text = value?.trim() ?? '';
-    if (type == ScheduleSourceType.Ical) {
-      return IcalScheduleSource.isValidUrl(text) ? null : l.timetableInvalidUrl;
-    }
-    final uri = Uri.tryParse(text);
-    if (uri == null ||
-        !['http', 'https'].contains(uri.scheme) ||
-        uri.host.isEmpty) {
-      return l.timetableInvalidUrl;
-    }
-    if (type == ScheduleSourceType.Rapla &&
-        !RaplaScheduleSource.isValidUrl(text)) {
-      return l.timetableInvalidUrl;
-    }
-    return null;
+    final valid = type == ScheduleSourceType.Ical
+        ? IcalScheduleSource.isValidUrl(text)
+        : _isValidRaplaLink(text);
+    return valid ? null : L.of(context).timetableInvalidUrl;
+  }
+
+  bool _isValidRaplaLink(String value) {
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty &&
+        RaplaScheduleSource.isValidUrl(value);
   }
 
   Widget _credentialsFields(L l) => AutofillGroup(
@@ -639,10 +635,9 @@ class _ConfigureTimetableDialogState extends State<_ConfigureTimetableDialog> {
           decoration: InputDecoration(labelText: l.loginUsername),
           autofillHints: const [AutofillHints.username, 'dualis.dhbw.de'],
           textInputAction: TextInputAction.next,
-          validator: (value) =>
-              value == null || value.trim().isEmpty
-                  ? l.loginUsernameRequired
-                  : null,
+          validator: (value) => Credentials.isUsernameMissing(value)
+              ? l.loginUsernameRequired
+              : null,
         ),
         const SizedBox(height: 16),
         TextFormField(
@@ -652,8 +647,9 @@ class _ConfigureTimetableDialogState extends State<_ConfigureTimetableDialog> {
           enableSuggestions: false,
           decoration: InputDecoration(labelText: l.loginPassword),
           autofillHints: const [AutofillHints.password, 'dualis.dhbw.de'],
-          validator: (value) =>
-              value == null || value.isEmpty ? l.loginPasswordRequired : null,
+          validator: (value) => Credentials.isPasswordMissing(value)
+              ? l.loginPasswordRequired
+              : null,
           onFieldSubmitted: (_) => _submit(),
         ),
       ],

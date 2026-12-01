@@ -24,13 +24,20 @@ missing classes. Any string was also accepted as an iCal URL, so a typo such as
   `RDATE`, `EXDATE` and `RECURRENCE-ID` overrides. Expansion is bounded by the
   query range. Recurrences are computed on the wall clock of the event's zone,
   so weekly classes keep their local time across DST.
+- The content reader recognizes the calendar, event and time-zone components
+  in the same unfolded feed. A malformed component or unreadable time leaves
+  the result incomplete, while readable classes can still be displayed.
+  Nominal day durations allow for UTC-offset changes when searching for
+  events that overlap the requested window.
 - Date-only events become one 08:00–18:00 entry per day, matching how Rapla
   shows holidays, so the time grid stays readable.
 - A recurrence rule the parser cannot interpret is reported as
   `ParseError.missingRange`: the import is incomplete and cannot replace cached
   classes.
 - `IcalScheduleSource.isValidUrl` requires an `http`, `https`, `webcal` or
-  `webcals` scheme and a host; onboarding and the timetable editor reuse it.
+  `webcals` scheme and a host. Onboarding and the timetable editor share the
+  same validation as the HTTP request, which reads both webcal schemes via
+  HTTPS.
 
 ## Tests
 

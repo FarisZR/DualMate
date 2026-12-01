@@ -65,8 +65,7 @@ class TestTimetables extends Fake implements TimetableRepository {
   }
 }
 
-/// The production schedule stack on an in-memory database, with one Rapla
-/// timetable whose remote responses come from [remote].
+/// The production schedule stack on an in-memory test database.
 class ScheduleTestStack {
   static const sourceId = 'rapla:test';
 
@@ -85,8 +84,9 @@ class ScheduleTestStack {
   );
 
   static Future<ScheduleTestStack> open(
-    ScheduleSource remote, {
+    ScheduleSource? remote, {
     Set<String> hidden = const {},
+    List<TimetableConfiguration>? configurations,
   }) async {
     sqfliteFfiInit();
     final db = await DatabaseAccess.open(
@@ -101,19 +101,22 @@ class ScheduleTestStack {
     );
     final access = DatabaseAccess(database: db);
     final timetables = TimetableRepository(access, preferences);
-    await timetables.save([
-      TimetableConfiguration(
-        id: sourceId,
-        label: 'Test',
-        type: ScheduleSourceType.Rapla,
-        value: 'https://rapla.example/rapla?key=test',
-        includeAll: true,
-        exceptions: hidden,
-      ),
-    ]);
+    await timetables.save(
+      configurations ??
+          [
+            TimetableConfiguration(
+              id: sourceId,
+              label: 'Test',
+              type: ScheduleSourceType.Rapla,
+              value: 'https://rapla.example/rapla?key=test',
+              includeAll: true,
+              exceptions: hidden,
+            ),
+          ],
+    );
     final sources = ScheduleSourceProvider(preferences, true, timetables);
     await sources.setupScheduleSource();
-    sources.usePerformanceFixtureSource(remote);
+    if (remote != null) sources.usePerformanceFixtureSource(remote);
     final provider = ScheduleProvider(
       sources,
       ScheduleEntryRepository(access),

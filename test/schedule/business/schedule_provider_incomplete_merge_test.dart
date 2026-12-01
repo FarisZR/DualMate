@@ -1,53 +1,100 @@
-import 'package:dualmate/schedule/business/schedule_provider.dart';
-import 'package:dualmate/schedule/model/schedule.dart';
+import 'dart:io';
+
+import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
+import 'package:dualmate/schedule/model/schedule_query_information.dart';
+import 'package:dualmate/schedule/model/schedule_source_type.dart';
+import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../schedule_test_data.dart';
+
 void main() {
-  ScheduleEntry entry(String source, String title, int hour) => ScheduleEntry(
-    start: DateTime(2026, 12, 7, hour),
-    end: DateTime(2026, 12, 7, hour + 1),
-    title: title,
-    details: '',
-    professor: '',
-    room: '',
-    type: ScheduleEntryType.Class,
-    sourceIdentity: source,
-  );
+  for (final (description, validExtra, hasExtraCache) in [
+    ('an invalid additional link keeps cached classes', false, true),
+    ('a partial additional feed keeps cached classes', true, true),
+    ('a partial additional feed shows its classes when uncached', true, false),
+  ]) {
+    test(description, () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        final main = request.uri.path == '/main';
+        final title = main ? 'Main fresh' : 'Extra partial';
+        final hour = main ? '09' : '11';
+        final endHour = main ? '10' : '12';
+        request.response.write('''
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:class
+DTSTART:20261207T${hour}0000
+DTEND:20261207T${endHour}0000
+SUMMARY:$title
+${main ? '' : 'RRULE:FREQ=HOURLY\n'}END:VEVENT
+END:VCALENDAR
+''');
+        await request.response.close();
+      });
+      final origin = 'http://127.0.0.1:${server.port}';
+      final stack = await ScheduleTestStack.open(
+        null,
+        configurations: [
+          _timetable('main', '$origin/main'),
+          _timetable('extra', validExtra ? '$origin/extra' : 'invalid-link'),
+        ],
+      );
+      final start = DateTime(2026, 12, 7);
+      final end = DateTime(2026, 12, 14);
+      final previousQuery = DateTime(2026, 12, 1);
+      await insertScheduleRows(stack.access, [
+        _entry('main', 'Main stale', 8),
+        if (hasExtraCache) _entry('extra', 'Extra cached', 11),
+      ], coverage: ScheduleQueryInformation(start, end, previousQuery));
 
-  test('healthy sources show fresh entries, failed ones keep the cache', () {
-    final merged = ScheduleProvider.mergeIncompleteSchedule(
-      fresh: Schedule.fromList([entry('main', 'Main fresh', 9)]),
-      cached: Schedule.fromList([
-        entry('main', 'Main stale', 8),
-        entry('extra', 'Extra cached', 11),
-      ]),
-      failedSourceIdentities: {'extra'},
-    );
+      final result = await stack.provider.getUpdatedSchedule(
+        start,
+        end,
+        CancellationToken(),
+      );
 
-    expect(merged.entries.map((e) => e.title), ['Main fresh', 'Extra cached']);
-  });
-
-  test('a failed source with no cache keeps its partial fresh entries', () {
-    final merged = ScheduleProvider.mergeIncompleteSchedule(
-      fresh: Schedule.fromList([
-        entry('main', 'Main partial', 9),
-        entry('extra', 'Extra fresh', 12),
-      ]),
-      cached: Schedule.fromList([entry('extra', 'Extra cached', 11)]),
-      failedSourceIdentities: {'main'},
-    );
-
-    expect(merged.entries.map((e) => e.title), ['Main partial', 'Extra fresh']);
-  });
-
-  test('an unattributed failure prefers the non-empty cache', () {
-    final merged = ScheduleProvider.mergeIncompleteSchedule(
-      fresh: Schedule.fromList([entry('main', 'Fresh', 9)]),
-      cached: Schedule.fromList([entry('main', 'Cached', 8)]),
-      failedSourceIdentities: null,
-    );
-
-    expect(merged.entries.single.title, 'Cached');
-  });
+      expect(result.isComplete, isFalse);
+      expect(result.failedSourceIdentities, {'extra'});
+      expect(result.schedule.entries.map((e) => e.title), [
+        'Main fresh',
+        hasExtraCache ? 'Extra cached' : 'Extra partial',
+      ]);
+      final cached = await stack.provider.getUnfilteredCachedSchedule(
+        start,
+        end,
+      );
+      expect(cached.entries.map((e) => e.title), [
+        'Main stale',
+        if (hasExtraCache) 'Extra cached',
+      ]);
+      expect(
+        await stack.provider.getLastQueryTimeForWindow(start, end),
+        previousQuery,
+      );
+    });
+  }
 }
+
+TimetableConfiguration _timetable(String id, String url) =>
+    TimetableConfiguration(
+      id: id,
+      label: id,
+      type: ScheduleSourceType.Ical,
+      value: url,
+      includeAll: true,
+    );
+
+ScheduleEntry _entry(String source, String title, int hour) => ScheduleEntry(
+  start: DateTime(2026, 12, 7, hour),
+  end: DateTime(2026, 12, 7, hour + 1),
+  title: title,
+  details: '',
+  professor: '',
+  room: '',
+  type: ScheduleEntryType.Class,
+  sourceIdentity: source,
+);

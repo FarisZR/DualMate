@@ -157,7 +157,7 @@ class ScheduleProvider {
       "Fetching schedule for ${DateFormat.yMd().format(start)} - ${DateFormat.yMd().format(end)}",
     );
     try {
-      var updatedSchedule = await PerformanceTelemetry.instance.measureTask(
+      final updatedSchedule = await PerformanceTelemetry.instance.measureTask(
         'schedule.remote.fetch',
         args: {'sourceType': _coarseSourceType()},
         successStatusForResult: (result) =>
@@ -205,14 +205,13 @@ class ScheduleProvider {
         // that failed are not removals. Show fresh entries from sources that
         // answered and the last known entries of the ones that did not.
         final cached = await getUnfilteredCachedSchedule(start, end);
-        final fallback = mergeIncompleteSchedule(
+        final fallback = _mergeIncompleteSchedule(
           fresh: schedule,
           cached: cached,
           failedSourceIdentities: updatedSchedule.failedSourceIdentities,
         );
-        return ScheduleQueryResult(
+        return updatedSchedule.withSchedule(
           await _scheduleFilter.filter(fallback),
-          updatedSchedule.errors,
         );
       }
 
@@ -269,9 +268,7 @@ class ScheduleProvider {
         await c(schedule, start, end);
       }
 
-      updatedSchedule = ScheduleQueryResult(schedule, updatedSchedule.errors);
-
-      return updatedSchedule;
+      return updatedSchedule.withSchedule(schedule);
     } on ScheduleQueryFailedException catch (e, trace) {
       _debugLog("Failed to fetch schedule!");
       _debugLog(e.innerException.toString());
@@ -286,8 +283,7 @@ class ScheduleProvider {
   /// every healthy source and cached entries are kept for failed sources that
   /// have any. When the failure cannot be attributed, the cache wins unless it
   /// is empty.
-  @visibleForTesting
-  static Schedule mergeIncompleteSchedule({
+  static Schedule _mergeIncompleteSchedule({
     required Schedule fresh,
     required Schedule cached,
     required Set<String>? failedSourceIdentities,
@@ -298,8 +294,6 @@ class ScheduleProvider {
     final cachedSources = {
       for (final entry in cached.entries) entry.sourceIdentity,
     };
-    // A failed source keeps its last known entries. Without any, the partial
-    // entries it did return are still better than an empty week.
     bool keepsCache(String identity) =>
         failedSourceIdentities.contains(identity) &&
         cachedSources.contains(identity);

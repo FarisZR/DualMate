@@ -44,7 +44,6 @@ void main() {
       expect(model.visibleWeekLoadFailed, isFalse);
       expect(model.weekSchedule!.entries.single.title, 'Math');
 
-      // Success stops retrying.
       final fetchesAfterSuccess = provider.fetches;
       async.elapse(const Duration(minutes: 2));
       expect(provider.fetches, fetchesAfterSuccess);
@@ -60,7 +59,6 @@ void main() {
       unawaited(model.openWeekContaining(weekStart));
       async.elapse(const Duration(minutes: 3));
 
-      // 2s, 4s, 8s, 15s, then every 30s: a handful, not one per frame.
       expect(provider.fetches, inInclusiveRange(6, 10));
       expect(provider.maxConcurrentFetches, 1);
       model.dispose();
@@ -103,22 +101,87 @@ void main() {
       unawaited(model.openWeekContaining(DateTime(2026, 11, 30)));
       async.flushMicrotasks();
       expect(model.visibleWeekLoadFailed, isFalse);
+      final oldWeekFetches = provider.requestedWeeks
+          .where((date) => date == weekStart)
+          .length;
+      async.elapse(const Duration(minutes: 1));
+      expect(
+        provider.requestedWeeks.where((date) => date == weekStart),
+        hasLength(oldWeekFetches),
+      );
       model.dispose();
     });
   });
 
-  test('a manual retry fetches the visible week immediately', () async {
-    final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')]);
-    final model = buildModel(provider);
-    addTearDown(model.dispose);
-    await model.openWeekContaining(weekStart);
-    provider.online = true;
+  test('leaving a cached week cancels its scheduled refresh', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([])..online = true;
+      provider._stored['$weekStart'] = Schedule.fromList([
+        _entry(weekStart, 'Math'),
+      ]);
+      final model = buildModel(provider);
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 2400));
 
-    await model.retryVisibleWeek();
+      provider.cacheDelay = const Duration(seconds: 1);
+      unawaited(model.openWeekContaining(DateTime(2027, 1, 18)));
+      async.elapse(const Duration(milliseconds: 200));
 
-    expect(model.weekSchedule!.entries.single.title, 'Math');
-    expect(model.visibleWeekLoadFailed, isFalse);
+      expect(provider.fetches, 0);
+      model.dispose();
+    });
   });
+
+  test('returning to a week keeps the latest refresh time', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([])..online = true;
+      final otherWeek = DateTime(2027, 1, 18);
+      provider._stored['$weekStart'] = Schedule.fromList([
+        _entry(weekStart, 'Math'),
+      ]);
+      provider._stored['$otherWeek'] = Schedule.fromList([
+        _entry(otherWeek, 'Lab'),
+      ]);
+      provider.cacheDelay = const Duration(seconds: 1);
+      final model = buildModel(provider);
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 100));
+
+      provider.cacheDelay = Duration.zero;
+      unawaited(model.openWeekContaining(otherWeek));
+      async.flushMicrotasks();
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 2550));
+
+      expect(provider.requestedWeeks, [weekStart]);
+      model.dispose();
+    });
+  });
+
+  test(
+    'manual refresh starts new work when an earlier request was cancelled',
+    () {
+      fakeAsync((async) {
+        final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')])
+          ..online = true
+          ..remoteDelay = const Duration(seconds: 5);
+        final model = buildModel(provider);
+        unawaited(model.openWeekContaining(weekStart));
+        async.elapse(const Duration(milliseconds: 200));
+        unawaited(model.refreshWidgetRangeInBackground());
+        async.flushMicrotasks();
+
+        unawaited(model.refreshVisibleWeek());
+        async.flushMicrotasks();
+
+        expect(
+          provider.requestedWeeks.where((date) => date == weekStart),
+          hasLength(2),
+        );
+        model.dispose();
+      });
+    },
+  );
 
   test('an incomplete result is shown, retried, and announced once', () {
     fakeAsync((async) {
@@ -127,7 +190,7 @@ void main() {
         ..incomplete = true;
       final model = buildModel(provider);
       var notices = 0;
-      model.setQueryFailedCallback(() => notices++);
+      model.setQueryFailedCallback((_, _) => notices++);
 
       unawaited(model.openWeekContaining(weekStart));
       async.elapse(const Duration(milliseconds: 200));
@@ -192,9 +255,12 @@ void main() {
       final model = buildModel(provider);
 
       unawaited(model.openWeekContaining(weekStart));
-      async.elapse(const Duration(minutes: 10));
+      async.elapse(const Duration(minutes: 2));
+      final fetches = provider.fetches;
+      expect(fetches, inInclusiveRange(5, 7));
 
-      expect(provider.fetches, lessThanOrEqualTo(7));
+      async.elapse(const Duration(minutes: 8));
+      expect(provider.fetches, fetches);
       model.dispose();
     });
   });
@@ -237,23 +303,6 @@ void main() {
     });
   });
 
-  test('the incomplete notice can read the browser page it offers', () {
-    fakeAsync((async) {
-      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')])
-        ..online = true
-        ..incomplete = true
-        ..url = 'https://rapla.example/week';
-      final model = buildModel(provider);
-      String? urlAtNotice;
-      model.setQueryFailedCallback(() => urlAtNotice = model.scheduleUrl);
-
-      unawaited(model.openWeekContaining(weekStart));
-      async.elapse(const Duration(milliseconds: 200));
-
-      expect(urlAtNotice, 'https://rapla.example/week');
-      model.dispose();
-    });
-  });
   test('a week with classes keeps an incomplete warning until complete', () {
     fakeAsync((async) {
       final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')])
@@ -273,6 +322,25 @@ void main() {
       provider.incomplete = false;
       async.elapse(const Duration(seconds: 31));
       expect(model.visibleWeekIncomplete, isFalse);
+      model.dispose();
+    });
+  });
+
+  test('an incomplete refresh during paging retains its visible classes', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')])
+        ..online = true
+        ..incomplete = true;
+      final model = buildModel(provider);
+      unawaited(model.openWeekContaining(weekStart));
+      async.flushMicrotasks();
+      model.beginVisiblePaging();
+      async.elapse(const Duration(milliseconds: 200));
+
+      model.endVisiblePaging(weekStart, DateTime(2027, 1, 11));
+      expect(model.weekSchedule!.entries.single.title, 'Math');
+      expect(model.visibleWeekIncomplete, isTrue);
+      expect(model.visibleWeekLoadFailed, isFalse);
       model.dispose();
     });
   });
@@ -357,16 +425,21 @@ class _NetworkScheduleProvider implements ScheduleProvider {
   bool online = false;
   bool incomplete = false;
   String? url;
-  int fetches = 0;
+  final requestedWeeks = <DateTime>[];
+  int get fetches => requestedWeeks.length;
   int _inFlight = 0;
   int maxConcurrentFetches = 0;
   final Map<String, Schedule> _stored = {};
+  Duration cacheDelay = Duration.zero;
+  Duration remoteDelay = const Duration(milliseconds: 20);
 
   _NetworkScheduleProvider(this.remote);
 
   @override
-  Future<Schedule> getCachedSchedule(DateTime start, DateTime end) async =>
-      _stored['$start'] ?? Schedule();
+  Future<Schedule> getCachedSchedule(DateTime start, DateTime end) async {
+    if (cacheDelay > Duration.zero) await Future<void>.delayed(cacheDelay);
+    return _stored['$start'] ?? Schedule();
+  }
 
   @override
   Future<DateTime?> getLastQueryTimeForWindow(
@@ -381,11 +454,11 @@ class _NetworkScheduleProvider implements ScheduleProvider {
     CancellationToken cancellationToken, {
     ScheduleRefreshOrigin origin = ScheduleRefreshOrigin.userBrowsing,
   }) async {
-    fetches++;
+    requestedWeeks.add(start);
     _inFlight++;
     if (_inFlight > maxConcurrentFetches) maxConcurrentFetches = _inFlight;
     try {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await Future<void>.delayed(remoteDelay);
       if (!online) {
         throw ScheduleQueryFailedException(StateError('offline'));
       }
@@ -396,12 +469,11 @@ class _NetworkScheduleProvider implements ScheduleProvider {
       );
       if (url != null) schedule.urls.add(url!);
       if (incomplete) {
-        return ScheduleQueryResult(schedule, [
-          ParseError.missingRange(
-            'extra feed down',
-            StackTrace.current,
-          ).forSource('extra'),
-        ]);
+        return ScheduleQueryResult(
+          schedule,
+          const [],
+          incompleteSources: {'extra'},
+        );
       }
       _stored['$start'] = schedule;
       return ScheduleQueryResult(schedule, const []);

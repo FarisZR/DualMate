@@ -31,17 +31,19 @@ timetable when an additional timetable failed.
   persistent "Couldn't load this week" notice with Retry. The visible week is
   retried with backoff (2, 4, 8, 15, 30 s) while the app is in the foreground
   and the Schedule section is visible, immediately on resume, and a retry
-  cancelled by other refresh work is rearmed. Incomplete weeks stop after five
-  automatic retries.
+  cancelled by other refresh work is rearmed. A populated incomplete week
+  stops after five automatic retries, while an empty week keeps trying at the
+  longest interval. A pending initial or debounced refresh is discarded when
+  its week or source changes. The refresh and any caller joining it share the
+  same result and only the active request can update the visible notice.
 - Incomplete results never mark a window fresh or get persisted.
-- `CombinedScheduleSource` queries every source independently, attributes
-  failures with `ParseError.forSource`, and times out a stalled source after
-  45 s when several timetables are configured. `ScheduleProvider
-  .mergeIncompleteSchedule` shows fresh entries from healthy sources and the
-  cached entries of failed ones.
-- An unusable additional timetable is left out instead of disabling the whole
-  schedule; only an unusable main timetable shows the "link can't be opened"
-  banner.
+- `CombinedScheduleSource` queries usable sources independently with a 45 s
+  deadline when at least two can query. Results track incomplete source
+  coverage alongside parser diagnostics. `ScheduleProvider` shows fresh
+  entries from healthy sources and cached entries from incomplete ones.
+- An unusable additional timetable contributes incomplete coverage, so its
+  cached classes are kept and healthy timetables are still visible. An
+  unusable main timetable shows the "link can't be opened" banner.
 
 ## Tests
 

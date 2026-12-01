@@ -8,7 +8,6 @@ import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
-import 'package:dualmate/schedule/service/combined_schedule_source.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,22 +42,6 @@ void main() {
       expect(provider.activeSourceIdentities, isEmpty);
     },
   );
-
-  test('an invalid extra timetable cannot hide the main timetable', () async {
-    final provider = _provider(
-      _Timetables([
-        _configuration(
-          ScheduleSourceType.Ical,
-          'https://example.com/calendar.ics',
-        ),
-        _configuration(ScheduleSourceType.Rapla, 'invalid-url'),
-      ]),
-    );
-    expect(await provider.setupScheduleSource(), isTrue);
-    expect(provider.didSetupCorrectly(), isTrue);
-    final source = provider.currentScheduleSource as CombinedScheduleSource;
-    expect(source.sources.keys, [provider.timetables.first.id]);
-  });
 
   test('an invalid main timetable marks the setup as invalid', () async {
     final configs = _Timetables([

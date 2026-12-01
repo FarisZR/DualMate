@@ -11,16 +11,12 @@ import 'package:http_client_helper/http_client_helper.dart' as http;
 
 class IcalScheduleSource extends ScheduleSource {
   final IcalParser _icalParser = IcalParser();
-  String _url = "";
+  final Uri? _requestUri;
 
-  void setIcalUrl(String url) {
-    _url = url.trim();
-  }
+  IcalScheduleSource(String url) : _requestUri = requestUriFor(url);
 
   @override
-  bool canQuery() {
-    return isValidUrl(_url);
-  }
+  bool canQuery() => _requestUri != null;
 
   @override
   Future<ScheduleQueryResult> querySchedule(
@@ -28,25 +24,23 @@ class IcalScheduleSource extends ScheduleSource {
     DateTime to, [
     CancellationToken? cancellationToken,
   ]) async {
-    var response = await _makeRequest(_url, cancellationToken);
+    final uri = _requestUri;
+    if (uri == null) throw EndpointUrlInvalid();
+    final response = await _makeRequest(uri, cancellationToken);
 
     try {
-      var body = utf8.decode(response.bodyBytes, allowMalformed: true);
-      // Error pages, captive portals and cut-off downloads are not an empty
-      // calendar.
-      if (response.statusCode >= 300 || !_isWholeCalendar(body)) {
+      if (response.statusCode >= 300) {
         return ScheduleQueryResult(Schedule(), [
           ParseError.missingRange(
-            'iCal response ${response.statusCode} contains no calendar',
+            'Unable to load iCalendar (HTTP ${response.statusCode})',
             StackTrace.current,
           ),
         ]);
       }
-      var schedule = _icalParser.parseIcal(body, from: from, to: to);
-
-      return ScheduleQueryResult(
-        schedule.schedule.trim(from, to),
-        schedule.errors,
+      return _icalParser.parseIcal(
+        utf8.decode(response.bodyBytes, allowMalformed: true),
+        from: from,
+        to: to,
       );
     } on ParseException catch (_) {
       rethrow;
@@ -55,20 +49,10 @@ class IcalScheduleSource extends ScheduleSource {
     }
   }
 
-  static bool _isWholeCalendar(String body) {
-    int count(String line) =>
-        RegExp('^$line\\r?\$', multiLine: true).allMatches(body).length;
-    return count('BEGIN:VCALENDAR') > 0 &&
-        body.trimRight().endsWith('END:VCALENDAR') &&
-        count('BEGIN:VEVENT') == count('END:VEVENT');
-  }
-
   Future<Response> _makeRequest(
-    String url,
+    Uri uri,
     CancellationToken? cancellationToken,
   ) async {
-    url = httpUrlFor(url);
-
     var requestCancellationToken = http.CancellationToken();
     var token = cancellationToken ?? CancellationToken();
 
@@ -78,7 +62,7 @@ class IcalScheduleSource extends ScheduleSource {
       });
 
       var response = await http.HttpClientHelper.get(
-        Uri.parse(url),
+        uri,
         cancelToken: requestCancellationToken,
       );
 
@@ -103,31 +87,16 @@ class IcalScheduleSource extends ScheduleSource {
     }
   }
 
-  static const Set<String> supportedSchemes = {
-    'http',
-    'https',
-    'webcal',
-    'webcals',
-  };
+  static bool isValidUrl(String url) => requestUriFor(url) != null;
 
-  /// A calendar link must name a supported scheme and a host. A typo or an
-  /// incomplete paste (`not-a-calendar`) is rejected instead of being fetched
-  /// and reported as a connection problem.
-  static bool isValidUrl(String url) {
+  /// Calendar apps hand out webcal links for feeds served over HTTPS.
+  static Uri? requestUriFor(String url) {
     final uri = Uri.tryParse(url.trim());
-    if (uri == null) return false;
-    return supportedSchemes.contains(uri.scheme.toLowerCase()) &&
-        uri.host.isNotEmpty;
-  }
-
-  /// Calendar apps hand out `webcal://` links; they are plain HTTPS feeds.
-  static String httpUrlFor(String url) {
-    final trimmed = url.trim();
-    final uri = Uri.tryParse(trimmed);
-    if (uri == null) return trimmed;
-    return switch (uri.scheme.toLowerCase()) {
-      'webcal' || 'webcals' => uri.replace(scheme: 'https').toString(),
-      _ => trimmed,
+    if (uri == null || uri.host.isEmpty) return null;
+    return switch (uri.scheme) {
+      'http' || 'https' => uri,
+      'webcal' || 'webcals' => uri.replace(scheme: 'https'),
+      _ => null,
     };
   }
 }

@@ -5,139 +5,133 @@ import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 
-/// Queries every timetable source independently.
-///
-/// A source that cannot be reached contributes no entries and a
-/// [ParseError.missingRange] attributed to it, so healthy sources stay visible
-/// while the result is never persisted as complete (a failed source never looks
-/// like deleted lessons). Only when every source fails does the query throw.
+/// Queries each timetable independently so a partial outage never looks like
+/// classes were deleted. A query with no responding source keeps its failure.
 class CombinedScheduleSource implements ScheduleSource {
-  /// With several timetables, one that accepts the connection and then stalls
-  /// must not hold back the others indefinitely.
-  static const Duration defaultPerSourceTimeout = Duration(seconds: 45);
+  static const _perSourceTimeout = Duration(seconds: 45);
+  final Map<String, ScheduleSource> _sources;
 
-  final Map<String, ScheduleSource> sources;
-  final Duration perSourceTimeout;
-  CombinedScheduleSource(
-    Map<String, ScheduleSource> sources, {
-    this.perSourceTimeout = defaultPerSourceTimeout,
-  }) : sources = Map.unmodifiable(sources);
+  CombinedScheduleSource(Map<String, ScheduleSource> sources)
+    : _sources = Map.unmodifiable(sources);
+
   @override
-  bool canQuery() =>
-      sources.isNotEmpty && sources.values.every((s) => s.canQuery());
+  bool canQuery() => _sources.values.any((source) => source.canQuery());
+
   @override
   Future<ScheduleQueryResult> querySchedule(
     DateTime from,
     DateTime to, [
     CancellationToken? token,
   ]) async {
-    if (!canQuery())
+    token?.throwIfCancelled();
+    final queryable = {
+      for (final entry in _sources.entries)
+        if (entry.value.canQuery()) entry.key: entry.value,
+    };
+    if (queryable.isEmpty) {
       throw ScheduleQueryFailedException(
         StateError('Invalid timetable configuration'),
       );
-    token?.throwIfCancelled();
-    final children = {for (final id in sources.keys) id: CancellationToken()};
+    }
+    final incomplete = _sources.keys.toSet()..removeAll(queryable.keys);
+
+    final children = {for (final id in queryable.keys) id: CancellationToken()};
     token?.setCancellationCallback(() {
-      for (final child in children.values) child.cancel();
+      for (final child in children.values) {
+        if (!child.isCancelled()) child.cancel();
+      }
     });
     try {
-      final outcomes = await Future.wait(
-        sources.entries.map((source) async {
-          try {
-            var query = source.value.querySchedule(
-              from,
-              to,
-              children[source.key],
-            );
-            if (sources.length > 1) {
-              query = query.timeout(
-                perSourceTimeout,
-                onTimeout: () {
-                  children[source.key]!.cancel();
-                  throw TimeoutException(
-                    'Timetable ${source.key} did not respond',
-                    perSourceTimeout,
-                  );
-                },
-              );
-            }
-            final result = await query;
-            return _SourceOutcome.success(
-              ScheduleQueryResult(
-                result.schedule.copyWith(
-                  entries: result.schedule.entries
-                      .map((e) => e.copyWith(sourceIdentity: source.key))
-                      .toList(),
-                ),
-                result.errors.map((e) => e.forSource(source.key)).toList(),
-              ),
-            );
-          } on OperationCancelledException {
-            rethrow;
-          } catch (error, trace) {
-            if (token?.isCancelled() ?? false) rethrow;
-            return _SourceOutcome.failure(source.key, error, trace);
-          }
-        }),
-      );
+      final outcomes = await Future.wait([
+        for (final source in queryable.entries)
+          _querySource(
+            source.key,
+            source.value,
+            from,
+            to,
+            children[source.key]!,
+            useTimeout: queryable.length > 1,
+          ),
+      ]);
       token?.throwIfCancelled();
-      if (outcomes.every((outcome) => outcome.result == null)) {
-        // Nothing responded: keep the original failure so callers show the
-        // offline state instead of an empty, incomplete week.
-        final first = outcomes.first;
-        Error.throwWithStackTrace(first.error!, first.trace!);
+      final responses = outcomes.whereType<_SourceResponse>();
+      if (responses.isEmpty) {
+        final firstFailure = outcomes.whereType<_SourceFailure>().first;
+        Error.throwWithStackTrace(firstFailure.error, firstFailure.trace);
       }
-      final results = [
-        for (final outcome in outcomes)
-          outcome.result ??
-              ScheduleQueryResult(Schedule(), [
-                ParseError.missingRange(
-                  outcome.error!,
-                  outcome.trace!,
-                ).forSource(outcome.sourceIdentity),
-              ]),
-      ];
+
       final schedule = Schedule();
       final seen = <Record>{};
-      for (final result in results) {
+      final errors = <ParseError>[];
+      incomplete.addAll(
+        outcomes.whereType<_SourceFailure>().map((failure) => failure.id),
+      );
+      for (final response in responses) {
+        final result = response.result;
+        if (!result.isComplete) incomplete.add(response.id);
+        errors.addAll(result.errors);
         schedule.urls.addAll(result.schedule.urls);
         for (final entry in result.schedule.entries) {
-          // Match equalsWithIdIgnored without a quadratic scan of every
-          // previously merged lesson on the UI isolate.
-          final key = (
-            entry.sourceIdentity,
-            entry.start,
-            entry.end,
-            entry.title,
-            entry.details,
-            entry.professor,
-            entry.room,
-            entry.type,
-          );
-          if (seen.add(key)) schedule.addEntry(entry);
+          final attributed = entry.copyWith(sourceIdentity: response.id);
+          if (seen.add(attributed.keyWithoutId)) schedule.addEntry(attributed);
         }
       }
       return ScheduleQueryResult(
         schedule,
-        results.expand((r) => r.errors).toList(),
+        errors,
+        incompleteSources: incomplete,
       );
     } finally {
       token?.setCancellationCallback(null);
     }
   }
+
+  Future<_SourceOutcome> _querySource(
+    String id,
+    ScheduleSource source,
+    DateTime from,
+    DateTime to,
+    CancellationToken token, {
+    required bool useTimeout,
+  }) async {
+    try {
+      var query = source.querySchedule(from, to, token);
+      if (useTimeout) {
+        query = query.timeout(
+          _perSourceTimeout,
+          onTimeout: () {
+            if (!token.isCancelled()) token.cancel();
+            throw TimeoutException(
+              'Timetable did not respond',
+              _perSourceTimeout,
+            );
+          },
+        );
+      }
+      return _SourceResponse(id, await query);
+    } on OperationCancelledException {
+      rethrow;
+    } catch (error, trace) {
+      return _SourceFailure(id, error, trace);
+    }
+  }
 }
 
-class _SourceOutcome {
-  final String sourceIdentity;
-  final ScheduleQueryResult? result;
-  final Object? error;
-  final StackTrace? trace;
+sealed class _SourceOutcome {
+  final String id;
 
-  _SourceOutcome.success(ScheduleQueryResult this.result)
-    : sourceIdentity = '',
-      error = null,
-      trace = null;
+  const _SourceOutcome(this.id);
+}
 
-  _SourceOutcome.failure(this.sourceIdentity, Object this.error, this.trace)
-    : result = null;
+final class _SourceResponse extends _SourceOutcome {
+  final ScheduleQueryResult result;
+
+  const _SourceResponse(super.id, this.result);
+}
+
+final class _SourceFailure extends _SourceOutcome {
+  final Object error;
+  final StackTrace trace;
+
+  const _SourceFailure(super.id, this.error, this.trace);
 }

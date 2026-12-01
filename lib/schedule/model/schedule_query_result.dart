@@ -3,27 +3,31 @@ import 'package:dualmate/schedule/model/schedule.dart';
 class ScheduleQueryResult {
   final Schedule schedule;
   final List<ParseError> errors;
+  final Set<String> _incompleteSources;
 
-  bool get hasError => errors.isNotEmpty;
+  bool get hasError => errors.isNotEmpty || _incompleteSources.isNotEmpty;
 
   /// False when a whole requested range could not be read, so the schedule
   /// lacks entries the source still has.
-  bool get isComplete => !errors.any((error) => error.missingRange);
+  bool get isComplete =>
+      _incompleteSources.isEmpty && !errors.any((error) => error.missingRange);
 
   /// Sources whose range could not be read. `null` means at least one missing
   /// range cannot be attributed to a source, so every source counts as failed.
-  Set<String>? get failedSourceIdentities {
-    final failed = <String>{};
-    for (final error in errors) {
-      if (!error.missingRange) continue;
-      final identity = error.sourceIdentity;
-      if (identity == null) return null;
-      failed.add(identity);
-    }
-    return failed;
-  }
+  Set<String>? get failedSourceIdentities =>
+      _incompleteSources.isNotEmpty || isComplete ? _incompleteSources : null;
 
-  ScheduleQueryResult(this.schedule, this.errors);
+  ScheduleQueryResult(
+    this.schedule,
+    this.errors, {
+    Set<String> incompleteSources = const {},
+  }) : _incompleteSources = Set.unmodifiable(incompleteSources);
+
+  ScheduleQueryResult withSchedule(Schedule schedule) => ScheduleQueryResult(
+    schedule,
+    errors,
+    incompleteSources: _incompleteSources,
+  );
 }
 
 class ParseError {
@@ -31,35 +35,20 @@ class ParseError {
   final String trace;
   final bool missingRange;
 
-  /// The timetable source that produced the error, when known.
-  final String? sourceIdentity;
-
   /// A single event could not be read; the rest of the range is intact.
   ParseError(Object object, StackTrace trace)
     : object = object.toString(),
       trace = trace.toString(),
-      missingRange = false,
-      sourceIdentity = null;
+      missingRange = false;
 
   /// A whole week, month or page could not be read.
   ParseError.missingRange(Object object, StackTrace trace)
     : object = object.toString(),
       trace = trace.toString(),
-      missingRange = true,
-      sourceIdentity = null;
+      missingRange = true;
 
-  const ParseError._(
-    this.object,
-    this.trace,
-    this.missingRange,
-    this.sourceIdentity,
-  );
+  const ParseError._(this.object, this.trace, this.missingRange);
 
   /// The same error for a page that lies outside the requested range.
-  ParseError outsideRequestedRange() =>
-      ParseError._(object, trace, false, sourceIdentity);
-
-  /// The same error attributed to the timetable source [identity].
-  ParseError forSource(String identity) =>
-      ParseError._(object, trace, missingRange, identity);
+  ParseError outsideRequestedRange() => ParseError._(object, trace, false);
 }

@@ -1,35 +1,20 @@
-import 'dart:async';
-
 import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/logging/crash_reporting.dart';
 import 'package:dualmate/common/util/platform_util.dart';
 import 'package:dualmate/native/widget/widget_helper.dart';
 import 'package:flutter/material.dart';
 
-///
-/// Dialog which requests permission to schedule exact alarms on Android 12+
-///
+enum ExactAlarmPermissionChoice { later, allow }
+
+/// Requests Android exact-alarm permission when it is missing.
 class ExactAlarmPermissionDialog {
-  /// "Later" keeps the prompt away for this long. Class reminders still ask
-  /// for the permission when a student turns them on.
-  static const Duration laterDeferral = Duration(days: 30);
-
   final WidgetHelper _widgetHelper = WidgetHelper();
-  final Future<void> Function()? onLater;
 
-  ExactAlarmPermissionDialog({this.onLater});
+  Future<ExactAlarmPermissionChoice?> showIfNeeded(BuildContext context) async {
+    if (!PlatformUtil.isAndroid()) return null;
+    final canSchedule = await _widgetHelper.canScheduleExactAlarms();
+    if (canSchedule || !context.mounted) return null;
 
-  Future<void> showIfNeeded(BuildContext context) async {
-    if (!PlatformUtil.isAndroid()) return;
-
-    var canSchedule = await _widgetHelper.canScheduleExactAlarms();
-    if (canSchedule) return;
-
-    await _showDialog(context);
-  }
-
-  Future<void> _showDialog(BuildContext context) async {
-    return await showDialog<void>(
+    return showDialog<ExactAlarmPermissionChoice>(
       context: context,
       barrierDismissible: false,
       builder: (BuildContext context) {
@@ -63,21 +48,15 @@ class ExactAlarmPermissionDialog {
       children: <Widget>[
         TextButton(
           child: Text(L.of(context).exactAlarmPermissionLater.toUpperCase()),
-          onPressed: () {
-            Navigator.of(context).pop();
-            final later = onLater;
-            if (later != null) {
-              // Closing the dialog must not wait on storage, but a failed
-              // write still has to reach crash reporting.
-              unawaited(later().catchError(reportException));
-            }
-          },
+          onPressed: () =>
+              Navigator.pop(context, ExactAlarmPermissionChoice.later),
         ),
         TextButton(
           child: Text(L.of(context).exactAlarmPermissionAllow.toUpperCase()),
           onPressed: () async {
             await _widgetHelper.requestExactAlarmPermission();
-            Navigator.of(context).pop();
+            if (context.mounted)
+              Navigator.pop(context, ExactAlarmPermissionChoice.allow);
           },
         ),
       ],

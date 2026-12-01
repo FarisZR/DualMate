@@ -182,12 +182,11 @@ class _MainPageState extends State<MainPage> {
         child: ValueListenableBuilder<bool>(
           valueListenable: _isDrawerOpen,
           builder: (context, isDrawerOpen, child) => PopScope<Object?>(
-            key: const ValueKey<String>('main_page_pop_scope'),
-            // Back dismisses the open drawer first, as on every Android app.
             canPop: !isDrawerOpen,
             onPopInvokedWithResult: (didPop, _) {
-              if (didPop) return;
-              _phoneScaffoldKey.currentState?.closeDrawer();
+              if (!didPop && isDrawerOpen) {
+                _phoneScaffoldKey.currentState?.closeDrawer();
+              }
             },
             child: child!,
           ),

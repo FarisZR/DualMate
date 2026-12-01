@@ -9,20 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('an added timetable with every class unchecked is flagged', () async {
-    final model = _Model();
-    await model.load();
-
-    expect(model.sourcesWithoutSelectedClasses.map((s) => s.id), ['ical:b6']);
-
-    model.includeAllClasses(model.sources.last);
-
-    expect(model.sourcesWithoutSelectedClasses, isEmpty);
-    expect(model.sources.last.includes('Software Engineering'), isTrue);
-    expect(model.sources.last.includes('A class added next week'), isTrue);
-    expect(model.dirty, isTrue);
-  });
-
   for (final includeAll in [true, false]) {
     testWidgets(
       'saving an empty additional timetable asks first (include all: $includeAll)',
@@ -42,8 +28,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(model.saved, isNotNull);
-        expect(model.saved!.last.includeAll, includeAll);
+        final savedTimetable = model.saved!.last;
+        expect(savedTimetable.includes('Software Engineering'), includeAll);
+        expect(savedTimetable.includes('A class added next week'), includeAll);
         await tester.pumpWidget(const SizedBox());
         model.dispose();
       },

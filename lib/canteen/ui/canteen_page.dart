@@ -876,14 +876,14 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
         : math.max(_itemCount(previousSelection), _itemCount(selection));
     final list = ListView.builder(
       key: PageStorageKey<String>('canteen_${widget.date.toIso8601String()}'),
-      padding: _hasMeals(selection) || _isLoading(selection)
+      padding: selection.meals.isNotEmpty || selection.isLoading
           ? const EdgeInsets.fromLTRB(16, 8, 16, 16)
           : EdgeInsets.zero,
       itemCount: itemCount,
       addAutomaticKeepAlives: false,
       // ignore: deprecated_member_use
       cacheExtent: kMealListCacheExtent,
-      physics: _hasMeals(selection)
+      physics: selection.meals.isNotEmpty
           ? null
           : const AlwaysScrollableScrollPhysics(),
       itemBuilder: (context, index) {
@@ -909,7 +909,7 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
       },
     );
 
-    if (!_isLoading(selection)) {
+    if (!selection.isLoading) {
       final weekStart = toStartOfDay(toMonday(widget.date));
       return RefreshIndicator(
         onRefresh: () => Provider.of<CanteenViewModel>(
@@ -931,18 +931,9 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
   }
 
   int _itemCount(CanteenDayContentState selection) {
-    if (_isLoading(selection)) return 6;
+    if (selection.isLoading) return 6;
     if (selection.meals.isEmpty) return 1;
     return selection.meals.length;
-  }
-
-  bool _hasMeals(CanteenDayContentState selection) {
-    return selection.meals.isNotEmpty;
-  }
-
-  bool _isLoading(CanteenDayContentState selection) {
-    return (!selection.day.hasWeekData || selection.day.isLoading) &&
-        selection.meals.isEmpty;
   }
 
   Widget _buildItem(
@@ -951,7 +942,7 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
     int index,
   ) {
     late final Widget child;
-    if (_isLoading(selection)) {
+    if (selection.isLoading) {
       child = Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: _MealSkeletonCard(
@@ -963,7 +954,7 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
               : const Color(0xFFF2F2F2),
         ),
       );
-    } else if (selection.meals.isEmpty && _isHiddenByFilter(selection)) {
+    } else if (selection.isFilteredEmpty) {
       child = _buildFilterEmptyState(context);
     } else if (selection.meals.isEmpty) {
       child = _buildEmptyState(
@@ -987,8 +978,8 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
 
   String _stateKey(CanteenDayContentState selection) {
     final dayKey = toStartOfDay(widget.date).millisecondsSinceEpoch;
-    if (_isLoading(selection)) return 'loading_$dayKey';
-    if (selection.meals.isEmpty && _isHiddenByFilter(selection)) {
+    if (selection.isLoading) return 'loading_$dayKey';
+    if (selection.isFilteredEmpty) {
       return 'filtered_${selection.filter.name}_$dayKey';
     }
     if (selection.meals.isEmpty) {
@@ -997,14 +988,9 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
     return 'ready_${selection.meals.length}_$dayKey';
   }
 
-  /// The canteen serves food today, the selected filter just hides all of it.
-  bool _isHiddenByFilter(CanteenDayContentState selection) =>
-      selection.filter != CanteenFilter.all && selection.day.meals.isNotEmpty;
-
   Widget _buildFilterEmptyState(BuildContext context) {
     final l = L.of(context);
     return Padding(
-      key: const ValueKey<String>('canteen_filter_empty_state'),
       padding: const EdgeInsets.fromLTRB(32, 48, 32, 32),
       child: Column(
         children: [

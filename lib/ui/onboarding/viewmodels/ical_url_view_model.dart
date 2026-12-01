@@ -24,7 +24,7 @@ class IcalUrlViewModel extends OnboardingStepViewModel {
   }
 
   void _validateUrl() {
-    urlHasError = !IcalScheduleSource.isValidUrl(_url.trim());
+    urlHasError = !IcalScheduleSource.isValidUrl(_url);
 
     setIsValid(!urlHasError);
 

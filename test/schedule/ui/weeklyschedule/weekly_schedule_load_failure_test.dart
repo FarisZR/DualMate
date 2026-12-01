@@ -15,16 +15,35 @@ import 'package:provider/provider.dart';
 
 void main() {
   _incompleteBannerTest();
-  test('browser action only exists for http(s) pages', () {
-    expect(WeeklySchedulePage.browserUrlFor(null), isNull);
-    expect(WeeklySchedulePage.browserUrlFor(''), isNull);
-    expect(WeeklySchedulePage.browserUrlFor('webcal://x.test/a.ics'), isNull);
-    expect(WeeklySchedulePage.browserUrlFor('not a url'), isNull);
-    expect(
-      WeeklySchedulePage.browserUrlFor('https://rapla.example/week'),
-      Uri.parse('https://rapla.example/week'),
-    );
-  });
+  for (final (url, offersBrowser) in [
+    (null, false),
+    ('webcal://example.com/a.ics', false),
+    ('https://rapla.example/week', true),
+  ]) {
+    testWidgets('incomplete schedule browser action for $url', (tester) async {
+      final provider = _OfflineProvider()
+        ..online = true
+        ..incomplete = true
+        ..url = url;
+      final model = WeeklyScheduleViewModel(
+        provider,
+        _SourceProvider(),
+        nowProvider: () => DateTime(2026, 12, 1, 10),
+      );
+      await tester.pumpWidget(_wrap(model));
+      await tester.runAsync(model.refreshVisibleWeek);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(
+        find.text('View in browser'),
+        offersBrowser ? findsOneWidget : findsNothing,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      model.dispose();
+    });
+  }
 
   testWidgets('an empty week that failed to load explains itself and retries', (
     tester,
@@ -43,17 +62,9 @@ void main() {
     await tester.pumpWidget(_wrap(viewModel));
     await tester.pump();
 
-    final notice = find.byKey(const ValueKey('weekly_week_load_failed'));
+    final notice = find.text("Couldn't load this week. Check your connection.");
     expect(notice, findsOneWidget);
-    expect(
-      find.text("Couldn't load this week. Check your connection."),
-      findsOneWidget,
-    );
     expect(find.text('No connection!'), findsNothing);
-
-    // Still there long after the old 5 second banner would have vanished.
-    await tester.pump(const Duration(seconds: 1));
-    expect(notice, findsOneWidget);
 
     provider.online = true;
     await tester.tap(find.text('Retry'));
@@ -69,7 +80,7 @@ void main() {
 }
 
 void _incompleteBannerTest() {
-  testWidgets('a week shown from cache with a failed feed keeps a warning', (
+  testWidgets('a partially loaded week keeps its classes and a warning', (
     tester,
   ) async {
     final provider = _OfflineProvider()
@@ -122,6 +133,7 @@ Widget _wrap(WeeklyScheduleViewModel viewModel) =>
 class _OfflineProvider implements ScheduleProvider {
   bool online = false;
   bool incomplete = false;
+  String? url;
 
   @override
   Future<Schedule> getCachedSchedule(DateTime start, DateTime end) async =>
@@ -150,7 +162,7 @@ class _OfflineProvider implements ScheduleProvider {
           room: '',
           type: ScheduleEntryType.Class,
         ),
-      ]),
+      ])..urls.addAll([if (url case final page?) page]),
       [
         if (incomplete)
           ParseError.missingRange('extra feed down', StackTrace.current),

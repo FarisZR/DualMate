@@ -462,8 +462,6 @@ class ScheduleWidget extends StatelessWidget {
     var i = 0;
 
     var loopEnd = toStartOfDay(tomorrow(displayEnd));
-    // Only enlarged text can outgrow the fixed label row; skip the extra
-    // layout pass at the default size.
     final fitLabels = MediaQuery.textScalerOf(context).scale(1) > 1.0;
 
     for (
@@ -487,8 +485,6 @@ class ScheduleWidget extends StatelessWidget {
               layoutProfile.dayLabelHorizontalPadding,
               0,
             ),
-            // Large font sizes shrink the labels to their row instead of
-            // overflowing into the first hour.
             child: _fitIf(
               fitLabels,
               Column(

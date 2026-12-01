@@ -87,17 +87,9 @@ class ScheduleSourceProvider {
     if (_configurationRevision != snapshot.revision) _sourceGeneration++;
     _configurationRevision = snapshot.revision;
     timetables = snapshot.sources;
-    // Only an unusable main timetable makes the schedule unusable. An extra
-    // timetable that cannot be built (e.g. a mistyped link) is left out so it
-    // cannot hide the classes of the healthy ones.
-    final usableSources = {
-      for (final entry in sources.entries)
-        if (entry.value is! InvalidScheduleSource) entry.key: entry.value,
-    };
-    _currentScheduleSource =
-        sources.isEmpty || sources.values.first is InvalidScheduleSource
+    _currentScheduleSource = sources.isEmpty || !sources.values.first.canQuery()
         ? InvalidScheduleSource()
-        : _performanceFixtureSource ?? CombinedScheduleSource(usableSources);
+        : _performanceFixtureSource ?? CombinedScheduleSource(sources);
     _currentScheduleSourceType = timetables.isEmpty
         ? ScheduleSourceType.None
         : timetables.first.type;
@@ -129,8 +121,7 @@ class ScheduleSourceProvider {
   }
 
   Future<ScheduleSource> _scheduleSourceFromIcalUrl(String url) async {
-    var ical = IcalScheduleSource();
-    ical.setIcalUrl(url);
+    final ical = IcalScheduleSource(url);
 
     if (ical.canQuery()) {
       ScheduleSource source = ErrorReportScheduleSourceDecorator(ical);

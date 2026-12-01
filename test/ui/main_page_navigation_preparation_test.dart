@@ -180,16 +180,13 @@ void _drawerBackTest() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pump();
 
-    PopScope<Object?> rootPopScope() => tester.widget<PopScope<Object?>>(
-      find.byKey(const ValueKey<String>('main_page_pop_scope')),
-    );
-    expect(rootPopScope().canPop, isTrue);
+    final route = ModalRoute.of(tester.element(find.byType(MainPage)))!;
+    expect(route.popDisposition, RoutePopDisposition.bubble);
 
     await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
     expect(find.byType(Drawer), findsOneWidget);
-    // With predictive back the system only asks the app when it cannot pop.
-    expect(rootPopScope().canPop, isFalse);
+    expect(route.popDisposition, RoutePopDisposition.doNotPop);
 
     final handled = await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -197,7 +194,7 @@ void _drawerBackTest() {
     expect(handled, isTrue);
     expect(find.byType(Drawer), findsNothing);
     expect(find.byType(MainPage), findsOneWidget);
-    expect(rootPopScope().canPop, isTrue);
+    expect(route.popDisposition, RoutePopDisposition.bubble);
     coordinator.dispose();
   });
 }

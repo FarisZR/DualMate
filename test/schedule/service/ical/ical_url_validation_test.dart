@@ -32,17 +32,17 @@ void main() {
 
   test('webcal links are fetched over https', () {
     expect(
-      IcalScheduleSource.httpUrlFor('webcal://example.com/a.ics?x=1'),
-      'https://example.com/a.ics?x=1',
+      IcalScheduleSource.requestUriFor('webcal://example.com/a.ics?x=1'),
+      Uri.parse('https://example.com/a.ics?x=1'),
     );
     expect(
-      IcalScheduleSource.httpUrlFor('https://example.com/a.ics'),
-      'https://example.com/a.ics',
+      IcalScheduleSource.requestUriFor('https://example.com/a.ics'),
+      Uri.parse('https://example.com/a.ics'),
     );
   });
 
   test('an invalid stored link cannot be queried', () {
-    final source = IcalScheduleSource()..setIcalUrl('not-a-calendar');
+    final source = IcalScheduleSource('not-a-calendar');
     expect(source.canQuery(), isFalse);
   });
 }

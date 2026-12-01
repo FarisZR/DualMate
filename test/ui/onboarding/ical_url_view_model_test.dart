@@ -15,7 +15,6 @@ void main() {
     viewModel.setUrl(' webcal://example.com/calendar.ics ');
     expect(viewModel.isValid, isTrue);
     expect(viewModel.urlHasError, isFalse);
-    // The field keeps the raw input; only validation and saving trim it.
     expect(viewModel.url, ' webcal://example.com/calendar.ics ');
   });
 

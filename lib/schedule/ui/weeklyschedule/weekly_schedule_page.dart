@@ -27,18 +27,6 @@ import 'package:url_launcher/url_launcher.dart';
 class WeeklySchedulePage extends StatefulWidget {
   const WeeklySchedulePage({super.key});
 
-  /// The page a student can open to check the timetable themselves, if any.
-  @visibleForTesting
-  static Uri? browserUrlFor(String? url) {
-    if (url == null) return null;
-    final uri = Uri.tryParse(url.trim());
-    if (uri == null || uri.host.isEmpty) return null;
-    return switch (uri.scheme.toLowerCase()) {
-      'http' || 'https' => uri,
-      _ => null,
-    };
-  }
-
   @override
   State<WeeklySchedulePage> createState() => _WeeklySchedulePageState();
 }
@@ -89,6 +77,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     WidgetNavigationPayloadStore.instance.removeListener(_handleWidgetPayload);
+    if (_didBindViewModel) viewModel.setQueryFailedCallback(null);
     _weekPageController.dispose();
     super.dispose();
   }
@@ -110,15 +99,14 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     }
   }
 
-  void _showQueryFailedSnackBar() {
+  void _showQueryFailedSnackBar(DateTime weekStart, String? url) {
     if (!mounted) return;
     final strings = L.of(context);
-    final browserUrl = WeeklySchedulePage.browserUrlFor(viewModel.scheduleUrl);
+    final browserUrl = _browserUrlFor(url);
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
-        key: const ValueKey<String>('weekly_schedule_incomplete_snackbar'),
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -128,13 +116,13 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                   ? strings.scheduleQueryIncompleteMessage
                   : strings.scheduleQueryFailedMessage,
             ),
-            // Only offer the browser when there is a page to open.
             if (browserUrl != null)
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
                   child: Text(strings.scheduleQueryFailedOpenInBrowser),
                   onPressed: () {
+                    if (viewModel.currentDateStart != weekStart) return;
                     unawaited(
                       launchUrl(
                         browserUrl,
@@ -148,11 +136,22 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
         ),
         action: SnackBarAction(
           label: strings.scheduleRetry,
-          onPressed: () => unawaited(viewModel.retryVisibleWeek()),
+          onPressed: () {
+            if (viewModel.currentDateStart == weekStart) {
+              unawaited(viewModel.retryVisibleWeek());
+            }
+          },
         ),
         duration: const Duration(seconds: 15),
       ),
     );
+  }
+
+  Uri? _browserUrlFor(String? url) {
+    if (url == null) return null;
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || uri.host.isEmpty) return null;
+    return uri.scheme == 'http' || uri.scheme == 'https' ? uri : null;
   }
 
   @override
@@ -383,7 +382,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                         ),
                         PropertyChangeConsumer<WeeklyScheduleViewModel, String>(
                           properties: const [
-                            'visibleWeekIncomplete',
+                            WeeklyScheduleViewModel.visibleWeekNoticeProperty,
                             'isUpdating',
                           ],
                           builder:
@@ -438,7 +437,8 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                                 String
                               >(
                                 properties: const [
-                                  'visibleWeekLoadFailed',
+                                  WeeklyScheduleViewModel
+                                      .visibleWeekNoticeProperty,
                                   'isUpdating',
                                 ],
                                 builder:
@@ -563,7 +563,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
         );
       },
     );
-    // Only wrap when needed so the default size keeps the widget tree as is.
     if (MediaQuery.textScalerOf(context).scale(1) <= _maxGridTextScale) {
       return grid;
     }
@@ -766,22 +765,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     if (_pagerInitialized) return;
 
     _pagerInitialized = true;
-    try {
-      _anchorWeekStart = _normalizeWeekStart(viewModel.currentDateStart);
-    } catch (error, trace) {
-      developer.log(
-        'Weekly pager init fallback to current date',
-        name: 'weekly_schedule_page',
-        error: error,
-        stackTrace: trace,
-      );
-      _anchorWeekStart = _normalizeWeekStart(viewModel.now);
-    }
-    _currentPageIndex = _pageIndexForWeek(_anchorWeekStart);
-
-    if (_weekPageController.hasClients) {
-      _weekPageController.jumpToPage(_currentPageIndex);
-    }
+    _anchorWeekStart = _normalizeWeekStart(viewModel.currentDateStart);
   }
 
   DateTime _normalizeWeekStart(DateTime date) {
@@ -857,7 +841,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
 
     if (compactPhone) {
       return _AxisLayoutMetrics(
-        // Label plus its 2px side padding.
         axisWidth: max(46, labelWidth + 4),
         dayLabelsHeight: 52,
         compactPhone: true,
@@ -1054,7 +1037,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       properties: const [
         'updateFailed',
         'initializeFailed',
-        'visibleWeekLoadFailed',
+        WeeklyScheduleViewModel.visibleWeekNoticeProperty,
       ],
       builder:
           (
@@ -1062,7 +1045,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
             WeeklyScheduleViewModel? model,
             Set<String>? properties,
           ) => ErrorDisplay(
-            // The week notice already explains a failed empty week.
             show:
                 !(model?.visibleWeekLoadFailed ?? false) &&
                 ((model?.updateFailed ?? false) ||
@@ -1072,8 +1054,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   }
 }
 
-/// Classes are shown, but a timetable could not be read, so some may be
-/// missing. Stays until a complete load or the student leaves the week.
 class _WeekIncompleteBanner extends StatelessWidget {
   final bool isRetrying;
   final Future<void> Function() onRetry;
@@ -1138,7 +1118,6 @@ class _WeekLoadFailedNotice extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
         child: Card(
-          key: const ValueKey<String>('weekly_week_load_failed'),
           elevation: 0,
           color: theme.colorScheme.surfaceContainerHigh,
           child: Padding(

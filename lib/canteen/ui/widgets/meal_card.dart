@@ -5,6 +5,8 @@ import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+final _choiceCategory = RegExp(r'Wahlessen\s*(\d)');
+
 class MealCard extends StatelessWidget {
   static final Map<String, NumberFormat> _priceFormatters =
       <String, NumberFormat>{};
@@ -15,6 +17,7 @@ class MealCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasNotes = meal.notes.isNotEmpty;
     final locale = L.of(context).locale.toString();
     final priceFormatter = _priceFormatters.putIfAbsent(
       locale,
@@ -31,12 +34,9 @@ class MealCard extends StatelessWidget {
       color: cardColor,
       clipBehavior: Clip.antiAlias,
       child: Semantics(
-        onTapHint: meal.notes.isEmpty
-            ? null
-            : L.of(context).canteenMealDetailsHint,
+        onTapHint: hasNotes ? L.of(context).canteenMealDetailsHint : null,
         child: InkWell(
-          // The card shows a short summary; the sheet lists every allergen.
-          onTap: meal.notes.isEmpty ? null : () => _showDetails(context),
+          onTap: hasNotes ? () => _showDetails(context) : null,
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -57,7 +57,7 @@ class MealCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            localizedMealCategory(context, meal.category),
+                            _localizedMealCategory(context, meal.category),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
@@ -72,7 +72,7 @@ class MealCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (meal.notes.isNotEmpty) ...[
+                if (hasNotes) ...[
                   const SizedBox(height: 12),
                   Text(
                     _notesText(),
@@ -95,24 +95,21 @@ class MealCard extends StatelessWidget {
       useRootNavigator: true,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (context) => MealDetailsSheet(meal: meal),
+      builder: (context) => _MealDetailsSheet(meal: meal),
     );
   }
 
   String _notesText() {
-    var notes = meal.notes.take(4).toList();
-    var text = notes.join(" · ");
-    if (meal.notes.length > notes.length) {
-      text = "$text · …";
-    }
-    return text;
+    const previewLength = 4;
+    final preview = meal.notes.take(previewLength).join(' · ');
+    return meal.notes.length > previewLength ? '$preview · …' : preview;
   }
 }
 
 /// "Wahlessen 1" is shown as the localized "Choice 1"; other categories keep
 /// the canteen's wording.
-String localizedMealCategory(BuildContext context, String category) {
-  var match = RegExp(r"Wahlessen\s*(\d)").firstMatch(category);
+String _localizedMealCategory(BuildContext context, String category) {
+  final match = _choiceCategory.firstMatch(category);
   if (match != null) {
     return L
         .of(context)
@@ -123,12 +120,10 @@ String localizedMealCategory(BuildContext context, String category) {
   return category;
 }
 
-/// Every allergen and additive of a meal, with the canteen's code legend
-/// where one is known.
-class MealDetailsSheet extends StatelessWidget {
+class _MealDetailsSheet extends StatelessWidget {
   final Meal meal;
 
-  const MealDetailsSheet({super.key, required this.meal});
+  const _MealDetailsSheet({required this.meal});
 
   @override
   Widget build(BuildContext context) {
@@ -146,23 +141,25 @@ class MealDetailsSheet extends StatelessWidget {
             Text(meal.name, style: theme.textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
-              localizedMealCategory(context, meal.category),
+              _localizedMealCategory(context, meal.category),
               style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 24),
             Text(l.canteenMealNotesTitle, style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            for (final note in meal.notes)
+            for (final (note, name) in meal.notes.map(
+              (note) => (note, AllergenLegend.resolve(note)),
+            ))
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 dense: true,
-                leading: AllergenLegend.resolve(note) == null
+                leading: name == null
                     ? null
                     : SizedBox(
                         width: 40,
                         child: Text(note, style: theme.textTheme.labelLarge),
                       ),
-                title: Text(AllergenLegend.resolve(note) ?? note),
+                title: Text(name ?? note),
               ),
           ],
         ),

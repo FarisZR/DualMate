@@ -5,6 +5,7 @@ import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/combined_schedule_source.dart';
+import 'package:dualmate/schedule/service/invalid_schedule_source.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:fake_async/fake_async.dart';
@@ -26,22 +27,6 @@ void main() {
     expect(first.cancelled, isTrue);
     expect(second.cancelled, isTrue);
   });
-  test('identical lessons retain independent source identity', () async {
-    final combined = CombinedScheduleSource({'b4': _Source(), 'b6': _Source()});
-    final result = await combined.querySchedule(DateTime(2026), DateTime(2027));
-    expect(result.schedule.entries.map((e) => e.sourceIdentity), ['b4', 'b6']);
-    expect(
-      result.schedule.entries[0].equalsWithIdIgnored(
-        result.schedule.entries[1],
-      ),
-      isFalse,
-    );
-    expect(
-      result.schedule.entries[0].copyWith(title: 'Changed').sourceIdentity,
-      'b4',
-    );
-  });
-
   test(
     'duplicate events are collapsed inside each source while URLs survive',
     () async {
@@ -65,40 +50,24 @@ void main() {
     },
   );
 
-  test(
-    'one failed source yields an incomplete result with the healthy entries',
-    () async {
-      final combined = CombinedScheduleSource({
-        'b4': _Source(),
-        'b6': _Source(fail: true),
-      });
-      final result = await combined.querySchedule(
-        DateTime(2026),
-        DateTime(2027),
-      );
-      expect(result.schedule.entries.map((e) => e.sourceIdentity), ['b4']);
-      // Incomplete results are never persisted, so the failed source's
-      // offline cache cannot be overwritten.
-      expect(result.isComplete, isFalse);
-      expect(result.failedSourceIdentities, {'b6'});
-    },
-  );
-
-  test(
-    'a dropped socket on an additional source keeps the main source',
-    () async {
+  for (final (name, failure) in [
+    ('a typed query failure', _Source(fail: true)),
+    ('a dropped socket', _Source(throwSocket: true)),
+  ]) {
+    test('$name leaves the healthy entries visible', () async {
       final combined = CombinedScheduleSource({
         'main': _Source(),
-        'extra': _Source(throwSocket: true),
+        'extra': failure,
       });
       final result = await combined.querySchedule(
         DateTime(2026),
         DateTime(2027),
       );
       expect(result.schedule.entries.single.sourceIdentity, 'main');
+      expect(result.isComplete, isFalse);
       expect(result.failedSourceIdentities, {'extra'});
-    },
-  );
+    });
+  }
 
   test('parse errors are attributed to their source', () async {
     final combined = CombinedScheduleSource({
@@ -115,7 +84,7 @@ void main() {
       final combined = CombinedScheduleSource({
         'main': _Source(),
         'extra': stalled,
-      }, perSourceTimeout: const Duration(seconds: 45));
+      });
       ScheduleQueryResult? result;
       combined
           .querySchedule(DateTime(2026), DateTime(2027), CancellationToken())
@@ -130,6 +99,26 @@ void main() {
       expect(stalled.cancelled, isTrue);
     });
   });
+
+  test(
+    'an invalid extra source does not impose a deadline on the main one',
+    () {
+      fakeAsync((async) {
+        final combined = CombinedScheduleSource({
+          'main': _Source(delay: const Duration(seconds: 60)),
+          'extra': InvalidScheduleSource(),
+        });
+        ScheduleQueryResult? result;
+        combined.querySchedule(DateTime(2026), DateTime(2027)).then((value) {
+          result = value;
+        });
+        async.elapse(const Duration(seconds: 61));
+
+        expect(result?.schedule.entries.single.sourceIdentity, 'main');
+        expect(result?.failedSourceIdentities, {'extra'});
+      });
+    },
+  );
 
   test('every source failing still fails the query', () async {
     final combined = CombinedScheduleSource({
@@ -167,11 +156,13 @@ class _Source implements ScheduleSource {
   final bool duplicate;
   final bool throwSocket;
   final bool incomplete;
+  final Duration delay;
   _Source({
     this.fail = false,
     this.duplicate = false,
     this.throwSocket = false,
     this.incomplete = false,
+    this.delay = Duration.zero,
   });
   @override
   bool canQuery() => true;
@@ -181,6 +172,7 @@ class _Source implements ScheduleSource {
     DateTime to, [
     CancellationToken? token,
   ]) async {
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
     if (fail) throw ScheduleQueryFailedException('offline');
     if (throwSocket) {
       throw const SocketException('Connection closed before headers');
