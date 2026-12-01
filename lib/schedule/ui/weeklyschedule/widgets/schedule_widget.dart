@@ -406,9 +406,8 @@ class ScheduleWidget extends StatelessWidget {
   }
 
   int calculateDisplayedDays() {
-    var startEndDifference = toStartOfDay(
-      displayEnd,
-    ).difference(toStartOfDay(displayStart));
+    var startEndDifference = toStartOfDay(displayEnd)
+        .difference(toStartOfDay(displayStart));
 
     var days = startEndDifference.inDays + 1;
 
@@ -485,67 +484,71 @@ class ScheduleWidget extends StatelessWidget {
               layoutProfile.dayLabelHorizontalPadding,
               0,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Text(
-                  formatters.dayShort.format(columnDate).toUpperCase(),
-                  style: textStyleScheduleWidgetColumnTitleDay(
-                    context,
-                  ).copyWith(letterSpacing: 0.6),
-                ),
-                const SizedBox(height: 2),
-                if (layoutProfile.compactPhone)
+            // Large font sizes shrink the labels to their row instead of
+            // overflowing into the first hour.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
                   Text(
-                    '$dayNumber $monthShort',
-                    maxLines: 1,
-                    overflow: TextOverflow.clip,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: isToday
-                          ? Theme.of(context).colorScheme.primary
-                          : Theme.of(context).textTheme.bodySmall?.color
-                                ?.withValues(alpha: 0.86),
-                      fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                  )
-                else ...[
-                  if (isToday)
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primary,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Text(
-                        dayNumber,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              color: Theme.of(context).colorScheme.onPrimary,
-                              fontWeight: FontWeight.w700,
-                              height: 1.0,
-                            ),
+                    formatters.dayShort.format(columnDate).toUpperCase(),
+                    style: textStyleScheduleWidgetColumnTitleDay(context)
+                        .copyWith(letterSpacing: 0.6),
+                  ),
+                  const SizedBox(height: 2),
+                  if (layoutProfile.compactPhone)
+                    Text(
+                      '$dayNumber $monthShort',
+                      maxLines: 1,
+                      overflow: TextOverflow.clip,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: isToday
+                            ? Theme.of(context).colorScheme.primary
+                            : Theme.of(context).textTheme.bodySmall?.color
+                                  ?.withValues(alpha: 0.86),
+                        fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
                       ),
                     )
-                  else
+                  else ...[
+                    if (isToday)
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.primary,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          dayNumber,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: Theme.of(context).colorScheme.onPrimary,
+                                fontWeight: FontWeight.w700,
+                                height: 1.0,
+                              ),
+                        ),
+                      )
+                    else
+                      Text(
+                        dayNumber,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          height: 1.0,
+                        ),
+                      ),
+                    const SizedBox(height: 1),
                     Text(
-                      dayNumber,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        height: 1.0,
+                      monthShort,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: Theme.of(context).textTheme.labelSmall?.color
+                            ?.withValues(alpha: 0.8),
                       ),
                     ),
-                  const SizedBox(height: 1),
-                  Text(
-                    monthShort,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(
-                        context,
-                      ).textTheme.labelSmall?.color?.withValues(alpha: 0.8),
-                    ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

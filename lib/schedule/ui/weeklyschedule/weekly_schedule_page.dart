@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'dart:developer' as developer;
 
 import 'package:dualmate/common/i18n/localizations.dart';
@@ -17,7 +18,7 @@ import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_widget.dart
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:kiwi/kiwi.dart';
 import 'package:property_change_notifier/property_change_notifier.dart';
 import 'package:provider/provider.dart';
@@ -512,26 +513,33 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     final targetViewport = _isPagerScrolling ? _lockedViewport! : modelViewport;
     final displayedDays = _resolveDisplayedDays(model);
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final axisMetrics = _resolveAxisLayoutMetrics(
-          constraints.maxWidth,
-          displayedDays,
-        );
+    // The week grid packs up to seven days into a phone's width. Very large
+    // font sizes would break class names mid-word, so the grid caps scaling;
+    // tapping a class opens its details at the student's full text size.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: _maxGridTextScale,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final axisMetrics = _resolveAxisLayoutMetrics(
+            context,
+            constraints.maxWidth,
+            displayedDays,
+          );
 
-        return _AnimatedWeeklyViewport(
-          targetViewport: targetViewport,
-          axisMetrics: axisMetrics,
-          pagerBuilder: (context, viewportListenable) {
-            return _buildWeeklyPager(
-              context,
-              model,
-              viewportListenable,
-              targetViewport,
-            );
-          },
-        );
-      },
+          return _AnimatedWeeklyViewport(
+            targetViewport: targetViewport,
+            axisMetrics: axisMetrics,
+            pagerBuilder: (context, viewportListenable) {
+              return _buildWeeklyPager(
+                context,
+                model,
+                viewportListenable,
+                targetViewport,
+              );
+            },
+          );
+        },
+      ),
     );
   }
 
@@ -775,7 +783,38 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     return days;
   }
 
-  _AxisLayoutMetrics _resolveAxisLayoutMetrics(double totalWidth, int days) {
+  static const double _maxGridTextScale = 1.3;
+  static double? _cachedHourLabelWidth;
+  static Object? _cachedHourLabelKey;
+
+  /// Width of the widest hour label at the current text scale, so "10:00"
+  /// never wraps onto a second line.
+  static double _hourLabelWidth(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyMedium;
+    final scaler = MediaQuery.textScalerOf(context);
+    final key = (style, scaler);
+    if (_cachedHourLabelKey == key && _cachedHourLabelWidth != null) {
+      return _cachedHourLabelWidth!;
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: '23:00', style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    _cachedHourLabelKey = key;
+    _cachedHourLabelWidth = width;
+    return width;
+  }
+
+  _AxisLayoutMetrics _resolveAxisLayoutMetrics(
+    BuildContext context,
+    double totalWidth,
+    int days,
+  ) {
+    final labelWidth = _hourLabelWidth(context);
     final pagerWidth = (totalWidth - _defaultWideAxisWidth).clamp(
       0.0,
       double.infinity,
@@ -787,15 +826,16 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     );
 
     if (compactPhone) {
-      return const _AxisLayoutMetrics(
-        axisWidth: 46,
+      return _AxisLayoutMetrics(
+        // Label plus its 2px side padding.
+        axisWidth: max(46, labelWidth + 4),
         dayLabelsHeight: 52,
         compactPhone: true,
       );
     }
 
-    return const _AxisLayoutMetrics(
-      axisWidth: 54,
+    return _AxisLayoutMetrics(
+      axisWidth: max(54, labelWidth + 8),
       dayLabelsHeight: 72,
       compactPhone: false,
     );
@@ -1375,6 +1415,9 @@ class _FixedHourAxis extends StatelessWidget {
                       : const EdgeInsets.fromLTRB(4, 4, 4, 8),
                   child: Text(
                     '$hour:00',
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
                     style: Theme.of(context).textTheme.bodyMedium
                         ?.copyWith(color: textColor),
                   ),

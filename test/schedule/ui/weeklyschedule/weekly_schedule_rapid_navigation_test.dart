@@ -9,6 +9,7 @@ import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/schedule/ui/viewmodels/weekly_schedule_view_model.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/weekly_schedule_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -20,58 +21,52 @@ void main() {
     Duration(milliseconds: 150),
     Duration(milliseconds: 400),
   ]) {
-    testWidgets(
-      'rapid next taps keep header, model and grid on one week '
-      '(cache delay ${cacheDelay.inMilliseconds}ms)',
-      (tester) async {
-        final now = DateTime(2026, 12, 1, 10);
-        final viewModel = WeeklyScheduleViewModel(
-          _DelayedScheduleProvider(
-            <ScheduleEntry>[
-              for (var week = 0; week < 8; week++)
-                _entry(DateTime(2026, 11, 30 + week * 7), 'WEEK_$week'),
-            ],
-            cacheDelay,
-          ),
-          _FakeScheduleSourceProvider(),
-          nowProvider: () => now,
-        );
-        await tester.runAsync(
-          () => viewModel.updateSchedule(
-            DateTime(2026, 11, 30),
-            DateTime(2026, 12, 7),
-            force: true,
-          ),
-        );
+    testWidgets('rapid next taps keep header, model and grid on one week '
+        '(cache delay ${cacheDelay.inMilliseconds}ms)', (tester) async {
+      final now = DateTime(2026, 12, 1, 10);
+      final viewModel = WeeklyScheduleViewModel(
+        _DelayedScheduleProvider(<ScheduleEntry>[
+          for (var week = 0; week < 8; week++)
+            _entry(DateTime(2026, 11, 30 + week * 7), 'WEEK_$week'),
+        ], cacheDelay),
+        _FakeScheduleSourceProvider(),
+        nowProvider: () => now,
+      );
+      await tester.runAsync(
+        () => viewModel.updateSchedule(
+          DateTime(2026, 11, 30),
+          DateTime(2026, 12, 7),
+          force: true,
+        ),
+      );
 
-        await tester.pumpWidget(_wrapWithApp(viewModel));
-        await tester.pump();
+      await tester.pumpWidget(_wrapWithApp(viewModel));
+      await tester.pump();
 
-        for (var tap = 0; tap < 5; tap++) {
-          await tester.tap(find.byTooltip('Next week'));
-          await _pumpFrames(tester, const Duration(milliseconds: 280));
-        }
-        await tester.pumpAndSettle();
-        await tester.pump(const Duration(seconds: 1));
-        await tester.pumpAndSettle();
+      for (var tap = 0; tap < 5; tap++) {
+        await tester.tap(find.byTooltip('Next week'));
+        await _pumpFrames(tester, const Duration(milliseconds: 280));
+      }
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
 
-        final pageView = tester.widget<PageView>(
-          find.byKey(const ValueKey<String>('weekly_schedule_page_view')),
-        );
-        final page = pageView.controller!.page!.round();
-        expect(page, 10005);
-        expect(viewModel.currentDateStart, DateTime(2027, 1, 4));
-        expect(find.text('4 Jan - 10 Jan'), findsOneWidget);
-        expect(
-          find.byKey(const ValueKey<String>('weekly_current_week_button')),
-          findsOneWidget,
-        );
+      final pageView = tester.widget<PageView>(
+        find.byKey(const ValueKey<String>('weekly_schedule_page_view')),
+      );
+      final page = pageView.controller!.page!.round();
+      expect(page, 10005);
+      expect(viewModel.currentDateStart, DateTime(2027, 1, 4));
+      expect(find.text('4 Jan - 10 Jan'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('weekly_current_week_button')),
+        findsOneWidget,
+      );
 
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
-        viewModel.dispose();
-      },
-    );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      viewModel.dispose();
+    });
   }
 
   testWidgets(
@@ -107,53 +102,54 @@ void main() {
     },
   );
 
-  testWidgets('deferred initialization does not pull the header back to today', (
-    tester,
-  ) async {
-    final now = DateTime(2026, 12, 1, 10);
-    final viewModel = WeeklyScheduleViewModel(
-      _DelayedScheduleProvider(
-        const <ScheduleEntry>[],
-        const Duration(milliseconds: 60),
-      ),
-      _FakeScheduleSourceProvider(),
-      nowProvider: () => now,
-    );
-    await tester.runAsync(viewModel.prepareCachedSchedule);
+  testWidgets(
+    'deferred initialization does not pull the header back to today',
+    (tester) async {
+      final now = DateTime(2026, 12, 1, 10);
+      final viewModel = WeeklyScheduleViewModel(
+        _DelayedScheduleProvider(
+          const <ScheduleEntry>[],
+          const Duration(milliseconds: 60),
+        ),
+        _FakeScheduleSourceProvider(),
+        nowProvider: () => now,
+      );
+      await tester.runAsync(viewModel.prepareCachedSchedule);
 
-    await tester.pumpWidget(_wrapWithApp(viewModel));
-    await tester.pump();
+      await tester.pumpWidget(_wrapWithApp(viewModel));
+      await tester.pump();
 
-    for (var tap = 0; tap < 5; tap++) {
-      await tester.tap(find.byTooltip('Next week'));
-      await _pumpFrames(tester, const Duration(milliseconds: 280));
-    }
-    await tester.pumpAndSettle();
+      for (var tap = 0; tap < 5; tap++) {
+        await tester.tap(find.byTooltip('Next week'));
+        await _pumpFrames(tester, const Duration(milliseconds: 280));
+      }
+      await tester.pumpAndSettle();
 
-    // Weekly initialization runs at idle priority after the section appears,
-    // so on a slow phone it can land after the student already paged ahead.
-    unawaitedInit(viewModel);
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pumpAndSettle();
+      // Weekly initialization runs at idle priority after the section appears,
+      // so on a slow phone it can land after the student already paged ahead.
+      unawaitedInit(viewModel);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
 
-    final controller = tester
-        .widget<PageView>(
-          find.byKey(const ValueKey<String>('weekly_schedule_page_view')),
-        )
-        .controller!;
-    expect(controller.page!.round(), 10005);
-    expect(viewModel.currentDateStart, DateTime(2027, 1, 4));
-    expect(find.text('4 Jan - 10 Jan'), findsOneWidget);
+      final controller = tester
+          .widget<PageView>(
+            find.byKey(const ValueKey<String>('weekly_schedule_page_view')),
+          )
+          .controller!;
+      expect(controller.page!.round(), 10005);
+      expect(viewModel.currentDateStart, DateTime(2027, 1, 4));
+      expect(find.text('4 Jan - 10 Jan'), findsOneWidget);
 
-    await tester.pump(const Duration(seconds: 9));
-    await tester.pumpAndSettle();
-    expect(viewModel.currentDateStart, DateTime(2027, 1, 4));
-    expect(find.text('4 Jan - 10 Jan'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 9));
+      await tester.pumpAndSettle();
+      expect(viewModel.currentDateStart, DateTime(2027, 1, 4));
+      expect(find.text('4 Jan - 10 Jan'), findsOneWidget);
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    viewModel.dispose();
-  });
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      viewModel.dispose();
+    },
+  );
 
   testWidgets('renders a Sunday class in the week grid', (tester) async {
     final viewModel = WeeklyScheduleViewModel(
@@ -182,14 +178,69 @@ void main() {
     viewModel.dispose();
   });
 
+  testWidgets('largest font size keeps hour labels on one line', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(904, 2316);
+    tester.view.devicePixelRatio = 2.625;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final viewModel = WeeklyScheduleViewModel(
+      _DelayedScheduleProvider(<ScheduleEntry>[
+        _entry(DateTime(2026, 11, 30), 'Theoretische Informatik III'),
+      ], Duration.zero),
+      _FakeScheduleSourceProvider(),
+      nowProvider: () => DateTime(2026, 12, 1, 10),
+    );
+    await tester.runAsync(
+      () => viewModel.updateSchedule(
+        DateTime(2026, 11, 30),
+        DateTime(2026, 12, 7),
+        force: true,
+      ),
+    );
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(344, 882),
+          textScaler: TextScaler.linear(2.0),
+        ),
+        child: _wrapWithApp(viewModel),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final axis = find.byKey(const ValueKey<String>('weekly_fixed_hour_axis'));
+    final label = find.descendant(of: axis, matching: find.text('10:00'));
+    expect(label, findsOneWidget);
+    final paragraph = tester.renderObject<RenderParagraph>(label);
+    // One line of text: wrapping "10:0" / "0" would double the height.
+    expect(
+      paragraph.size.height,
+      lessThan(
+        paragraph.getFullHeightForCaret(const TextPosition(offset: 0)) * 1.5,
+      ),
+    );
+    expect(
+      tester.getSize(axis).width,
+      greaterThanOrEqualTo(paragraph.size.width),
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    viewModel.dispose();
+  });
+
   testWidgets('alternating arrows and swipes settle on one committed week', (
     tester,
   ) async {
     final now = DateTime(2026, 12, 1, 10);
     final viewModel = WeeklyScheduleViewModel(
-      _DelayedScheduleProvider(const <ScheduleEntry>[], const Duration(
-        milliseconds: 120,
-      )),
+      _DelayedScheduleProvider(
+        const <ScheduleEntry>[],
+        const Duration(milliseconds: 120),
+      ),
       _FakeScheduleSourceProvider(),
       nowProvider: () => now,
     );
@@ -197,7 +248,9 @@ void main() {
     await tester.pumpWidget(_wrapWithApp(viewModel));
     await tester.pump();
 
-    final pager = find.byKey(const ValueKey<String>('weekly_schedule_page_view'));
+    final pager = find.byKey(
+      const ValueKey<String>('weekly_schedule_page_view'),
+    );
     await tester.tap(find.byTooltip('Next week'));
     await _pumpFrames(tester, const Duration(milliseconds: 150));
     await tester.fling(pager, const Offset(-420, 0), 1400);
@@ -213,9 +266,11 @@ void main() {
 
     final controller = tester.widget<PageView>(pager).controller!;
     final page = controller.page!.round();
-    final expectedStart = DateTime(2026, 11, 30).add(
-      Duration(days: 7 * (page - 10000)),
-    );
+    final expectedStart = DateTime(
+      2026,
+      11,
+      30,
+    ).add(Duration(days: 7 * (page - 10000)));
     expect(viewModel.currentDateStart, expectedStart);
 
     await tester.pumpWidget(const SizedBox.shrink());
