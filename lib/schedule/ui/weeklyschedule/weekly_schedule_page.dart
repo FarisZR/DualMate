@@ -320,7 +320,11 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
                         PropertyChangeConsumer<WeeklyScheduleViewModel, String>(
-                          properties: const ['weekSchedule', 'now'],
+                          properties: const [
+                            'weekSchedule',
+                            'visibleWeek',
+                            'now',
+                          ],
                           builder:
                               (
                                 BuildContext context,
@@ -330,6 +334,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                                 if (model == null) {
                                   return const SizedBox.shrink();
                                 }
+                                _schedulePagerSyncWithModel(model);
                                 return _buildNavigationHeader(context, model);
                               },
                         ),
@@ -392,7 +397,11 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                                       WeeklyScheduleViewModel,
                                       String
                                     >(
-                                      properties: const ['weekSchedule', 'now'],
+                                      properties: const [
+                                        'weekSchedule',
+                                        'visibleWeek',
+                                        'now',
+                                      ],
                                       builder:
                                           (
                                             BuildContext context,
@@ -543,6 +552,28 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     }
 
     await _openVisibleWeek(targetWeekStart);
+  }
+
+  bool _pagerSyncScheduled = false;
+
+  /// Safety net: the pager and the model's committed week must never disagree
+  /// once navigation settles. If something other than the pager moved the
+  /// model (source change, deferred startup), bring the grid to that week.
+  void _schedulePagerSyncWithModel(WeeklyScheduleViewModel model) {
+    if (_pagerSyncScheduled || !_pagerInitialized) return;
+    if (_pageIndexForWeek(model.currentDateStart) == _currentPageIndex) return;
+    _pagerSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pagerSyncScheduled = false;
+      if (!mounted || _isPagerScrolling || _isApplyingWidgetPayload) return;
+      if (!_weekPageController.hasClients) return;
+      final targetPage = _pageIndexForWeek(viewModel.currentDateStart);
+      final settledPage = (_weekPageController.page ?? _currentPageIndex)
+          .round();
+      if (targetPage == settledPage && targetPage == _currentPageIndex) return;
+      _currentPageIndex = targetPage;
+      _weekPageController.jumpToPage(targetPage);
+    });
   }
 
   void _setPagerScrolling(bool value) {
@@ -827,11 +858,13 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
             ),
             IconButton(
               icon: const Icon(Icons.chevron_left),
+              tooltip: L.of(context).schedulePreviousWeek,
               visualDensity: VisualDensity.compact,
               onPressed: _previousWeek,
             ),
             IconButton(
               icon: const Icon(Icons.chevron_right),
+              tooltip: L.of(context).scheduleNextWeek,
               visualDensity: VisualDensity.compact,
               onPressed: _nextWeek,
             ),

@@ -34,6 +34,8 @@ final en = {
   "scheduleEntryDetailUndo": "Undo",
   "pageWeekOverviewTitle": "Weekly schedule",
   "scheduleBackToCurrentWeek": "Current week",
+  "schedulePreviousWeek": "Previous week",
+  "scheduleNextWeek": "Next week",
   "noConnectionMessage": "No connection!",
   "settingsViewSourceCode": "View the source code on GitHub",
   "settingsPrivacyPolicy": "Privacy policy",

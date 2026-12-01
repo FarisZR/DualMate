@@ -60,6 +60,8 @@ class L {
 
   String get scheduleBackToCurrentWeek =>
       _getValue("scheduleBackToCurrentWeek");
+  String get schedulePreviousWeek => _getValue("schedulePreviousWeek");
+  String get scheduleNextWeek => _getValue("scheduleNextWeek");
 
   String get noConnectionMessage => _getValue("noConnectionMessage");
 

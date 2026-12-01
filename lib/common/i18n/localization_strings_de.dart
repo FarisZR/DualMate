@@ -36,6 +36,8 @@ final de = {
   "scheduleEntryDetailUndo": "Rückgängig",
   "pageWeekOverviewTitle": "Wochenübersicht",
   "scheduleBackToCurrentWeek": "Aktuelle Woche",
+  "schedulePreviousWeek": "Vorherige Woche",
+  "scheduleNextWeek": "Nächste Woche",
   "noConnectionMessage": "Keine Verbindung!",
   "settingsViewSourceCode": "Source code auf GitHub ansehen",
   "settingsPrivacyPolicy": "Datenschutzerklärung",

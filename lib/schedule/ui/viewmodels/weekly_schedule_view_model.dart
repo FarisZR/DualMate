@@ -49,6 +49,16 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
   bool _hasCurrentDateRange = false;
 
+  /// Set once the student picks a week (pager, arrows, Current week, widget).
+  /// From then on only the committed week may drive the visible state, so
+  /// deferred startup work cannot pull the header away from the grid.
+  bool _hasUserSelectedWeek = false;
+
+  /// The week [weekSchedule] belongs to. It can briefly lag behind
+  /// [currentDateStart] while the committed week's cache read is in flight.
+  DateTime? _weekScheduleStart;
+  DateTime? _weekScheduleEnd;
+
   DateTime? clippedDateStart;
   DateTime? clippedDateEnd;
 
@@ -147,18 +157,24 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
   Future<void> prepareCachedSchedule() async {
     if (_isDisposed) return;
+    if (_hasUserSelectedWeek) return;
     final sourceGeneration = _scheduleSourceGeneration;
+    final visibleStateRequestId = _visibleStateRequestId;
     final start = toStartOfDay(toDayOfWeek(now, DateTime.monday));
     final end = toNextWeek(start);
     currentDateStart = start;
     currentDateEnd = end;
 
     final cachedSchedule =
-        _lastCachedSchedule ??
+        _lastCachedScheduleFor(start, end) ??
         await scheduleProvider.getCachedSchedule(start, end);
     if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
-    _applyVisibleSchedule(cachedSchedule, start, end);
-    _lastCachedSchedule = cachedSchedule;
+    _applyVisibleSchedule(
+      cachedSchedule,
+      start,
+      end,
+      visibleStateRequestId: visibleStateRequestId,
+    );
   }
 
   Future<void> initialize() async {
@@ -212,27 +228,36 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       'schedule.open',
       args: {'sourceType': _coarseSourceType()},
       action: (task) async {
-        currentDateStart = toStartOfDay(toDayOfWeek(now, DateTime.monday));
-        currentDateEnd = toNextWeek(currentDateStart);
+        // Initialization is deferred to idle time. If the student already
+        // paged to another week, keep that week instead of snapping back.
+        if (!_hasUserSelectedWeek) {
+          currentDateStart = toStartOfDay(toDayOfWeek(now, DateTime.monday));
+          currentDateEnd = toNextWeek(currentDateStart);
+        }
+        final start = currentDateStart;
+        final end = currentDateEnd;
+        final visibleStateRequestId = _visibleStateRequestId;
         try {
-          if (_lastCachedSchedule != null) {
+          final lastCachedSchedule = _lastCachedScheduleFor(start, end);
+          if (lastCachedSchedule != null) {
             _applyVisibleSchedule(
-              _lastCachedSchedule!,
-              currentDateStart,
-              currentDateEnd,
+              lastCachedSchedule,
+              start,
+              end,
+              visibleStateRequestId: visibleStateRequestId,
             );
           }
           var cachedSchedule = await scheduleProvider.getCachedSchedule(
-            currentDateStart,
-            currentDateEnd,
+            start,
+            end,
           );
           if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
           _applyVisibleSchedule(
             cachedSchedule,
-            currentDateStart,
-            currentDateEnd,
+            start,
+            end,
+            visibleStateRequestId: visibleStateRequestId,
           );
-          _lastCachedSchedule = cachedSchedule;
           _scheduleInitialRefresh();
           ensureUpdateNowTimerRunning();
           _ensureWindowRefreshTimer();
@@ -249,6 +274,37 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         }
       },
     );
+  }
+
+  Schedule? _lastCachedScheduleFor(DateTime start, DateTime end) {
+    final schedule = _lastCachedSchedule;
+    if (schedule == null ||
+        _weekScheduleStart != start ||
+        _weekScheduleEnd != end) {
+      return null;
+    }
+    return schedule;
+  }
+
+  /// Synchronously records the week the student navigated to so the header,
+  /// Current week shortcut and refresh target follow the pager immediately,
+  /// even before that week's cached entries are read.
+  void _commitVisibleWeek(DateTime start, DateTime end) {
+    _hasUserSelectedWeek = true;
+    if (_hasCurrentDateRange &&
+        currentDateStart == start &&
+        currentDateEnd == end) {
+      return;
+    }
+    currentDateStart = start;
+    currentDateEnd = end;
+    _hasCurrentDateRange = true;
+    // A memory-cached week is applied within the same task, which repaints the
+    // header together with the grid. Only announce the week separately when the
+    // cache read has to wait for storage.
+    if (!_memoryWeekCache.containsKey(_windowKey(start, end))) {
+      notifyIfMounted("visibleWeek");
+    }
   }
 
   void _scheduleInitialRefresh() {
@@ -369,8 +425,10 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       initializeFailed = false;
       notifyIfMounted("initializeFailed");
     }
+    final previousScheduleStart = _weekScheduleStart;
     final shouldWarmAdjacent =
-        _hasCurrentDateRange && !isAtSameDay(currentDateStart, start);
+        previousScheduleStart != null &&
+        !isAtSameDay(previousScheduleStart, start);
     weekSchedule = schedule;
     _lastCachedSchedule = schedule;
     if (schedule != null) {
@@ -378,12 +436,11 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     } else {
       _memoryWeekCache.remove(_windowKey(start, end));
     }
-    if (_hasCurrentDateRange) {
-      didUpdateScheduleIntoFuture = currentDateStart.isBefore(start);
-    } else {
-      didUpdateScheduleIntoFuture = false;
-      _hasCurrentDateRange = true;
-    }
+    didUpdateScheduleIntoFuture =
+        previousScheduleStart != null && previousScheduleStart.isBefore(start);
+    _hasCurrentDateRange = true;
+    _weekScheduleStart = start;
+    _weekScheduleEnd = end;
     currentDateStart = start;
     currentDateEnd = end;
     _evictDistantWindowData(start);
@@ -461,6 +518,12 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         visibleStateRequestId != _visibleStateRequestId) {
       return;
     }
+    if (_hasUserSelectedWeek &&
+        (currentDateStart != start || currentDateEnd != end)) {
+      // A result for a week the student already left. Applying it would move
+      // the header away from the week the pager shows.
+      return;
+    }
 
     if (_isVisiblePaging) {
       if (currentDateStart != start || currentDateEnd != end) {
@@ -495,6 +558,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   Future nextWeek() async {
     final nextStart = toNextWeek(currentDateStart);
     final nextEnd = toNextWeek(currentDateEnd);
+    _commitVisibleWeek(nextStart, nextEnd);
     await _openWeekFromCache(nextStart, nextEnd);
     await _scheduleVisibleRefreshAfterOpen(nextStart, nextEnd);
   }
@@ -502,15 +566,17 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   Future previousWeek() async {
     final previousStart = toPreviousWeek(currentDateStart);
     final previousEnd = toPreviousWeek(currentDateEnd);
+    _commitVisibleWeek(previousStart, previousEnd);
     await _openWeekFromCache(previousStart, previousEnd);
     await _scheduleVisibleRefreshAfterOpen(previousStart, previousEnd);
   }
 
   Future goToToday() async {
-    currentDateStart = toStartOfDay(toDayOfWeek(now, DateTime.monday));
-    currentDateEnd = toNextWeek(currentDateStart);
-    await _openWeekFromCache(currentDateStart, currentDateEnd);
-    await _scheduleVisibleRefreshAfterOpen(currentDateStart, currentDateEnd);
+    final start = toStartOfDay(toDayOfWeek(now, DateTime.monday));
+    final end = toNextWeek(start);
+    _commitVisibleWeek(start, end);
+    await _openWeekFromCache(start, end);
+    await _scheduleVisibleRefreshAfterOpen(start, end);
   }
 
   Future openWeekContaining(
@@ -519,6 +585,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   }) async {
     final weekStart = toStartOfDay(toDayOfWeek(date, DateTime.monday));
     final weekEnd = toNextWeek(weekStart);
+    if (isCurrentRequest == null || isCurrentRequest()) {
+      _commitVisibleWeek(weekStart, weekEnd);
+    }
     await _openWeekFromCache(
       weekStart,
       weekEnd,
@@ -546,6 +615,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     final weekStart = toStartOfDay(toDayOfWeek(date, DateTime.monday));
     final weekEnd = toNextWeek(weekStart);
     _lockWidgetWeek(weekStart, weekEnd);
+    _commitVisibleWeek(weekStart, weekEnd);
     _updateMutex.cancel();
     _visibleInitialRefreshTimer?.cancel();
     _visibleRefreshDebounce?.cancel();
@@ -1104,7 +1174,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
   bool _needsInitialFetchForWindow(DateTime start, DateTime end) {
     final cacheKey = _windowKey(start, end);
-    final schedule = currentDateStart == start && currentDateEnd == end
+    final schedule = _weekScheduleStart == start && _weekScheduleEnd == end
         ? weekSchedule
         : _memoryWeekCache[cacheKey];
     if (schedule == null || schedule.entries.isNotEmpty) {
@@ -1236,7 +1306,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       return cachedSchedule;
     }
 
-    if (currentDateStart == start && currentDateEnd == end) {
+    if (_weekScheduleStart == start && _weekScheduleEnd == end) {
       return weekSchedule;
     }
     return null;
