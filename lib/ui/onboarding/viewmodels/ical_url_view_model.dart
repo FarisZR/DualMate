@@ -14,7 +14,7 @@ class IcalUrlViewModel extends OnboardingStepViewModel {
   IcalUrlViewModel(this.scheduleSourceProvider);
 
   void setUrl(String url) {
-    _url = url;
+    _url = url.trim();
 
     notifyListeners("url");
 

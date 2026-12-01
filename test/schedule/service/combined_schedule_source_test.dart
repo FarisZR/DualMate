@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
@@ -64,18 +65,53 @@ void main() {
   );
 
   test(
-    'one failed source cannot overwrite the combined offline cache',
+    'one failed source yields an incomplete result with the healthy entries',
     () async {
       final combined = CombinedScheduleSource({
         'b4': _Source(),
         'b6': _Source(fail: true),
       });
-      await expectLater(
-        combined.querySchedule(DateTime(2026), DateTime(2027)),
-        throwsA(isA<ScheduleQueryFailedException>()),
+      final result = await combined.querySchedule(
+        DateTime(2026),
+        DateTime(2027),
       );
+      expect(result.schedule.entries.map((e) => e.sourceIdentity), ['b4']);
+      // Incomplete results are never persisted, so the failed source's
+      // offline cache cannot be overwritten.
+      expect(result.isComplete, isFalse);
+      expect(result.failedSourceIdentities, {'b6'});
     },
   );
+
+  test('a dropped socket on an additional source keeps the main source', () async {
+    final combined = CombinedScheduleSource({
+      'main': _Source(),
+      'extra': _Source(throwSocket: true),
+    });
+    final result = await combined.querySchedule(DateTime(2026), DateTime(2027));
+    expect(result.schedule.entries.single.sourceIdentity, 'main');
+    expect(result.failedSourceIdentities, {'extra'});
+  });
+
+  test('parse errors are attributed to their source', () async {
+    final combined = CombinedScheduleSource({
+      'main': _Source(),
+      'extra': _Source(incomplete: true),
+    });
+    final result = await combined.querySchedule(DateTime(2026), DateTime(2027));
+    expect(result.failedSourceIdentities, {'extra'});
+  });
+
+  test('every source failing still fails the query', () async {
+    final combined = CombinedScheduleSource({
+      'b4': _Source(fail: true),
+      'b6': _Source(throwSocket: true),
+    });
+    await expectLater(
+      combined.querySchedule(DateTime(2026), DateTime(2027)),
+      throwsA(isA<ScheduleQueryFailedException>()),
+    );
+  });
 }
 
 class _WaitingSource implements ScheduleSource {
@@ -100,7 +136,14 @@ class _WaitingSource implements ScheduleSource {
 class _Source implements ScheduleSource {
   final bool fail;
   final bool duplicate;
-  _Source({this.fail = false, this.duplicate = false});
+  final bool throwSocket;
+  final bool incomplete;
+  _Source({
+    this.fail = false,
+    this.duplicate = false,
+    this.throwSocket = false,
+    this.incomplete = false,
+  });
   @override
   bool canQuery() => true;
   @override
@@ -110,6 +153,14 @@ class _Source implements ScheduleSource {
     CancellationToken? token,
   ]) async {
     if (fail) throw ScheduleQueryFailedException('offline');
+    if (throwSocket) {
+      throw const SocketException('Connection closed before headers');
+    }
+    if (incomplete) {
+      return ScheduleQueryResult(Schedule(), [
+        ParseError.missingRange('HTTP 503', StackTrace.current),
+      ]);
+    }
     final schedule = Schedule()
       ..addEntry(
         ScheduleEntry(

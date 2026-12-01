@@ -8,6 +8,7 @@ import 'package:dualmate/schedule/business/schedule_source_identity.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
+import 'package:dualmate/schedule/service/ical/ical_schedule_source.dart';
 import 'package:dualmate/schedule/service/rapla/rapla_schedule_source.dart';
 import 'package:dualmate/schedule/ui/customization/timetable_customization_view_model.dart';
 import 'package:dualmate/schedule/ui/customization/timetable_module_tile.dart';
@@ -571,6 +572,9 @@ class _ConfigureTimetableDialogState extends State<_ConfigureTimetableDialog> {
   String? _validateUrl(String? value) {
     final l = L.of(context);
     final text = value?.trim() ?? '';
+    if (type == ScheduleSourceType.Ical) {
+      return IcalScheduleSource.isValidUrl(text) ? null : l.timetableInvalidUrl;
+    }
     final uri = Uri.tryParse(text);
     if (uri == null ||
         !['http', 'https'].contains(uri.scheme) ||

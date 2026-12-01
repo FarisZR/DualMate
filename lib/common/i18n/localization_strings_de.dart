@@ -268,4 +268,9 @@ final de = {
   "settingsCanteenTitle": "Mensa",
   "settingsSetupCanteenLocation": "Mensa auswählen",
   "canteenPoweredByDhbwApp": "bereitgestellt von dhbw.app",
+  "onboardingIcalUrlInvalid": "Gib einen Kalenderlink ein, der mit https:// oder webcal:// beginnt",
+  "scheduleInvalidSourceBannerMessage": "Dein Stundenplan-Link kann nicht geöffnet werden. Prüfe den Link in deinen Stundenplänen.",
+  "scheduleInvalidSourceFix": "Link prüfen",
+  "scheduleWeekLoadFailed": "Diese Woche konnte nicht geladen werden. Prüfe deine Verbindung.",
+  "scheduleRetry": "Erneut versuchen",
 };

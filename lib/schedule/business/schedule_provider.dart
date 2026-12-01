@@ -201,8 +201,15 @@ class ScheduleProvider {
 
       _reportParseErrors(updatedSchedule.errors);
       if (!updatedSchedule.isComplete) {
+        // Never persist an incomplete fetch: entries missing from a source
+        // that failed are not removals. Show fresh entries from sources that
+        // answered and the last known entries of the ones that did not.
         final cached = await getUnfilteredCachedSchedule(start, end);
-        final fallback = cached.entries.isEmpty ? schedule : cached;
+        final fallback = mergeIncompleteSchedule(
+          fresh: schedule,
+          cached: cached,
+          failedSourceIdentities: updatedSchedule.failedSourceIdentities,
+        );
         return ScheduleQueryResult(
           await _scheduleFilter.filter(fallback),
           updatedSchedule.errors,
@@ -271,6 +278,40 @@ class ScheduleProvider {
       _debugLog('$trace');
       rethrow;
     }
+  }
+
+  /// Combines an incomplete fetch with the offline cache.
+  ///
+  /// When the failed sources are known, fresh entries replace cached ones for
+  /// every healthy source and cached entries are kept for failed sources that
+  /// have any. When the failure cannot be attributed, the cache wins unless it
+  /// is empty.
+  @visibleForTesting
+  static Schedule mergeIncompleteSchedule({
+    required Schedule fresh,
+    required Schedule cached,
+    required Set<String>? failedSourceIdentities,
+  }) {
+    if (failedSourceIdentities == null) {
+      return cached.entries.isEmpty ? fresh : cached;
+    }
+    final cachedSources = {
+      for (final entry in cached.entries) entry.sourceIdentity,
+    };
+    // A failed source keeps its last known entries. Without any, the partial
+    // entries it did return are still better than an empty week.
+    bool keepsCache(String identity) =>
+        failedSourceIdentities.contains(identity) &&
+        cachedSources.contains(identity);
+    final merged = Schedule()..urls.addAll(fresh.urls);
+    for (final entry in fresh.entries) {
+      if (!keepsCache(entry.sourceIdentity)) merged.addEntry(entry);
+    }
+    for (final entry in cached.entries) {
+      if (keepsCache(entry.sourceIdentity)) merged.addEntry(entry);
+    }
+    merged.entries.sort((a, b) => a.start.compareTo(b.start));
+    return merged;
   }
 
   void _reportParseErrors(List<ParseError> errors) {

@@ -62,6 +62,11 @@ class L {
       _getValue("scheduleBackToCurrentWeek");
   String get schedulePreviousWeek => _getValue("schedulePreviousWeek");
   String get scheduleNextWeek => _getValue("scheduleNextWeek");
+  String get onboardingIcalUrlInvalid => _getValue("onboardingIcalUrlInvalid");
+  String get scheduleInvalidSourceBannerMessage => _getValue("scheduleInvalidSourceBannerMessage");
+  String get scheduleInvalidSourceFix => _getValue("scheduleInvalidSourceFix");
+  String get scheduleWeekLoadFailed => _getValue("scheduleWeekLoadFailed");
+  String get scheduleRetry => _getValue("scheduleRetry");
 
   String get noConnectionMessage => _getValue("noConnectionMessage");
 

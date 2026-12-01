@@ -14,7 +14,7 @@ class IcalScheduleSource extends ScheduleSource {
   String _url = "";
 
   void setIcalUrl(String url) {
-    _url = url;
+    _url = url.trim();
   }
 
   @override
@@ -65,7 +65,7 @@ class IcalScheduleSource extends ScheduleSource {
 
   Future<Response> _makeRequest(
       String url, CancellationToken? cancellationToken) async {
-    url = url.replaceAll("webcal://", "https://");
+    url = httpUrlFor(url);
 
     var requestCancellationToken = http.CancellationToken();
     var token = cancellationToken ?? CancellationToken();
@@ -101,13 +101,31 @@ class IcalScheduleSource extends ScheduleSource {
     }
   }
 
-  static bool isValidUrl(String url) {
-    try {
-      Uri.parse(url);
-    } catch (e) {
-      return false;
-    }
+  static const Set<String> supportedSchemes = {
+    'http',
+    'https',
+    'webcal',
+    'webcals',
+  };
 
-    return true;
+  /// A calendar link must name a supported scheme and a host. A typo or an
+  /// incomplete paste (`not-a-calendar`) is rejected instead of being fetched
+  /// and reported as a connection problem.
+  static bool isValidUrl(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null) return false;
+    return supportedSchemes.contains(uri.scheme.toLowerCase()) &&
+        uri.host.isNotEmpty;
+  }
+
+  /// Calendar apps hand out `webcal://` links; they are plain HTTPS feeds.
+  static String httpUrlFor(String url) {
+    final trimmed = url.trim();
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null) return trimmed;
+    return switch (uri.scheme.toLowerCase()) {
+      'webcal' || 'webcals' => uri.replace(scheme: 'https').toString(),
+      _ => trimmed,
+    };
   }
 }

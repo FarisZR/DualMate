@@ -261,4 +261,9 @@ final en = {
   "settingsCanteenTitle": "Canteen",
   "settingsSetupCanteenLocation": "Select canteen",
   "canteenPoweredByDhbwApp": "powered by dhbw.app",
+  "onboardingIcalUrlInvalid": "Enter a calendar link that starts with https:// or webcal://",
+  "scheduleInvalidSourceBannerMessage": "Your timetable link can't be opened. Check the link in your timetables.",
+  "scheduleInvalidSourceFix": "Check link",
+  "scheduleWeekLoadFailed": "Couldn't load this week. Check your connection.",
+  "scheduleRetry": "Retry",
 };
