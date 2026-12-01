@@ -42,7 +42,7 @@ class IcalScheduleSource extends ScheduleSource {
           ),
         ]);
       }
-      var schedule = _icalParser.parseIcal(body);
+      var schedule = _icalParser.parseIcal(body, from: from, to: to);
 
       return ScheduleQueryResult(
         schedule.schedule.trim(from, to),
@@ -64,7 +64,9 @@ class IcalScheduleSource extends ScheduleSource {
   }
 
   Future<Response> _makeRequest(
-      String url, CancellationToken? cancellationToken) async {
+    String url,
+    CancellationToken? cancellationToken,
+  ) async {
     url = httpUrlFor(url);
 
     var requestCancellationToken = http.CancellationToken();

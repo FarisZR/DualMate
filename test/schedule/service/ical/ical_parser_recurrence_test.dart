@@ -1,0 +1,249 @@
+import 'dart:io';
+
+import 'package:dualmate/schedule/model/schedule_entry.dart';
+import 'package:dualmate/schedule/service/ical/ical_parser.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+String _calendar(String events) =>
+    'BEGIN:VCALENDAR\r\nVERSION:2.0\r\n$events\r\nEND:VCALENDAR\r\n';
+
+String _event(List<String> lines) =>
+    ['BEGIN:VEVENT', ...lines, 'END:VEVENT'].join('\r\n');
+
+void main() {
+  final parser = IcalParser();
+
+  group('audit feed', () {
+    late List<ScheduleEntry> entries;
+
+    setUpAll(() async {
+      final ics = await File(
+        '${Directory.current.path}/test/schedule/service/ical/file_resources/qa_audit.ics',
+      ).readAsString();
+      entries = parser
+          .parseIcal(ics, from: DateTime(2026, 11, 1), to: DateTime(2027, 4, 1))
+          .schedule
+          .entries;
+    });
+
+    test('expands the weekly recurring class to all 12 occurrences', () {
+      final recurring = entries
+          .where((e) => e.title == 'QA Recurring Wednesday')
+          .toList();
+      expect(recurring, hasLength(12));
+      expect(
+        recurring.map((e) => e.start.toUtc()),
+        contains(DateTime.utc(2027, 1, 6, 11)),
+      );
+      expect(recurring.last.start.toUtc(), DateTime.utc(2027, 2, 17, 11));
+    });
+
+    test('keeps the date-only workshop', () {
+      final workshop = entries.singleWhere(
+        (e) => e.title == 'QA All-day workshop',
+      );
+      expect(workshop.start, DateTime(2026, 12, 3, 8));
+      expect(workshop.end, DateTime(2026, 12, 3, 18));
+    });
+
+    test('converts UTC events to the device zone', () {
+      final event = entries.singleWhere((e) => e.title == 'QA Tuesday week 0');
+      expect(event.start, DateTime.utc(2026, 12, 1, 9).toLocal());
+      expect(event.end, DateTime.utc(2026, 12, 1, 10).toLocal());
+    });
+  });
+
+  test('a TZID event keeps its wall-clock time in that zone', () {
+    final result = parser.parseIcal(
+      _calendar(
+        _event([
+          'UID:tz@test',
+          'DTSTART;TZID=Europe/Berlin:20260706T090000',
+          'DTEND;TZID="Europe/Berlin":20260706T103000',
+          'SUMMARY:Berlin summer class',
+        ]),
+      ),
+    );
+    final entry = result.schedule.entries.single;
+    // CEST is UTC+2.
+    expect(entry.start, DateTime.utc(2026, 7, 6, 7).toLocal());
+    expect(entry.end, DateTime.utc(2026, 7, 6, 8, 30).toLocal());
+  });
+
+  test('a weekly Berlin class stays at 09:00 across the DST change', () {
+    final result = parser.parseIcal(
+      _calendar(
+        _event([
+          'UID:dst@test',
+          'DTSTART;TZID=Europe/Berlin:20261019T090000',
+          'DTEND;TZID=Europe/Berlin:20261019T100000',
+          'RRULE:FREQ=WEEKLY;COUNT=3',
+          'SUMMARY:Across DST',
+        ]),
+      ),
+    );
+    final utcStarts = result.schedule.entries.map((e) => e.start.toUtc());
+    expect(utcStarts, [
+      DateTime.utc(2026, 10, 19, 7),
+      DateTime.utc(2026, 10, 26, 8),
+      DateTime.utc(2026, 11, 2, 8),
+    ]);
+  });
+
+  test('BYDAY, INTERVAL, UNTIL, EXDATE and overrides are honoured', () {
+    final result = parser.parseIcal(
+      _calendar(
+        [
+          _event([
+            'UID:series@test',
+            'DTSTART:20261130T080000',
+            'DTEND:20261130T093000',
+            'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;UNTIL=20261231T235959',
+            'EXDATE:20261203T080000',
+            'SUMMARY:Lab',
+          ]),
+          _event([
+            'UID:series@test',
+            'RECURRENCE-ID:20261214T080000',
+            'DTSTART:20261214T120000',
+            'DTEND:20261214T133000',
+            'SUMMARY:Lab (moved)',
+          ]),
+          _event([
+            'UID:series@test',
+            'RECURRENCE-ID:20261228T080000',
+            'STATUS:CANCELLED',
+            'DTSTART:20261228T080000',
+            'DTEND:20261228T093000',
+            'SUMMARY:Lab',
+          ]),
+        ].join('\r\n'),
+      ),
+    );
+    final starts = result.schedule.entries.map((e) => e.start).toList()..sort();
+    expect(starts, [
+      DateTime(2026, 11, 30, 8),
+      // Dec 3 excluded, Dec 7/10 skipped by INTERVAL=2.
+      DateTime(2026, 12, 14, 12),
+      DateTime(2026, 12, 17, 8),
+      // Dec 28 cancelled.
+      DateTime(2026, 12, 31, 8),
+    ]);
+    expect(
+      result.schedule.entries
+          .singleWhere((e) => e.start == DateTime(2026, 12, 14, 12))
+          .title,
+      'Lab (moved)',
+    );
+  });
+
+  test('monthly rules with ordinal weekdays and month days', () {
+    final result = parser.parseIcal(
+      _calendar(
+        [
+          _event([
+            'UID:m1@test',
+            'DTSTART:20260105T100000',
+            'DTEND:20260105T110000',
+            'RRULE:FREQ=MONTHLY;BYDAY=1MO;COUNT=3',
+            'SUMMARY:First Monday',
+          ]),
+          _event([
+            'UID:m2@test',
+            'DTSTART:20260131T100000',
+            'DTEND:20260131T110000',
+            'RRULE:FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=3',
+            'SUMMARY:Last day',
+          ]),
+        ].join('\r\n'),
+      ),
+    );
+    List<DateTime> startsOf(String title) => result.schedule.entries
+        .where((e) => e.title == title)
+        .map((e) => e.start)
+        .toList();
+    expect(startsOf('First Monday'), [
+      DateTime(2026, 1, 5, 10),
+      DateTime(2026, 2, 2, 10),
+      DateTime(2026, 3, 2, 10),
+    ]);
+    expect(startsOf('Last day'), [
+      DateTime(2026, 1, 31, 10),
+      DateTime(2026, 2, 28, 10),
+      DateTime(2026, 3, 31, 10),
+    ]);
+  });
+
+  test('open-ended rules only expand within the requested range', () {
+    final result = parser.parseIcal(
+      _calendar(
+        _event([
+          'UID:daily@test',
+          'DTSTART:20200101T090000',
+          'DTEND:20200101T100000',
+          'RRULE:FREQ=DAILY',
+          'SUMMARY:Forever',
+        ]),
+      ),
+      from: DateTime(2026, 12, 7),
+      to: DateTime(2026, 12, 14),
+    );
+    expect(result.schedule.entries, hasLength(7));
+  });
+
+  test('a multi-day all-day event shows on each day', () {
+    final result = parser.parseIcal(
+      _calendar(
+        _event([
+          'UID:conf@test',
+          'DTSTART;VALUE=DATE:20261207',
+          'DTEND;VALUE=DATE:20261210',
+          'SUMMARY:Project days',
+        ]),
+      ),
+    );
+    expect(result.schedule.entries.map((e) => e.start), [
+      DateTime(2026, 12, 7, 8),
+      DateTime(2026, 12, 8, 8),
+      DateTime(2026, 12, 9, 8),
+    ]);
+  });
+
+  test('folded lines, escapes and DURATION are read', () {
+    final result = parser.parseIcal(
+      _calendar(
+        _event([
+          'UID:fold@test',
+          'DTSTART:20261201T090000',
+          'DURATION:PT1H30M',
+          'SUMMARY:Distributed systems\\, networks',
+          ' and more',
+          'LOCATION:Room A\; B',
+          'DESCRIPTION:Line one\\nLine two',
+        ]),
+      ),
+    );
+    final entry = result.schedule.entries.single;
+    expect(entry.title, 'Distributed systems, networksand more');
+    expect(entry.room, 'Room A; B');
+    expect(entry.details, 'Line one\nLine two');
+    expect(entry.end, DateTime(2026, 12, 1, 10, 30));
+  });
+
+  test('a rule that cannot be interpreted is reported, not dropped', () {
+    final result = parser.parseIcal(
+      _calendar(
+        _event([
+          'UID:odd@test',
+          'DTSTART:20261201T090000',
+          'DTEND:20261201T100000',
+          'RRULE:FREQ=MONTHLY;BYSETPOS=-1;BYDAY=MO,TU',
+          'SUMMARY:Odd rule',
+        ]),
+      ),
+    );
+    expect(result.schedule.entries.single.start, DateTime(2026, 12, 1, 9));
+    expect(result.hasError, isTrue);
+    expect(result.isComplete, isTrue);
+  });
+}

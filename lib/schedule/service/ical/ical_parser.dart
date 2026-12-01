@@ -1,110 +1,770 @@
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
+import 'package:timezone/data/latest.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 
 ///
-/// Parses an ICAL file extracts all schedule entries
+/// Parses an iCalendar (RFC 5545) feed into schedule entries.
+///
+/// Supports date-only (all-day) events, UTC and `TZID` times, `DURATION`,
+/// recurring events (`RRULE` with `RDATE`, `EXDATE` and `RECURRENCE-ID`
+/// overrides) and folded or escaped text. Recurring events are expanded within
+/// the optional `[from, to)` range. Events that cannot be fully interpreted
+/// are kept as far as possible and reported as [ParseError]s.
 ///
 class IcalParser {
-  /// Matches a calendar entry. The first group contains the text between
-  /// the BEGIN:VEVENT and END:VEVENT
-  final String calendarEntryRegex = "BEGIN:VEVENT(.*?)END:VEVENT";
+  /// All-day events are shown across the usual teaching day, like Rapla shows
+  /// holidays, so the time grid stays readable.
+  static const int allDayStartHour = 8;
+  static const int allDayEndHour = 18;
 
-  /// Matches a property in the form of:
-  /// KEY:Value
-  /// or:
-  /// DTSTAMP;VALUE=DATE-TIME:20201008T000006Z
-  final String propertyRegex = r"([^;:\n\r\s]+)(;[^:]*)?:(.*)";
+  static const int _maxOccurrencesPerEvent = 2000;
+  static const int _maxPeriodsPerEvent = 5000;
 
-  /// Matches the date time format:
-  /// YYYYMMDDTHHmmss
-  final String dateTimeRegex =
-      "([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})(Z?)";
+  /// Without a requested range, open-ended rules expand this far ahead.
+  static const Duration _defaultExpansionHorizon = Duration(days: 2 * 366);
 
-  ScheduleQueryResult parseIcal(String icalData) {
-    var regex = RegExp(
-      calendarEntryRegex,
-      multiLine: true,
-      unicode: true,
-      dotAll: true,
-    );
+  ScheduleQueryResult parseIcal(
+    String icalData, {
+    DateTime? from,
+    DateTime? to,
+  }) {
+    final errors = <ParseError>[];
+    final events = _readEvents(icalData, errors);
 
-    var matches = regex.allMatches(icalData);
-
-    List<ScheduleEntry> entries = [];
-
-    for (var match in matches) {
-      var rawEntry = match.group(1);
-      if (rawEntry == null) continue;
-      var entry = _parseEntry(rawEntry);
-      if (entry != null) {
-        entries.add(entry);
+    final masters = <String, _IcalEvent>{};
+    final overrides = <String, List<_IcalEvent>>{};
+    final singles = <_IcalEvent>[];
+    for (final event in events) {
+      final uid = event.uid;
+      if (event.recurrenceId != null && uid != null) {
+        overrides.putIfAbsent(uid, () => []).add(event);
+      } else if (event.rrule != null || event.rdates.isNotEmpty) {
+        if (uid == null) {
+          singles.add(event);
+        } else {
+          masters[uid] = event;
+        }
+      } else {
+        singles.add(event);
       }
     }
 
-    return ScheduleQueryResult(
-      Schedule.fromList(entries),
-      [],
-    );
-  }
-
-  ScheduleEntry? _parseEntry(String entryData) {
-    var allProperties = RegExp(
-      propertyRegex,
-      unicode: true,
-    ).allMatches(entryData);
-
-    Map<String, String> properties = {};
-
-    for (var property in allProperties) {
-      var key = property.group(1);
-      if (key == null) continue;
-      properties[key] = property.group(3) ?? "";
+    final entries = <ScheduleEntry>[];
+    for (final event in singles) {
+      if (event.isCancelled) continue;
+      _addEntries(entries, event, event.start!);
     }
 
-    var start = _parseDate(properties["DTSTART"]);
-    var end = _parseDate(properties["DTEND"]);
-    if (start == null || end == null) return null;
+    for (final master in masters.values) {
+      final instances = _expand(master, from, to, errors);
+      final replaced = <int>{};
+      final cancelled = <int>{};
+      for (final override in overrides[master.uid] ?? const <_IcalEvent>[]) {
+        final key = override.recurrenceId!.instantMillis;
+        if (override.isCancelled) {
+          cancelled.add(key);
+        } else {
+          replaced.add(key);
+        }
+      }
+      if (master.isCancelled) continue;
+      for (final start in instances) {
+        final key = start.instantMillis;
+        if (replaced.contains(key) || cancelled.contains(key)) continue;
+        _addEntries(entries, master, start);
+      }
+    }
 
-    return ScheduleEntry(
+    for (final entry in overrides.entries) {
+      for (final override in entry.value) {
+        if (override.isCancelled || override.start == null) continue;
+        _addEntries(entries, override, override.start!);
+      }
+    }
+
+    entries.sort((a, b) => a.start.compareTo(b.start));
+    return ScheduleQueryResult(Schedule.fromList(entries), errors);
+  }
+
+  List<_IcalEvent> _readEvents(String icalData, List<ParseError> errors) {
+    // RFC 5545 3.1: a line break followed by a space or tab continues a line.
+    final unfolded = icalData.replaceAll(RegExp(r'\r?\n[ \t]'), '');
+    final lines = unfolded.split(RegExp(r'\r?\n'));
+
+    final events = <_IcalEvent>[];
+    List<_IcalProperty>? current;
+    var nestedDepth = 0;
+
+    for (final line in lines) {
+      if (line.isEmpty) continue;
+      final upper = line.toUpperCase();
+      if (upper == 'BEGIN:VEVENT') {
+        current = <_IcalProperty>[];
+        nestedDepth = 0;
+        continue;
+      }
+      if (current == null) continue;
+      if (upper == 'END:VEVENT') {
+        final event = _IcalEvent.fromProperties(current, errors);
+        if (event != null) events.add(event);
+        current = null;
+        continue;
+      }
+      // Skip nested components such as VALARM.
+      if (upper.startsWith('BEGIN:')) {
+        nestedDepth++;
+        continue;
+      }
+      if (upper.startsWith('END:')) {
+        if (nestedDepth > 0) nestedDepth--;
+        continue;
+      }
+      if (nestedDepth > 0) continue;
+      final property = _IcalProperty.parse(line);
+      if (property != null) current.add(property);
+    }
+    return events;
+  }
+
+  void _addEntries(
+    List<ScheduleEntry> entries,
+    _IcalEvent event,
+    _IcalTime start,
+  ) {
+    if (start.isDate) {
+      final days = event.allDayLengthInDays;
+      for (var day = 0; day < days; day++) {
+        final date = DateTime(start.year, start.month, start.day + day);
+        entries.add(
+          event.toEntry(
+            DateTime(date.year, date.month, date.day, allDayStartHour),
+            DateTime(date.year, date.month, date.day, allDayEndHour),
+          ),
+        );
+      }
+      return;
+    }
+
+    final startInstant = start.toLocal();
+    final end = event.endFor(start);
+    if (end == null) return;
+    entries.add(event.toEntry(startInstant, end));
+  }
+
+  List<_IcalTime> _expand(
+    _IcalEvent event,
+    DateTime? from,
+    DateTime? to,
+    List<ParseError> errors,
+  ) {
+    final start = event.start!;
+    final rule = event.rrule;
+    final instances = <_IcalTime>[start];
+    final duration = event.durationFor(start);
+
+    if (rule != null) {
+      final parsed = _RecurrenceRule.parse(rule);
+      if (parsed == null) {
+        errors.add(
+          ParseError(
+            'Unsupported recurrence rule for ${event.summary}: $rule',
+            StackTrace.current,
+          ),
+        );
+      } else {
+        final horizonEnd = to ?? start.toLocal().add(_defaultExpansionHorizon);
+        final rangeStart = from?.subtract(duration);
+        instances
+          ..clear()
+          ..addAll(
+            parsed.expand(start, rangeStart: rangeStart, rangeEnd: horizonEnd),
+          );
+      }
+    }
+
+    for (final rdate in event.rdates) {
+      if (!instances.any((i) => i.instantMillis == rdate.instantMillis)) {
+        instances.add(rdate);
+      }
+    }
+    final excluded = {for (final e in event.exdates) e.instantMillis};
+    instances.removeWhere((i) => excluded.contains(i.instantMillis));
+    return instances;
+  }
+}
+
+class _IcalProperty {
+  final String name;
+  final Map<String, String> params;
+  final String value;
+
+  _IcalProperty(this.name, this.params, this.value);
+
+  static _IcalProperty? parse(String line) {
+    var inQuotes = false;
+    var colon = -1;
+    for (var i = 0; i < line.length; i++) {
+      final char = line[i];
+      if (char == '"') inQuotes = !inQuotes;
+      if (char == ':' && !inQuotes) {
+        colon = i;
+        break;
+      }
+    }
+    if (colon <= 0) return null;
+
+    final head = line.substring(0, colon);
+    final value = line.substring(colon + 1);
+    final parts = _splitOutsideQuotes(head, ';');
+    final params = <String, String>{};
+    for (final part in parts.skip(1)) {
+      final eq = part.indexOf('=');
+      if (eq <= 0) continue;
+      var paramValue = part.substring(eq + 1);
+      if (paramValue.length >= 2 &&
+          paramValue.startsWith('"') &&
+          paramValue.endsWith('"')) {
+        paramValue = paramValue.substring(1, paramValue.length - 1);
+      }
+      params[part.substring(0, eq).toUpperCase()] = paramValue;
+    }
+    return _IcalProperty(parts.first.trim().toUpperCase(), params, value);
+  }
+
+  static List<String> _splitOutsideQuotes(String input, String separator) {
+    final parts = <String>[];
+    final buffer = StringBuffer();
+    var inQuotes = false;
+    for (var i = 0; i < input.length; i++) {
+      final char = input[i];
+      if (char == '"') inQuotes = !inQuotes;
+      if (char == separator && !inQuotes) {
+        parts.add(buffer.toString());
+        buffer.clear();
+      } else {
+        buffer.write(char);
+      }
+    }
+    parts.add(buffer.toString());
+    return parts;
+  }
+
+  String get text => value.replaceAllMapped(RegExp(r'\\([nN,;\\])'), (match) {
+    final escaped = match.group(1)!;
+    return escaped == 'n' || escaped == 'N' ? '\n' : escaped;
+  }).trim();
+}
+
+class _IcalEvent {
+  final String? uid;
+  final String summary;
+  final String location;
+  final String description;
+  final _IcalTime? start;
+  final _IcalTime? end;
+  final Duration? duration;
+  final String? rrule;
+  final List<_IcalTime> rdates;
+  final List<_IcalTime> exdates;
+  final _IcalTime? recurrenceId;
+  final bool isCancelled;
+
+  _IcalEvent({
+    required this.uid,
+    required this.summary,
+    required this.location,
+    required this.description,
+    required this.start,
+    required this.end,
+    required this.duration,
+    required this.rrule,
+    required this.rdates,
+    required this.exdates,
+    required this.recurrenceId,
+    required this.isCancelled,
+  });
+
+  static _IcalEvent? fromProperties(
+    List<_IcalProperty> properties,
+    List<ParseError> errors,
+  ) {
+    _IcalProperty? first(String name) {
+      for (final property in properties) {
+        if (property.name == name) return property;
+      }
+      return null;
+    }
+
+    List<_IcalTime> times(String name) => [
+      for (final property in properties.where((p) => p.name == name))
+        for (final value in property.value.split(','))
+          ?_IcalTime.parse(value, property.params),
+    ];
+
+    final summary = first('SUMMARY')?.text ?? '';
+    final startProperty = first('DTSTART');
+    final start = startProperty == null
+        ? null
+        : _IcalTime.parse(startProperty.value, startProperty.params);
+    if (start == null) {
+      errors.add(
+        ParseError(
+          'Event "$summary" has no readable start '
+          '(${startProperty?.value ?? 'missing'})',
+          StackTrace.current,
+        ),
+      );
+      return null;
+    }
+
+    final endProperty = first('DTEND');
+    final durationProperty = first('DURATION');
+    return _IcalEvent(
+      uid: first('UID')?.value.trim(),
+      summary: summary,
+      location: first('LOCATION')?.text ?? '',
+      description: first('DESCRIPTION')?.text ?? '',
       start: start,
-      end: end,
-      room: properties["LOCATION"] ?? "",
-      title: properties["SUMMARY"] ?? "",
-      type: ScheduleEntryType.Class,
-      details: properties["DESCRIPTION"] ?? "",
-      professor: "",
+      end: endProperty == null
+          ? null
+          : _IcalTime.parse(endProperty.value, endProperty.params),
+      duration: durationProperty == null
+          ? null
+          : _parseDuration(durationProperty.value),
+      rrule: first('RRULE')?.value.trim(),
+      rdates: times('RDATE'),
+      exdates: times('EXDATE'),
+      recurrenceId: first('RECURRENCE-ID') == null
+          ? null
+          : _IcalTime.parse(
+              first('RECURRENCE-ID')!.value,
+              first('RECURRENCE-ID')!.params,
+            ),
+      isCancelled: first('STATUS')?.value.trim().toUpperCase() == 'CANCELLED',
     );
   }
 
-  DateTime? _parseDate(String? date) {
-    var match = RegExp(
-      dateTimeRegex,
-      unicode: true,
-    ).firstMatch(date ?? "");
+  /// Length of the original event, applied to every recurrence.
+  Duration durationFor(_IcalTime instanceStart) {
+    final explicit = duration;
+    if (explicit != null) return explicit;
+    final originalStart = start!;
+    final originalEnd = end;
+    if (originalEnd == null) {
+      return originalStart.isDate ? const Duration(days: 1) : Duration.zero;
+    }
+    if (originalStart.isDate || originalEnd.isDate) {
+      return Duration(
+        days: originalEnd.wallDate.difference(originalStart.wallDate).inDays,
+      );
+    }
+    return originalEnd.toLocal().difference(originalStart.toLocal());
+  }
 
-    if (match == null) {
+  DateTime? endFor(_IcalTime instanceStart) {
+    if (end == null && duration == null) return null;
+    final length = durationFor(instanceStart);
+    if (length <= Duration.zero) return null;
+    if (identical(instanceStart, start) && end != null && duration == null) {
+      return end!.toLocal();
+    }
+    return instanceStart.toLocal().add(length);
+  }
+
+  int get allDayLengthInDays {
+    final days = durationFor(start!).inDays;
+    return days < 1 ? 1 : days;
+  }
+
+  ScheduleEntry toEntry(DateTime start, DateTime end) => ScheduleEntry(
+    start: start,
+    end: end,
+    room: location,
+    title: summary,
+    type: ScheduleEntryType.Class,
+    details: description,
+    professor: '',
+  );
+}
+
+Duration? _parseDuration(String value) {
+  final match = RegExp(
+    r'^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$',
+  ).firstMatch(value.trim().toUpperCase());
+  if (match == null) return null;
+  int part(int group) => int.tryParse(match.group(group) ?? '') ?? 0;
+  final duration = Duration(
+    days: part(2) * 7 + part(3),
+    hours: part(4),
+    minutes: part(5),
+    seconds: part(6),
+  );
+  return match.group(1) == '-' ? -duration : duration;
+}
+
+enum _ZoneKind { floating, utc, named }
+
+/// A DATE or DATE-TIME value with its wall-clock fields and zone.
+///
+/// Recurrences are computed on the wall clock (in [wall], stored as UTC only to
+/// avoid DST arithmetic) and converted to an instant afterwards, so a weekly
+/// 09:00 class in `Europe/Berlin` stays at 09:00 across DST changes.
+class _IcalTime {
+  final DateTime wall;
+  final bool isDate;
+  final _ZoneKind zone;
+  final tz.Location? location;
+
+  _IcalTime(
+    this.wall, {
+    required this.isDate,
+    required this.zone,
+    this.location,
+  });
+
+  int get year => wall.year;
+  int get month => wall.month;
+  int get day => wall.day;
+
+  DateTime get wallDate => DateTime.utc(wall.year, wall.month, wall.day);
+
+  _IcalTime withWall(DateTime nextWall) =>
+      _IcalTime(nextWall, isDate: isDate, zone: zone, location: location);
+
+  static final RegExp _pattern = RegExp(
+    r'^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$',
+  );
+
+  static _IcalTime? parse(String value, Map<String, String> params) {
+    final match = _pattern.firstMatch(value.trim().toUpperCase());
+    if (match == null) return null;
+    int part(int group) => int.parse(match.group(group)!);
+
+    final isDate = match.group(4) == null;
+    final wall = isDate
+        ? DateTime.utc(part(1), part(2), part(3))
+        : DateTime.utc(part(1), part(2), part(3), part(4), part(5), part(6));
+    if (isDate) {
+      return _IcalTime(wall, isDate: true, zone: _ZoneKind.floating);
+    }
+    if (match.group(7) == 'Z') {
+      return _IcalTime(wall, isDate: false, zone: _ZoneKind.utc);
+    }
+    final location = _resolveLocation(params['TZID']);
+    if (location != null) {
+      return _IcalTime(
+        wall,
+        isDate: false,
+        zone: _ZoneKind.named,
+        location: location,
+      );
+    }
+    return _IcalTime(wall, isDate: false, zone: _ZoneKind.floating);
+  }
+
+  static tz.Location? _resolveLocation(String? tzid) {
+    if (tzid == null || tzid.isEmpty) return null;
+    try {
+      // Feeds are parsed on a background isolate, which has its own copy of
+      // the time zone database.
+      if (!tz.timeZoneDatabase.isInitialized) {
+        tz_data.initializeTimeZones();
+      }
+      final name = tzid.startsWith('/') ? tzid.substring(1) : tzid;
+      return tz.getLocation(_windowsZoneNames[name] ?? name);
+    } catch (_) {
+      // Unknown zone: fall back to the device's wall clock.
+      return null;
+    }
+  }
+
+  /// Zone names Outlook and Exchange use for German-speaking campuses.
+  static const Map<String, String> _windowsZoneNames = {
+    'W. Europe Standard Time': 'Europe/Berlin',
+    'Central Europe Standard Time': 'Europe/Budapest',
+    'Romance Standard Time': 'Europe/Paris',
+    'GMT Standard Time': 'Europe/London',
+    'UTC': 'UTC',
+  };
+
+  DateTime toLocal() {
+    switch (zone) {
+      case _ZoneKind.utc:
+        return wall.toLocal();
+      case _ZoneKind.named:
+        final zoned = tz.TZDateTime(
+          location!,
+          wall.year,
+          wall.month,
+          wall.day,
+          wall.hour,
+          wall.minute,
+          wall.second,
+        );
+        return DateTime.fromMillisecondsSinceEpoch(
+          zoned.millisecondsSinceEpoch,
+        );
+      case _ZoneKind.floating:
+        return DateTime(
+          wall.year,
+          wall.month,
+          wall.day,
+          wall.hour,
+          wall.minute,
+          wall.second,
+        );
+    }
+  }
+
+  int get instantMillis => isDate
+      ? DateTime(year, month, day).millisecondsSinceEpoch
+      : toLocal().millisecondsSinceEpoch;
+}
+
+class _RecurrenceRule {
+  static const Map<String, int> _weekdays = {
+    'MO': DateTime.monday,
+    'TU': DateTime.tuesday,
+    'WE': DateTime.wednesday,
+    'TH': DateTime.thursday,
+    'FR': DateTime.friday,
+    'SA': DateTime.saturday,
+    'SU': DateTime.sunday,
+  };
+  static const Set<String> _supportedParts = {
+    'FREQ',
+    'INTERVAL',
+    'COUNT',
+    'UNTIL',
+    'BYDAY',
+    'BYMONTHDAY',
+    'BYMONTH',
+    'WKST',
+  };
+
+  final String frequency;
+  final int interval;
+  final int? count;
+  final _IcalTime? until;
+  final List<({int? ordinal, int weekday})> byDay;
+  final List<int> byMonthDay;
+  final List<int> byMonth;
+
+  _RecurrenceRule({
+    required this.frequency,
+    required this.interval,
+    required this.count,
+    required this.until,
+    required this.byDay,
+    required this.byMonthDay,
+    required this.byMonth,
+  });
+
+  static _RecurrenceRule? parse(String rule) {
+    final parts = <String, String>{};
+    for (final part in rule.split(';')) {
+      final eq = part.indexOf('=');
+      if (eq <= 0) continue;
+      parts[part.substring(0, eq).trim().toUpperCase()] = part
+          .substring(eq + 1)
+          .trim()
+          .toUpperCase();
+    }
+    if (parts.keys.any((key) => !_supportedParts.contains(key))) return null;
+
+    final frequency = parts['FREQ'];
+    if (!const {'DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'}.contains(frequency)) {
       return null;
     }
 
-    var year = int.tryParse(match.group(1) ?? "");
-    var month = int.tryParse(match.group(2) ?? "");
-    var day = int.tryParse(match.group(3) ?? "");
-    var hour = int.tryParse(match.group(4) ?? "");
-    var minute = int.tryParse(match.group(5) ?? "");
-    var second = int.tryParse(match.group(6) ?? "");
+    final byDay = <({int? ordinal, int weekday})>[];
+    for (final value in (parts['BYDAY'] ?? '').split(',')) {
+      if (value.isEmpty) continue;
+      final match = RegExp(r'^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$')
+          .firstMatch(value);
+      if (match == null) return null;
+      final ordinal = match.group(1) == null
+          ? null
+          : int.parse(match.group(1)!);
+      if (ordinal != null && frequency != 'MONTHLY') return null;
+      byDay.add((ordinal: ordinal, weekday: _weekdays[match.group(2)]!));
+    }
 
-    if ([year, month, day, hour, minute, second].contains(null)) {
+    List<int>? numbers(String key) {
+      final raw = parts[key];
+      if (raw == null || raw.isEmpty) return const [];
+      final values = raw.split(',').map(int.tryParse).toList();
+      if (values.any((v) => v == null || v == 0)) return null;
+      return values.cast<int>();
+    }
+
+    final byMonthDay = numbers('BYMONTHDAY');
+    final byMonth = numbers('BYMONTH');
+    if (byMonthDay == null || byMonth == null) return null;
+
+    final interval = int.tryParse(parts['INTERVAL'] ?? '1') ?? 1;
+    final count = parts['COUNT'] == null ? null : int.tryParse(parts['COUNT']!);
+    final until = parts['UNTIL'] == null
+        ? null
+        : _IcalTime.parse(parts['UNTIL']!, const {});
+    if (interval < 1 ||
+        (parts['COUNT'] != null && (count == null || count < 1)) ||
+        (parts['UNTIL'] != null && until == null)) {
       return null;
     }
 
-    return DateTime(
-      year!,
-      month!,
-      day!,
-      hour!,
-      minute!,
-      second!,
+    return _RecurrenceRule(
+      frequency: frequency!,
+      interval: interval,
+      count: count,
+      until: until,
+      byDay: byDay,
+      byMonthDay: byMonthDay,
+      byMonth: byMonth,
     );
+  }
+
+  List<_IcalTime> expand(
+    _IcalTime start, {
+    required DateTime? rangeStart,
+    required DateTime rangeEnd,
+  }) {
+    final results = <_IcalTime>[];
+    final untilMillis = until?.isDate == true
+        ? DateTime(
+                until!.year,
+                until!.month,
+                until!.day,
+              ).add(const Duration(days: 1)).millisecondsSinceEpoch -
+              1
+        : until?.toLocal().millisecondsSinceEpoch;
+    final rangeEndMillis = rangeEnd.millisecondsSinceEpoch;
+    final rangeStartMillis = rangeStart?.millisecondsSinceEpoch;
+    final startMillis = start.instantMillis;
+    var produced = 0;
+
+    // DTSTART is always the first instance.
+    bool emit(_IcalTime instance) {
+      final millis = instance.instantMillis;
+      if (untilMillis != null && millis > untilMillis) return false;
+      if (millis > rangeEndMillis) return false;
+      if (count != null && produced >= count!) return false;
+      produced++;
+      if (rangeStartMillis == null || millis >= rangeStartMillis) {
+        results.add(instance);
+      }
+      return results.length < IcalParser._maxOccurrencesPerEvent;
+    }
+
+    if (!emit(start)) return results;
+
+    final wall = start.wall;
+    for (var period = 0; period < IcalParser._maxPeriodsPerEvent; period++) {
+      final candidates = _candidatesForPeriod(wall, period * interval);
+      for (final candidate in candidates) {
+        final instance = start.withWall(candidate);
+        if (instance.instantMillis <= startMillis) continue;
+        if (!emit(instance)) return results;
+      }
+    }
+    return results;
+  }
+
+  DateTime _at(DateTime wall, int year, int month, int day) =>
+      DateTime.utc(year, month, day, wall.hour, wall.minute, wall.second);
+
+  List<DateTime> _candidatesForPeriod(DateTime wall, int offset) {
+    switch (frequency) {
+      case 'DAILY':
+        final day = _at(wall, wall.year, wall.month, wall.day + offset);
+        return _matchesFilters(day) ? [day] : const [];
+      case 'WEEKLY':
+        final weekStart = DateTime.utc(
+          wall.year,
+          wall.month,
+          wall.day - (wall.weekday - DateTime.monday) + offset * 7,
+        );
+        final weekdays = byDay.isEmpty
+            ? [wall.weekday]
+            : (byDay.map((d) => d.weekday).toSet().toList()..sort());
+        return [
+              for (final weekday in weekdays)
+                _at(
+                  wall,
+                  weekStart.year,
+                  weekStart.month,
+                  weekStart.day + weekday - 1,
+                ),
+            ]
+            .where((day) => byMonth.isEmpty || byMonth.contains(day.month))
+            .toList();
+      case 'MONTHLY':
+        final month = DateTime.utc(wall.year, wall.month + offset);
+        if (byMonth.isNotEmpty && !byMonth.contains(month.month)) {
+          return const [];
+        }
+        return _daysInMonth(wall, month.year, month.month);
+      case 'YEARLY':
+        final year = wall.year + offset;
+        final months = byMonth.isEmpty
+            ? [wall.month]
+            : (byMonth.toList()..sort());
+        return [for (final month in months) ..._daysInMonth(wall, year, month)];
+    }
+    return const [];
+  }
+
+  bool _matchesFilters(DateTime day) {
+    if (byMonth.isNotEmpty && !byMonth.contains(day.month)) return false;
+    if (byMonthDay.isNotEmpty) {
+      final lastDay = DateTime.utc(day.year, day.month + 1, 0).day;
+      final matches = byMonthDay.any(
+        (d) => d > 0 ? d == day.day : lastDay + d + 1 == day.day,
+      );
+      if (!matches) return false;
+    }
+    if (byDay.isNotEmpty && !byDay.any((d) => d.weekday == day.weekday)) {
+      return false;
+    }
+    return true;
+  }
+
+  List<DateTime> _daysInMonth(DateTime wall, int year, int month) {
+    final lastDay = DateTime.utc(year, month + 1, 0).day;
+    final days = <int>{};
+    if (byMonthDay.isNotEmpty) {
+      for (final d in byMonthDay) {
+        final day = d > 0 ? d : lastDay + d + 1;
+        if (day >= 1 && day <= lastDay) days.add(day);
+      }
+      if (byDay.isNotEmpty) {
+        days.removeWhere(
+          (day) => !byDay.any(
+            (d) => d.weekday == DateTime.utc(year, month, day).weekday,
+          ),
+        );
+      }
+    } else if (byDay.isNotEmpty) {
+      for (final rule in byDay) {
+        final matching = [
+          for (var day = 1; day <= lastDay; day++)
+            if (DateTime.utc(year, month, day).weekday == rule.weekday) day,
+        ];
+        final ordinal = rule.ordinal;
+        if (ordinal == null) {
+          days.addAll(matching);
+        } else {
+          final index = ordinal > 0 ? ordinal - 1 : matching.length + ordinal;
+          if (index >= 0 && index < matching.length) days.add(matching[index]);
+        }
+      }
+    } else if (wall.day <= lastDay) {
+      days.add(wall.day);
+    }
+    return [
+      for (final day in days.toList()..sort()) _at(wall, year, month, day),
+    ];
   }
 }
