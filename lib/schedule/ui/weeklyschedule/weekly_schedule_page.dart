@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:developer' as developer;
+
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/common/ui/widgets/error_display.dart';
@@ -24,6 +25,18 @@ import 'package:url_launcher/url_launcher.dart';
 
 class WeeklySchedulePage extends StatefulWidget {
   const WeeklySchedulePage({super.key});
+
+  /// The page a student can open to check the timetable themselves, if any.
+  @visibleForTesting
+  static Uri? browserUrlFor(String? url) {
+    if (url == null) return null;
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || uri.host.isEmpty) return null;
+    return switch (uri.scheme.toLowerCase()) {
+      'http' || 'https' => uri,
+      _ => null,
+    };
+  }
 
   @override
   State<WeeklySchedulePage> createState() => _WeeklySchedulePageState();
@@ -81,31 +94,60 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed || !mounted) return;
+    if (!mounted) return;
     final model = Provider.of<WeeklyScheduleViewModel>(context, listen: false);
-    unawaited(model.refreshWidgetRangeInBackground());
+    switch (state) {
+      case AppLifecycleState.resumed:
+        model.setAppInForeground(true);
+        unawaited(model.refreshWidgetRangeInBackground());
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        model.setAppInForeground(false);
+      case AppLifecycleState.inactive:
+        break;
+    }
   }
 
   void _showQueryFailedSnackBar() {
-    ScaffoldMessenger.of(context).showSnackBar(
+    if (!mounted) return;
+    final strings = L.of(context);
+    final browserUrl = WeeklySchedulePage.browserUrlFor(viewModel.scheduleUrl);
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
       SnackBar(
+        key: const ValueKey<String>('weekly_schedule_incomplete_snackbar'),
         content: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Text(L.of(context).scheduleQueryFailedMessage),
-            TextButton(
-              child: Text(
-                L.of(context).scheduleQueryFailedOpenInBrowser.toUpperCase(),
-              ),
-              onPressed: () {
-                final url = viewModel.scheduleUrl;
-                if (url != null && url.isNotEmpty) {
-                  launchUrl(Uri.parse(url));
-                }
-              },
+            Text(
+              browserUrl == null
+                  ? strings.scheduleQueryIncompleteMessage
+                  : strings.scheduleQueryFailedMessage,
             ),
+            // Only offer the browser when there is a page to open.
+            if (browserUrl != null)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  child: Text(strings.scheduleQueryFailedOpenInBrowser),
+                  onPressed: () {
+                    unawaited(
+                      launchUrl(
+                        browserUrl,
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    );
+                  },
+                ),
+              ),
           ],
+        ),
+        action: SnackBarAction(
+          label: strings.scheduleRetry,
+          onPressed: () => unawaited(viewModel.retryVisibleWeek()),
         ),
         duration: const Duration(seconds: 15),
       ),
@@ -220,12 +262,14 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       return false;
     }
 
-    unawaited(_runVisibilitySync('widgets', () async {
-      final container = KiwiContainer();
-      if (container.isRegistered<WidgetHelper>()) {
-        await container.resolve<WidgetHelper>().requestWidgetRefresh();
-      }
-    }));
+    unawaited(
+      _runVisibilitySync('widgets', () async {
+        final container = KiwiContainer();
+        if (container.isRegistered<WidgetHelper>()) {
+          await container.resolve<WidgetHelper>().requestWidgetRefresh();
+        }
+      }),
+    );
     if (hidden && mounted) {
       _showClassHiddenSnackBar(entry);
     } else {
@@ -234,15 +278,13 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     return true;
   }
 
-  Future<void> _reconcileRemindersAfterVisibilityChange() => _runVisibilitySync(
-    'reminders',
-    () async {
-      final reminders = _reminderController;
-      if (reminders == null) return;
-      await reminders.waitForSourceChange();
-      await reminders.reconcileUpcoming(waitForCompletion: true);
-    },
-  );
+  Future<void> _reconcileRemindersAfterVisibilityChange() =>
+      _runVisibilitySync('reminders', () async {
+        final reminders = _reminderController;
+        if (reminders == null) return;
+        await reminders.waitForSourceChange();
+        await reminders.reconcileUpcoming(waitForCompletion: true);
+      });
 
   Future<void> _runVisibilitySync(
     String target,
@@ -364,6 +406,30 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                                             );
                                           },
                                     ),
+                              ),
+                              PropertyChangeConsumer<
+                                WeeklyScheduleViewModel,
+                                String
+                              >(
+                                properties: const [
+                                  'visibleWeekLoadFailed',
+                                  'isUpdating',
+                                ],
+                                builder:
+                                    (
+                                      BuildContext context,
+                                      WeeklyScheduleViewModel? model,
+                                      Set<String>? properties,
+                                    ) {
+                                      if (model == null ||
+                                          !model.visibleWeekLoadFailed) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return _WeekLoadFailedNotice(
+                                        isRetrying: model.isUpdating,
+                                        onRetry: model.retryVisibleWeek,
+                                      );
+                                    },
                               ),
                               PropertyChangeConsumer<
                                 WeeklyScheduleViewModel,
@@ -840,17 +906,15 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                 children: [
                   Text(
                     formatters.month.format(weekStart),
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     weekRange,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.color?.withValues(alpha: 0.75),
+                      color: Theme.of(context).textTheme.bodySmall?.color
+                          ?.withValues(alpha: 0.75),
                     ),
                   ),
                 ],
@@ -917,17 +981,73 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
 
   Widget buildErrorDisplay(BuildContext context) {
     return PropertyChangeConsumer<WeeklyScheduleViewModel, String>(
-      properties: const ['updateFailed', 'initializeFailed'],
+      properties: const [
+        'updateFailed',
+        'initializeFailed',
+        'visibleWeekLoadFailed',
+      ],
       builder:
           (
             BuildContext context,
             WeeklyScheduleViewModel? model,
             Set<String>? properties,
           ) => ErrorDisplay(
+            // The week notice already explains a failed empty week.
             show:
-                (model?.updateFailed ?? false) ||
-                (model?.initializeFailed ?? false),
+                !(model?.visibleWeekLoadFailed ?? false) &&
+                ((model?.updateFailed ?? false) ||
+                    (model?.initializeFailed ?? false)),
           ),
+    );
+  }
+}
+
+class _WeekLoadFailedNotice extends StatelessWidget {
+  final bool isRetrying;
+  final Future<void> Function() onRetry;
+
+  const _WeekLoadFailedNotice({
+    required this.isRetrying,
+    required this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l = L.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Card(
+          key: const ValueKey<String>('weekly_week_load_failed'),
+          elevation: 0,
+          color: theme.colorScheme.surfaceContainerHigh,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.cloud_off_outlined,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  l.scheduleWeekLoadFailed,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyLarge,
+                ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: isRetrying ? null : () => unawaited(onRetry()),
+                  icon: const Icon(Icons.refresh),
+                  label: Text(l.scheduleRetry),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1095,11 +1215,10 @@ class _TopLoadingIndicatorState extends State<_TopLoadingIndicator> {
   }
 }
 
-typedef _WeeklyPagerBuilder =
-    Widget Function(
-      BuildContext context,
-      ValueListenable<ScheduleViewport> viewportListenable,
-    );
+typedef _WeeklyPagerBuilder = Widget Function(
+  BuildContext context,
+  ValueListenable<ScheduleViewport> viewportListenable,
+);
 
 class _AnimatedWeeklyViewport extends StatefulWidget {
   final ScheduleViewport targetViewport;
@@ -1239,9 +1358,8 @@ class _FixedHourAxis extends StatelessWidget {
         final hourHeight = usableHeight / visibleHours;
         final firstHour = startHour.floor();
         final lastHour = endHour.ceil();
-        final textColor = Theme.of(
-          context,
-        ).textTheme.bodyMedium?.color?.withValues(alpha: 0.92);
+        final textColor = Theme.of(context).textTheme.bodyMedium?.color
+            ?.withValues(alpha: 0.92);
 
         return Stack(
           fit: StackFit.expand,
@@ -1257,9 +1375,8 @@ class _FixedHourAxis extends StatelessWidget {
                       : const EdgeInsets.fromLTRB(4, 4, 4, 8),
                   child: Text(
                     '$hour:00',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: textColor),
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: textColor),
                   ),
                 ),
               ),

@@ -266,4 +266,5 @@ final en = {
   "scheduleInvalidSourceFix": "Check link",
   "scheduleWeekLoadFailed": "Couldn't load this week. Check your connection.",
   "scheduleRetry": "Retry",
+  "scheduleQueryIncompleteMessage": "Some classes couldn't be updated, so this week may be incomplete. DualMate will keep trying.",
 };

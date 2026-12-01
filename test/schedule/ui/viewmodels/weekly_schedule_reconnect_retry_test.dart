@@ -1,0 +1,256 @@
+import 'dart:async';
+
+import 'package:dualmate/common/util/cancellation_token.dart';
+import 'package:dualmate/schedule/business/schedule_provider.dart';
+import 'package:dualmate/schedule/business/schedule_source_provider.dart';
+import 'package:dualmate/schedule/model/schedule.dart';
+import 'package:dualmate/schedule/model/schedule_entry.dart';
+import 'package:dualmate/schedule/model/schedule_query_result.dart';
+import 'package:dualmate/schedule/service/schedule_source.dart';
+import 'package:dualmate/schedule/ui/viewmodels/weekly_schedule_view_model.dart';
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  final weekStart = DateTime(2027, 1, 4);
+  final weekEnd = DateTime(2027, 1, 11);
+
+  WeeklyScheduleViewModel buildModel(_NetworkScheduleProvider provider) =>
+      WeeklyScheduleViewModel(
+        provider,
+        _FakeScheduleSourceProvider(),
+        nowProvider: () => DateTime(2026, 12, 1, 10),
+      );
+
+  test('an uncached week opened offline fills in after reconnecting', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')]);
+      final model = buildModel(provider);
+
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 200));
+
+      expect(provider.fetches, 1);
+      expect(model.visibleWeekLoadFailed, isTrue);
+
+      // The old banner disappeared after 5 seconds and nothing retried.
+      async.elapse(const Duration(seconds: 6));
+      expect(model.visibleWeekLoadFailed, isTrue);
+      final fetchesWhileOffline = provider.fetches;
+      expect(fetchesWhileOffline, greaterThan(1));
+
+      provider.online = true;
+      async.elapse(const Duration(seconds: 31));
+
+      expect(model.visibleWeekLoadFailed, isFalse);
+      expect(model.weekSchedule!.entries.single.title, 'Math');
+
+      // Success stops retrying.
+      final fetchesAfterSuccess = provider.fetches;
+      async.elapse(const Duration(minutes: 2));
+      expect(provider.fetches, fetchesAfterSuccess);
+      model.dispose();
+    });
+  });
+
+  test('retries back off and never queue more than one request', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider(const []);
+      final model = buildModel(provider);
+
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(minutes: 3));
+
+      // 2s, 4s, 8s, 15s, then every 30s: a handful, not one per frame.
+      expect(provider.fetches, inInclusiveRange(6, 10));
+      expect(provider.maxConcurrentFetches, 1);
+      model.dispose();
+    });
+  });
+
+  test('no retries in the background, immediate retry on return', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')]);
+      final model = buildModel(provider);
+
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 200));
+      expect(model.visibleWeekLoadFailed, isTrue);
+
+      model.setAppInForeground(false);
+      final fetchesWhenPaused = provider.fetches;
+      async.elapse(const Duration(minutes: 5));
+      expect(provider.fetches, fetchesWhenPaused);
+
+      provider.online = true;
+      model.setAppInForeground(true);
+      async.elapse(const Duration(milliseconds: 50));
+
+      expect(provider.fetches, fetchesWhenPaused + 1);
+      expect(model.visibleWeekLoadFailed, isFalse);
+      model.dispose();
+    });
+  });
+
+  test('leaving the failed week clears the notice and stops retrying it', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider(const []);
+      final model = buildModel(provider);
+
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 200));
+      expect(model.visibleWeekLoadFailed, isTrue);
+
+      unawaited(model.openWeekContaining(DateTime(2026, 11, 30)));
+      async.flushMicrotasks();
+      expect(model.visibleWeekLoadFailed, isFalse);
+      model.dispose();
+    });
+  });
+
+  test('a manual retry fetches the visible week immediately', () async {
+    final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')]);
+    final model = buildModel(provider);
+    addTearDown(model.dispose);
+    await model.openWeekContaining(weekStart);
+    provider.online = true;
+
+    await model.retryVisibleWeek();
+
+    expect(model.weekSchedule!.entries.single.title, 'Math');
+    expect(model.visibleWeekLoadFailed, isFalse);
+  });
+
+  test('an incomplete result is shown, retried, and announced once', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')])
+        ..online = true
+        ..incomplete = true;
+      final model = buildModel(provider);
+      var notices = 0;
+      model.setQueryFailedCallback(() => notices++);
+
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 200));
+
+      expect(model.weekSchedule!.entries.single.title, 'Math');
+      expect(notices, 1);
+
+      async.elapse(const Duration(seconds: 20));
+      expect(provider.fetches, greaterThan(2));
+      expect(notices, 1);
+
+      provider.incomplete = false;
+      async.elapse(const Duration(seconds: 31));
+      final fetchesWhenComplete = provider.fetches;
+      async.elapse(const Duration(minutes: 2));
+      expect(provider.fetches, fetchesWhenComplete);
+      model.dispose();
+    });
+  });
+}
+
+ScheduleEntry _entry(DateTime day, String title) => ScheduleEntry(
+  start: DateTime(day.year, day.month, day.day, 9),
+  end: DateTime(day.year, day.month, day.day, 10),
+  title: title,
+  details: '',
+  professor: '',
+  room: '',
+  type: ScheduleEntryType.Class,
+);
+
+class _NetworkScheduleProvider implements ScheduleProvider {
+  final List<ScheduleEntry> remote;
+  bool online = false;
+  bool incomplete = false;
+  int fetches = 0;
+  int _inFlight = 0;
+  int maxConcurrentFetches = 0;
+  final Map<String, Schedule> _stored = {};
+
+  _NetworkScheduleProvider(this.remote);
+
+  @override
+  Future<Schedule> getCachedSchedule(DateTime start, DateTime end) async =>
+      _stored['$start'] ?? Schedule();
+
+  @override
+  Future<DateTime?> getLastQueryTimeForWindow(
+    DateTime start,
+    DateTime end,
+  ) async => _stored.containsKey('$start') ? DateTime(2026, 12, 1, 10) : null;
+
+  @override
+  Future<ScheduleQueryResult> getUpdatedSchedule(
+    DateTime start,
+    DateTime end,
+    CancellationToken cancellationToken, {
+    ScheduleRefreshOrigin origin = ScheduleRefreshOrigin.userBrowsing,
+  }) async {
+    fetches++;
+    _inFlight++;
+    if (_inFlight > maxConcurrentFetches) maxConcurrentFetches = _inFlight;
+    try {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      if (!online) {
+        throw ScheduleQueryFailedException(StateError('offline'));
+      }
+      final schedule = Schedule.fromList(
+        remote
+            .where((e) => e.start.isBefore(end) && e.end.isAfter(start))
+            .toList(),
+      );
+      if (incomplete) {
+        return ScheduleQueryResult(schedule, [
+          ParseError.missingRange(
+            'extra feed down',
+            StackTrace.current,
+          ).forSource('extra'),
+        ]);
+      }
+      _stored['$start'] = schedule;
+      return ScheduleQueryResult(schedule, const []);
+    } finally {
+      _inFlight--;
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('Unexpected ScheduleProvider call: $invocation');
+}
+
+class _FakeScheduleSourceProvider implements ScheduleSourceProvider {
+  final ScheduleSource _source = _FakeScheduleSource();
+
+  @override
+  ScheduleSource get currentScheduleSource => _source;
+
+  @override
+  bool didSetupCorrectly() => true;
+
+  @override
+  void addDidChangeScheduleSourceCallback(OnDidChangeScheduleSource callback) {}
+
+  @override
+  void removeDidChangeScheduleSourceCallback(
+    OnDidChangeScheduleSource callback,
+  ) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnsupportedError('Unexpected call: $invocation');
+}
+
+class _FakeScheduleSource implements ScheduleSource {
+  @override
+  bool canQuery() => true;
+
+  @override
+  Future<ScheduleQueryResult> querySchedule(
+    DateTime from,
+    DateTime to, [
+    CancellationToken? cancellationToken,
+  ]) async => ScheduleQueryResult(Schedule(), const []);
+}

@@ -273,4 +273,5 @@ final de = {
   "scheduleInvalidSourceFix": "Link prüfen",
   "scheduleWeekLoadFailed": "Diese Woche konnte nicht geladen werden. Prüfe deine Verbindung.",
   "scheduleRetry": "Erneut versuchen",
+  "scheduleQueryIncompleteMessage": "Einige Vorlesungen konnten nicht aktualisiert werden, daher ist diese Woche eventuell unvollständig. DualMate versucht es weiter.",
 };

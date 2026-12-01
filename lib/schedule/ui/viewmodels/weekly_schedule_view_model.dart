@@ -76,6 +76,24 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   bool updateFailed = false;
   bool initializeFailed = false;
 
+  /// The visible week could not be loaded and has nothing cached to show.
+  /// Unlike [updateFailed] this stays set until a load succeeds or the student
+  /// leaves the week, so an empty grid always explains itself.
+  bool visibleWeekLoadFailed = false;
+
+  static const List<Duration> _visibleRetryDelays = <Duration>[
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+    Duration(seconds: 8),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+  ];
+  Timer? _visibleRetryTimer;
+  int _visibleRetryAttempt = 0;
+  String? _visibleRetryWindow;
+  bool _isInForeground = true;
+  String? _queryFailedNotifiedWindow;
+
   bool isUpdating = false;
   final ScheduleUpdateRequestGate _updateRequestGate =
       ScheduleUpdateRequestGate(minInterval: const Duration(seconds: 1));
@@ -299,6 +317,8 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     currentDateStart = start;
     currentDateEnd = end;
     _hasCurrentDateRange = true;
+    _cancelVisibleRetry(resetAttempts: true);
+    _setVisibleWeekLoadFailed(false);
     // A memory-cached week is applied within the same task, which repaints the
     // header together with the grid. Only announce the week separately when the
     // cache read has to wait for storage.
@@ -362,6 +382,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _lastWarmedWeekStart = null;
     _freshnessGate.reset();
     _entryRefreshGate.reset();
+    _cancelVisibleRetry(resetAttempts: true);
+    _queryFailedNotifiedWindow = null;
+    _setVisibleWeekLoadFailed(false);
     if (!setupSuccess) {
       _updateMutex.cancel();
       _visibleInitialRefreshTimer?.cancel();
@@ -892,8 +915,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
           return;
         }
         if (updatedSchedule != null) {
-          _freshnessGate.markFetched(start, end, now);
-          _markWindowFetched(start, end, now);
+          _markFetchedIfComplete(start, end, updatedSchedule);
           _cacheUpdatedScheduleResult(start, end, updatedSchedule);
         }
       } on OperationCancelledException {
@@ -938,7 +960,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         );
       }
 
-      if (updatedSchedule != null) {
+      if (updatedSchedule != null && updatedSchedule.isComplete) {
         _entryRefreshGate.markFetched(start, end, now);
       }
 
@@ -948,6 +970,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       if (updateFailed) {
         _cancelErrorInFuture();
       }
+      _handleVisibleRefreshOutcome(start, end, updatedSchedule);
     } catch (error, trace) {
       _debugScheduleError(
         "Weekly schedule background refresh failed",
@@ -1009,8 +1032,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         return;
       }
       if (updatedSchedule != null) {
-        _freshnessGate.markFetched(start, end, now);
-        _markWindowFetched(start, end, now);
+        _markFetchedIfComplete(start, end, updatedSchedule);
         _cacheUpdatedScheduleResult(start, end, updatedSchedule);
       }
 
@@ -1032,7 +1054,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
           sourceGeneration: sourceGeneration,
           visibleStateRequestId: visibleStateRequestId,
         );
-        _entryRefreshGate.markFetched(start, end, now);
+        if (updatedSchedule.isComplete) {
+          _entryRefreshGate.markFetched(start, end, now);
+        }
       }
 
       updateFailed = updatedSchedule == null;
@@ -1041,6 +1065,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       if (updateFailed) {
         _cancelErrorInFuture();
       }
+      _handleVisibleRefreshOutcome(start, end, updatedSchedule);
     } on OperationCancelledException {
       return;
     } catch (error, trace) {
@@ -1055,6 +1080,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         updateFailed = true;
         notifyIfMounted("updateFailed");
         _cancelErrorInFuture();
+        if (currentDateStart == start && currentDateEnd == end) {
+          _handleVisibleRefreshOutcome(start, end, null);
+        }
       }
     } finally {
       if (applyToVisibleState) {
@@ -1088,7 +1116,14 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     }
 
     if (updatedSchedule.hasError) {
-      _queryFailedCallback?.call();
+      // Automatic retries must not repeat the same notice for one week.
+      final window = _windowKey(start, end);
+      if (_queryFailedNotifiedWindow != window) {
+        _queryFailedNotifiedWindow = window;
+        _queryFailedCallback?.call();
+      }
+    } else {
+      _queryFailedNotifiedWindow = null;
     }
 
     scheduleUrl = schedule.urls.isNotEmpty ? schedule.urls[0] : null;
@@ -1146,6 +1181,119 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     } on ScheduleQueryFailedException {
       return null;
     }
+  }
+
+  void _markFetchedIfComplete(
+    DateTime start,
+    DateTime end,
+    ScheduleQueryResult result,
+  ) {
+    // An incomplete window must be fetched again; marking it fresh would hide
+    // the failed source's classes until the freshness window expires.
+    if (!result.isComplete) return;
+    _freshnessGate.markFetched(start, end, now);
+    _markWindowFetched(start, end, now);
+  }
+
+  void _handleVisibleRefreshOutcome(
+    DateTime start,
+    DateTime end,
+    ScheduleQueryResult? result,
+  ) {
+    if (_isDisposed) return;
+    if (currentDateStart != start || currentDateEnd != end) return;
+
+    final failed = result == null;
+    final hasNothingToShow =
+        _weekScheduleStart != start ||
+        _weekScheduleEnd != end ||
+        (weekSchedule?.entries.isEmpty ?? true);
+    _setVisibleWeekLoadFailed(failed && hasNothingToShow);
+
+    if (result != null && result.isComplete) {
+      _cancelVisibleRetry(resetAttempts: true);
+      return;
+    }
+    if (failed && !hasNothingToShow) {
+      // Cached classes are on screen; the regular refresh policy catches up.
+      _cancelVisibleRetry(resetAttempts: true);
+      return;
+    }
+    _scheduleVisibleRetry(start, end);
+  }
+
+  void _setVisibleWeekLoadFailed(bool value) {
+    if (visibleWeekLoadFailed == value) return;
+    visibleWeekLoadFailed = value;
+    notifyIfMounted("visibleWeekLoadFailed");
+  }
+
+  /// Retries a failed or incomplete visible week with backoff while the app
+  /// is in the foreground, so a week opened offline fills in by itself once
+  /// the connection is back. A flapping connection never queues requests:
+  /// at most one retry is pending and it targets the week on screen.
+  void _scheduleVisibleRetry(DateTime start, DateTime end) {
+    final window = _windowKey(start, end);
+    if (_visibleRetryWindow != window) {
+      _visibleRetryAttempt = 0;
+      _visibleRetryWindow = window;
+    }
+    _visibleRetryTimer?.cancel();
+    _visibleRetryTimer = null;
+    if (!_isInForeground) return;
+    final delay =
+        _visibleRetryDelays[min(
+          _visibleRetryAttempt,
+          _visibleRetryDelays.length - 1,
+        )];
+    _visibleRetryAttempt += 1;
+    _visibleRetryTimer = Timer(delay, () {
+      _visibleRetryTimer = null;
+      if (_isDisposed || !_isInForeground) return;
+      if (currentDateStart != start || currentDateEnd != end) return;
+      unawaited(_retryVisibleWeek(start, end));
+    });
+  }
+
+  Future<void> _retryVisibleWeek(DateTime start, DateTime end) async {
+    try {
+      await updateSchedule(start, end, force: true);
+    } catch (error, trace) {
+      _debugScheduleError("Weekly schedule retry failed", error, trace);
+    }
+  }
+
+  void _cancelVisibleRetry({bool resetAttempts = false}) {
+    _visibleRetryTimer?.cancel();
+    _visibleRetryTimer = null;
+    if (resetAttempts) {
+      _visibleRetryAttempt = 0;
+      _visibleRetryWindow = null;
+    }
+  }
+
+  bool get hasPendingVisibleRetry => _visibleRetryWindow != null;
+
+  /// Called by the page when the app moves between foreground and background.
+  /// Returning to the app retries a week that is still failing right away.
+  void setAppInForeground(bool inForeground) {
+    if (_isDisposed || _isInForeground == inForeground) return;
+    _isInForeground = inForeground;
+    if (!inForeground) {
+      _visibleRetryTimer?.cancel();
+      _visibleRetryTimer = null;
+      return;
+    }
+    if (visibleWeekLoadFailed || hasPendingVisibleRetry) {
+      _visibleRetryAttempt = 0;
+      unawaited(_retryVisibleWeek(currentDateStart, currentDateEnd));
+    }
+  }
+
+  /// The Retry action on the schedule: fetch the visible week now.
+  Future<void> retryVisibleWeek() {
+    _cancelVisibleRetry(resetAttempts: true);
+    return refreshVisibleWeek();
   }
 
   void _cancelErrorInFuture() {
@@ -1426,6 +1574,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _visibleRefreshDebounce?.cancel();
     _visibleInitialRefreshTimer?.cancel();
     _initialRefreshTimer?.cancel();
+    _visibleRetryTimer?.cancel();
 
     _errorResetTimer?.cancel();
     _prefetchInFlight.clear();
