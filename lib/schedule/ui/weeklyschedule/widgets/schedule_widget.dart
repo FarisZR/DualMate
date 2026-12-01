@@ -462,6 +462,9 @@ class ScheduleWidget extends StatelessWidget {
     var i = 0;
 
     var loopEnd = toStartOfDay(tomorrow(displayEnd));
+    // Only enlarged text can outgrow the fixed label row; skip the extra
+    // layout pass at the default size.
+    final fitLabels = MediaQuery.textScalerOf(context).scale(1) > 1.0;
 
     for (
       var columnDate = toStartOfDay(displayStart);
@@ -486,10 +489,9 @@ class ScheduleWidget extends StatelessWidget {
             ),
             // Large font sizes shrink the labels to their row instead of
             // overflowing into the first hour.
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Column(
+            child: _fitIf(
+              fitLabels,
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
@@ -559,6 +561,14 @@ class ScheduleWidget extends StatelessWidget {
 
     return labelWidgets;
   }
+
+  static Widget _fitIf(bool fit, Widget child) => fit
+      ? FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: child,
+        )
+      : child;
 
   List<Widget> buildEntryWidgets(
     ScheduleRenderData renderData,

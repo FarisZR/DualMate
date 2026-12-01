@@ -516,30 +516,35 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     // The week grid packs up to seven days into a phone's width. Very large
     // font sizes would break class names mid-word, so the grid caps scaling;
     // tapping a class opens its details at the student's full text size.
+    final grid = LayoutBuilder(
+      builder: (context, constraints) {
+        final axisMetrics = _resolveAxisLayoutMetrics(
+          context,
+          constraints.maxWidth,
+          displayedDays,
+        );
+
+        return _AnimatedWeeklyViewport(
+          targetViewport: targetViewport,
+          axisMetrics: axisMetrics,
+          pagerBuilder: (context, viewportListenable) {
+            return _buildWeeklyPager(
+              context,
+              model,
+              viewportListenable,
+              targetViewport,
+            );
+          },
+        );
+      },
+    );
+    // Only wrap when needed so the default size keeps the widget tree as is.
+    if (MediaQuery.textScalerOf(context).scale(1) <= _maxGridTextScale) {
+      return grid;
+    }
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: _maxGridTextScale,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final axisMetrics = _resolveAxisLayoutMetrics(
-            context,
-            constraints.maxWidth,
-            displayedDays,
-          );
-
-          return _AnimatedWeeklyViewport(
-            targetViewport: targetViewport,
-            axisMetrics: axisMetrics,
-            pagerBuilder: (context, viewportListenable) {
-              return _buildWeeklyPager(
-                context,
-                model,
-                viewportListenable,
-                targetViewport,
-              );
-            },
-          );
-        },
-      ),
+      child: grid,
     );
   }
 
