@@ -62,6 +62,10 @@ class L {
       _getValue("scheduleBackToCurrentWeek");
   String get schedulePreviousWeek => _getValue("schedulePreviousWeek");
   String get scheduleNextWeek => _getValue("scheduleNextWeek");
+  String get timetableNoClassesSelectedTitle => _getValue("timetableNoClassesSelectedTitle");
+  String get timetableNoClassesSelectedMessage => _getValue("timetableNoClassesSelectedMessage");
+  String get timetableIncludeAllClasses => _getValue("timetableIncludeAllClasses");
+  String get timetableSaveAnyway => _getValue("timetableSaveAnyway");
   String get loginUsernameRequired => _getValue("loginUsernameRequired");
   String get loginPasswordRequired => _getValue("loginPasswordRequired");
   String get canteenNoFilterMatches => _getValue("canteenNoFilterMatches");

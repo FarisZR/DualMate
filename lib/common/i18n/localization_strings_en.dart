@@ -273,4 +273,8 @@ final en = {
   "canteenMealDetailsHint": "Show details",
   "loginUsernameRequired": "Enter your username.",
   "loginPasswordRequired": "Enter your password.",
+  "timetableNoClassesSelectedTitle": "No classes selected",
+  "timetableNoClassesSelectedMessage": "You haven't selected any classes from {names}, so none of them will appear in your schedule.",
+  "timetableIncludeAllClasses": "Include all classes",
+  "timetableSaveAnyway": "Save anyway",
 };

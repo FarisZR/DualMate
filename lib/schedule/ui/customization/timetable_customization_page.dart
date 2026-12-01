@@ -90,7 +90,45 @@ class _TimetableCustomizationPageState
     });
   }
 
+  /// Returns false when the student backs out of saving.
+  Future<bool> _confirmSelectedClasses() async {
+    final empty = model.sourcesWithoutSelectedClasses;
+    if (empty.isEmpty) return true;
+    final l = L.of(context);
+    final includeAll = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('timetable_no_classes_selected'),
+        title: Text(l.timetableNoClassesSelectedTitle),
+        content: Text(
+          l.timetableNoClassesSelectedMessage.replaceAll(
+            '{names}',
+            empty.map((s) => s.label).join(', '),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l.timetableSaveAnyway),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l.timetableIncludeAllClasses),
+          ),
+        ],
+      ),
+    );
+    if (includeAll == null || !mounted) return false;
+    if (includeAll) {
+      for (final source in empty) {
+        model.includeAllClasses(source);
+      }
+    }
+    return true;
+  }
+
   Future<void> _save() async {
+    if (!await _confirmSelectedClasses()) return;
     try {
       await model.save();
       if (!mounted) return;

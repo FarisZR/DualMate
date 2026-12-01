@@ -280,4 +280,8 @@ final de = {
   "canteenMealDetailsHint": "Details anzeigen",
   "loginUsernameRequired": "Gib deinen Benutzernamen ein.",
   "loginPasswordRequired": "Gib dein Passwort ein.",
+  "timetableNoClassesSelectedTitle": "Keine Vorlesungen ausgewählt",
+  "timetableNoClassesSelectedMessage": "Du hast keine Vorlesungen aus {names} ausgewählt, daher erscheinen sie nicht in deinem Stundenplan.",
+  "timetableIncludeAllClasses": "Alle Vorlesungen übernehmen",
+  "timetableSaveAnyway": "Trotzdem speichern",
 };
