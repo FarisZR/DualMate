@@ -565,4 +565,38 @@ void main() {
       expect(days, [DateTime(2026, 12, 7, 9)]);
     });
   });
+  test('a window with more occurrences than the limit is incomplete', () {
+    final result = parser.parseIcal(
+      _calendar(
+        _event([
+          'UID:many@test',
+          'DTSTART:20260101T090000',
+          'DTEND:20260101T100000',
+          'RRULE:FREQ=DAILY',
+          'SUMMARY:Daily',
+        ]),
+      ),
+      from: DateTime(2026, 1, 1),
+      to: DateTime(2032, 1, 1),
+    );
+    expect(result.isComplete, isFalse);
+  });
+
+  for (final property in ['RDATE', 'EXDATE']) {
+    test('an unresolvable TZID on $property marks the import incomplete', () {
+      final result = parser.parseIcal(
+        _calendar(
+          _event([
+            'UID:rdate-zone@test',
+            'DTSTART:20261201T090000Z',
+            'DTEND:20261201T100000Z',
+            'RRULE:FREQ=WEEKLY;COUNT=3',
+            '$property;TZID=Nowhere/Clock:20261208T090000',
+            'SUMMARY:Lab',
+          ]),
+        ),
+      );
+      expect(result.isComplete, isFalse);
+    });
+  }
 }

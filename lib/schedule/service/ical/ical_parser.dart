@@ -431,6 +431,8 @@ class _IcalEvent {
       start,
       end,
       recurrenceId,
+      ...rdates,
+      ...exdates,
     ].map((time) => time?.unresolvedZone).whereType<String>();
     if (unresolved.isNotEmpty) {
       return 'Unknown time zone ${unresolved.first} in "$summary"';
@@ -885,8 +887,9 @@ class _RecurrenceRule {
   }) {
     final emitter = _Emitter(this, start, rangeStart, rangeEnd);
     // DTSTART is always the first instance.
-    if (!emitter.emit(start))
-      return (instances: emitter.results, covered: true);
+    if (!emitter.emit(start)) {
+      return (instances: emitter.results, covered: !emitter.capped);
+    }
 
     final wall = start.wall;
     final startMillis = start.instantMillis;
@@ -903,7 +906,7 @@ class _RecurrenceRule {
         final instance = start.withWall(candidate);
         if (instance.instantMillis <= startMillis) continue;
         if (!emitter.emit(instance)) {
-          return (instances: emitter.results, covered: true);
+          return (instances: emitter.results, covered: !emitter.capped);
         }
       }
     }
@@ -1056,6 +1059,10 @@ class _Emitter {
   final List<_IcalTime> results = [];
   int produced = 0;
 
+  /// The occurrence limit stopped expansion before the series or the window
+  /// ended, so later occurrences in the window are unknown.
+  bool capped = false;
+
   _Emitter(this.rule, _IcalTime start, this.rangeStart, DateTime rangeEnd)
     : rangeEndMillis = rangeEnd.millisecondsSinceEpoch,
       // A DATE UNTIL is a calendar date, compared with each occurrence's date.
@@ -1078,6 +1085,10 @@ class _Emitter {
     if (start == null || millis >= start.millisecondsSinceEpoch) {
       results.add(instance);
     }
-    return results.length < IcalParser._maxOccurrencesPerEvent;
+    if (results.length >= IcalParser._maxOccurrencesPerEvent) {
+      capped = true;
+      return false;
+    }
+    return true;
   }
 }

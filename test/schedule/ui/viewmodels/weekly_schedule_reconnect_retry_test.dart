@@ -322,6 +322,24 @@ void main() {
       model.dispose();
     });
   });
+  test('a failed retry keeps the incomplete-week warning', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')])
+        ..online = true
+        ..incomplete = true;
+      final model = buildModel(provider);
+
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 200));
+      expect(model.visibleWeekIncomplete, isTrue);
+
+      provider.online = false;
+      async.elapse(const Duration(seconds: 3));
+      expect(model.visibleWeekIncomplete, isTrue);
+      expect(model.visibleWeekLoadFailed, isFalse);
+      model.dispose();
+    });
+  });
 }
 
 ScheduleEntry _entry(DateTime day, String title) => ScheduleEntry(

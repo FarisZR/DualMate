@@ -1231,7 +1231,11 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _setVisibleWeekLoadFailed((failed || incomplete) && hasNothingToShow);
     // Classes are on screen but some may be missing or outdated: keep a
     // quieter warning until a complete load or the student leaves the week.
-    _setVisibleWeekIncomplete(incomplete && !hasNothingToShow);
+    // A failed retry says nothing new about completeness, so it keeps the
+    // warning until a complete load.
+    _setVisibleWeekIncomplete(
+      !hasNothingToShow && (failed ? visibleWeekIncomplete : incomplete),
+    );
 
     if (result != null && result.isComplete) {
       _cancelVisibleRetry(resetAttempts: true);
