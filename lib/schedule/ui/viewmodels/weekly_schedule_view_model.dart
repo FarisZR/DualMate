@@ -979,13 +979,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         _entryRefreshGate.markFetched(start, end, now);
       }
 
-      updateFailed = (updatedSchedule == null);
-      notifyIfMounted("updateFailed");
-
-      if (updateFailed) {
-        _cancelErrorInFuture();
-      }
-      _handleVisibleRefreshOutcome(start, end, updatedSchedule);
+      _reportVisibleRefreshOutcome(start, end, updatedSchedule);
     } catch (error, trace) {
       _debugScheduleError(
         "Weekly schedule background refresh failed",
@@ -1074,13 +1068,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         }
       }
 
-      updateFailed = updatedSchedule == null;
-      notifyIfMounted("updateFailed");
-
-      if (updateFailed) {
-        _cancelErrorInFuture();
-      }
-      _handleVisibleRefreshOutcome(start, end, updatedSchedule);
+      _reportVisibleRefreshOutcome(start, end, updatedSchedule);
     } on OperationCancelledException {
       return;
     } catch (error, trace) {
@@ -1092,12 +1080,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       }
 
       if (applyToVisibleState && !_isDisposed) {
-        updateFailed = true;
-        notifyIfMounted("updateFailed");
-        _cancelErrorInFuture();
-        if (currentDateStart == start && currentDateEnd == end) {
-          _handleVisibleRefreshOutcome(start, end, null);
-        }
+        _reportVisibleRefreshOutcome(start, end, null);
       }
     } finally {
       if (applyToVisibleState) {
@@ -1209,6 +1192,17 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     if (!result.isComplete) return;
     _freshnessGate.markFetched(start, end, now);
     _markWindowFetched(start, end, now);
+  }
+
+  void _reportVisibleRefreshOutcome(
+    DateTime start,
+    DateTime end,
+    ScheduleQueryResult? result,
+  ) {
+    updateFailed = result == null;
+    notifyIfMounted("updateFailed");
+    if (updateFailed) _cancelErrorInFuture();
+    _handleVisibleRefreshOutcome(start, end, result);
   }
 
   void _handleVisibleRefreshOutcome(

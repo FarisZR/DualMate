@@ -33,61 +33,52 @@ class IcalParser {
     DateTime? to,
   }) {
     final errors = <ParseError>[];
-    final events = _readEvents(icalData, errors);
-
-    final masters = <String, _IcalEvent>{};
-    final overrides = <String, List<_IcalEvent>>{};
-    final singles = <_IcalEvent>[];
-    for (final event in events) {
-      final uid = event.uid;
-      if (event.recurrenceId != null && uid != null) {
-        overrides.putIfAbsent(uid, () => []).add(event);
-      } else if (event.rrule != null || event.rdates.isNotEmpty) {
-        if (uid == null) {
-          singles.add(event);
-        } else {
-          masters[uid] = event;
-        }
-      } else {
-        singles.add(event);
-      }
-    }
+    final groups = _EventGroups.of(_readEvents(icalData, errors));
 
     final entries = <ScheduleEntry>[];
-    for (final event in singles) {
-      if (event.isCancelled) continue;
-      _addEntries(entries, event, event.start!);
+    for (final event in groups.singles) {
+      if (!event.isCancelled) _addEntries(entries, event, event.start!);
     }
-
-    for (final master in masters.values) {
-      final instances = _expand(master, from, to, errors);
-      final replaced = <int>{};
-      final cancelled = <int>{};
-      for (final override in overrides[master.uid] ?? const <_IcalEvent>[]) {
-        final key = override.recurrenceId!.instantMillis;
-        if (override.isCancelled) {
-          cancelled.add(key);
-        } else {
-          replaced.add(key);
-        }
-      }
-      if (master.isCancelled) continue;
-      for (final start in instances) {
-        final key = start.instantMillis;
-        if (replaced.contains(key) || cancelled.contains(key)) continue;
-        _addEntries(entries, master, start);
-      }
+    for (final master in groups.masters.values) {
+      _addSeries(
+        entries,
+        master,
+        groups.overridesFor(master),
+        from,
+        to,
+        errors,
+      );
     }
-
-    for (final entry in overrides.entries) {
-      for (final override in entry.value) {
-        if (override.isCancelled || override.start == null) continue;
+    for (final override in groups.overrides.values.expand((list) => list)) {
+      if (!override.isCancelled) {
         _addEntries(entries, override, override.start!);
       }
     }
 
     entries.sort((a, b) => a.start.compareTo(b.start));
     return ScheduleQueryResult(Schedule.fromList(entries), errors);
+  }
+
+  /// Adds every occurrence of a recurring [master] that no override replaces
+  /// or cancels; replacements are added on their own.
+  void _addSeries(
+    List<ScheduleEntry> entries,
+    _IcalEvent master,
+    List<_IcalEvent> overrides,
+    DateTime? from,
+    DateTime? to,
+    List<ParseError> errors,
+  ) {
+    final instances = _expand(master, from, to, errors);
+    if (master.isCancelled) return;
+    final overridden = {
+      for (final override in overrides) override.recurrenceId!.instantMillis,
+    };
+    for (final start in instances) {
+      if (!overridden.contains(start.instantMillis)) {
+        _addEntries(entries, master, start);
+      }
+    }
   }
 
   List<_IcalEvent> _readEvents(String icalData, List<ParseError> errors) {
@@ -199,6 +190,30 @@ class IcalParser {
   }
 }
 
+/// Events split into one-off events, recurring series (by UID) and the
+/// `RECURRENCE-ID` overrides of those series.
+class _EventGroups {
+  final List<_IcalEvent> singles = [];
+  final Map<String, _IcalEvent> masters = {};
+  final Map<String, List<_IcalEvent>> overrides = {};
+
+  _EventGroups.of(List<_IcalEvent> events) {
+    for (final event in events) {
+      final uid = event.uid;
+      if (event.recurrenceId != null && uid != null) {
+        overrides.putIfAbsent(uid, () => []).add(event);
+      } else if (uid != null && event.isRecurring) {
+        masters[uid] = event;
+      } else {
+        singles.add(event);
+      }
+    }
+  }
+
+  List<_IcalEvent> overridesFor(_IcalEvent master) =>
+      overrides[master.uid] ?? const [];
+}
+
 class _IcalProperty {
   final String name;
   final Map<String, String> params;
@@ -274,6 +289,8 @@ class _IcalEvent {
   final List<_IcalTime> exdates;
   final _IcalTime? recurrenceId;
   final bool isCancelled;
+
+  bool get isRecurring => rrule != null || rdates.isNotEmpty;
 
   _IcalEvent({
     required this.uid,
@@ -571,75 +588,99 @@ class _RecurrenceRule {
     required this.weekStart,
   });
 
+  /// Returns null for a rule this parser cannot expand faithfully.
   static _RecurrenceRule? parse(String rule) {
+    try {
+      return _fromParts(_splitParts(rule));
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static Map<String, String> _splitParts(String rule) {
     final parts = <String, String>{};
     for (final part in rule.split(';')) {
       final eq = part.indexOf('=');
       if (eq <= 0) continue;
-      parts[part.substring(0, eq).trim().toUpperCase()] = part
-          .substring(eq + 1)
-          .trim()
-          .toUpperCase();
+      final key = part.substring(0, eq).trim().toUpperCase();
+      if (!_supportedParts.contains(key)) {
+        throw FormatException('Unsupported rule part $key');
+      }
+      parts[key] = part.substring(eq + 1).trim().toUpperCase();
     }
-    if (parts.keys.any((key) => !_supportedParts.contains(key))) return null;
+    return parts;
+  }
 
+  static _RecurrenceRule _fromParts(Map<String, String> parts) {
     final frequency = parts['FREQ'];
-    if (!const {'DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'}.contains(frequency)) {
-      return null;
+    if (frequency == null ||
+        !const {'DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'}.contains(frequency)) {
+      throw FormatException('Unsupported FREQ $frequency');
     }
+    final bySetPos = _numbers(parts['BYSETPOS']);
+    // BYSETPOS picks from the set of a period; DAILY periods have one day.
+    if (bySetPos.isNotEmpty && frequency == 'DAILY') {
+      throw const FormatException('BYSETPOS with DAILY');
+    }
+    return _RecurrenceRule(
+      frequency: frequency,
+      interval: _positive(parts['INTERVAL'] ?? '1'),
+      count: parts['COUNT'] == null ? null : _positive(parts['COUNT']!),
+      until: parts['UNTIL'] == null ? null : _until(parts['UNTIL']!),
+      byDay: _byDay(parts['BYDAY'], frequency),
+      byMonthDay: _numbers(parts['BYMONTHDAY']),
+      byMonth: _numbers(parts['BYMONTH']),
+      bySetPos: bySetPos,
+      weekStart: _weekday(parts['WKST'] ?? 'MO'),
+    );
+  }
 
+  static int _positive(String raw) {
+    final value = int.tryParse(raw);
+    if (value == null || value < 1) throw FormatException('Not positive: $raw');
+    return value;
+  }
+
+  static _IcalTime _until(String raw) =>
+      _IcalTime.parse(raw, const {}) ?? (throw FormatException('UNTIL $raw'));
+
+  static int _weekday(String code) =>
+      _weekdays[code] ?? (throw FormatException('Weekday $code'));
+
+  static List<int> _numbers(String? raw) {
+    if (raw == null || raw.isEmpty) return const [];
+    return [
+      for (final value in raw.split(','))
+        switch (int.tryParse(value)) {
+          null || 0 => throw FormatException('Number $value'),
+          final number => number,
+        },
+    ];
+  }
+
+  static final RegExp _byDayPattern = RegExp(
+    r'^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$',
+  );
+
+  static List<({int? ordinal, int weekday})> _byDay(
+    String? raw,
+    String frequency,
+  ) {
     final byDay = <({int? ordinal, int weekday})>[];
-    for (final value in (parts['BYDAY'] ?? '').split(',')) {
+    for (final value in (raw ?? '').split(',')) {
       if (value.isEmpty) continue;
-      final match = RegExp(r'^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$')
-          .firstMatch(value);
-      if (match == null) return null;
+      final match = _byDayPattern.firstMatch(value);
+      if (match == null) throw FormatException('BYDAY $value');
       final ordinal = match.group(1) == null
           ? null
           : int.parse(match.group(1)!);
-      if (ordinal != null && frequency != 'MONTHLY') return null;
-      byDay.add((ordinal: ordinal, weekday: _weekdays[match.group(2)]!));
+      // Ordinals are only expanded within months.
+      if (ordinal != null && frequency != 'MONTHLY') {
+        throw FormatException('BYDAY ordinal with $frequency');
+      }
+      byDay.add((ordinal: ordinal, weekday: _weekday(match.group(2)!)));
     }
-
-    List<int>? numbers(String key) {
-      final raw = parts[key];
-      if (raw == null || raw.isEmpty) return const [];
-      final values = raw.split(',').map(int.tryParse).toList();
-      if (values.any((v) => v == null || v == 0)) return null;
-      return values.cast<int>();
-    }
-
-    final byMonthDay = numbers('BYMONTHDAY');
-    final byMonth = numbers('BYMONTH');
-    final bySetPos = numbers('BYSETPOS');
-    if (byMonthDay == null || byMonth == null || bySetPos == null) return null;
-    // BYSETPOS picks from the set of a period; DAILY periods have one day.
-    if (bySetPos.isNotEmpty && frequency == 'DAILY') return null;
-    final weekStart = _weekdays[parts['WKST'] ?? 'MO'];
-    if (weekStart == null) return null;
-
-    final interval = int.tryParse(parts['INTERVAL'] ?? '1') ?? 1;
-    final count = parts['COUNT'] == null ? null : int.tryParse(parts['COUNT']!);
-    final until = parts['UNTIL'] == null
-        ? null
-        : _IcalTime.parse(parts['UNTIL']!, const {});
-    if (interval < 1 ||
-        (parts['COUNT'] != null && (count == null || count < 1)) ||
-        (parts['UNTIL'] != null && until == null)) {
-      return null;
-    }
-
-    return _RecurrenceRule(
-      frequency: frequency!,
-      interval: interval,
-      count: count,
-      until: until,
-      byDay: byDay,
-      byMonthDay: byMonthDay,
-      byMonth: byMonth,
-      bySetPos: bySetPos,
-      weekStart: weekStart,
-    );
+    return byDay;
   }
 
   List<_IcalTime> expand(
