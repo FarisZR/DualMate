@@ -13,7 +13,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   final weekStart = DateTime(2027, 1, 4);
-  final weekEnd = DateTime(2027, 1, 11);
 
   WeeklyScheduleViewModel buildModel(_NetworkScheduleProvider provider) =>
       WeeklyScheduleViewModel(
