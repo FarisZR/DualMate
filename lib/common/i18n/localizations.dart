@@ -62,6 +62,10 @@ class L {
       _getValue("scheduleBackToCurrentWeek");
   String get schedulePreviousWeek => _getValue("schedulePreviousWeek");
   String get scheduleNextWeek => _getValue("scheduleNextWeek");
+  String get canteenNoFilterMatches => _getValue("canteenNoFilterMatches");
+  String get canteenShowAllMeals => _getValue("canteenShowAllMeals");
+  String get canteenMealNotesTitle => _getValue("canteenMealNotesTitle");
+  String get canteenMealDetailsHint => _getValue("canteenMealDetailsHint");
   String get scheduleQueryIncompleteMessage => _getValue("scheduleQueryIncompleteMessage");
   String get onboardingIcalUrlInvalid => _getValue("onboardingIcalUrlInvalid");
   String get scheduleInvalidSourceBannerMessage => _getValue("scheduleInvalidSourceBannerMessage");

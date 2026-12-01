@@ -267,4 +267,8 @@ final en = {
   "scheduleWeekLoadFailed": "Couldn't load this week. Check your connection.",
   "scheduleRetry": "Retry",
   "scheduleQueryIncompleteMessage": "Some classes couldn't be updated, so this week may be incomplete. DualMate will keep trying.",
+  "canteenNoFilterMatches": "No meals match this filter today",
+  "canteenShowAllMeals": "Show all meals",
+  "canteenMealNotesTitle": "Allergens and additives",
+  "canteenMealDetailsHint": "Show details",
 };

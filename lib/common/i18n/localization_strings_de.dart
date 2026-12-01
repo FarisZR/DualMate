@@ -274,4 +274,8 @@ final de = {
   "scheduleWeekLoadFailed": "Diese Woche konnte nicht geladen werden. Prüfe deine Verbindung.",
   "scheduleRetry": "Erneut versuchen",
   "scheduleQueryIncompleteMessage": "Einige Vorlesungen konnten nicht aktualisiert werden, daher ist diese Woche eventuell unvollständig. DualMate versucht es weiter.",
+  "canteenNoFilterMatches": "Heute gibt es keine Gerichte für diesen Filter",
+  "canteenShowAllMeals": "Alle Gerichte anzeigen",
+  "canteenMealNotesTitle": "Allergene und Zusatzstoffe",
+  "canteenMealDetailsHint": "Details anzeigen",
 };

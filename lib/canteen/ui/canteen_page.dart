@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:dualmate/canteen/ui/canteen_page_sync_coordinator.dart';
 import 'package:dualmate/canteen/ui/viewmodels/canteen_render_state.dart';
 import 'package:dualmate/canteen/ui/viewmodels/canteen_view_model.dart';
+import 'package:dualmate/canteen/model/canteen_filter.dart';
 import 'package:dualmate/canteen/ui/widgets/filter_dropdown.dart';
 import 'package:dualmate/canteen/ui/widgets/meal_card.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
@@ -962,6 +963,8 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
               : const Color(0xFFF2F2F2),
         ),
       );
+    } else if (selection.meals.isEmpty && _isHiddenByFilter(selection)) {
+      child = _buildFilterEmptyState(context);
     } else if (selection.meals.isEmpty) {
       child = _buildEmptyState(
         context,
@@ -985,10 +988,48 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
   String _stateKey(CanteenDayContentState selection) {
     final dayKey = toStartOfDay(widget.date).millisecondsSinceEpoch;
     if (_isLoading(selection)) return 'loading_$dayKey';
+    if (selection.meals.isEmpty && _isHiddenByFilter(selection)) {
+      return 'filtered_${selection.filter.name}_$dayKey';
+    }
     if (selection.meals.isEmpty) {
       return 'empty_${selection.day.error != null ? 'error' : 'plain'}_$dayKey';
     }
     return 'ready_${selection.meals.length}_$dayKey';
+  }
+
+  /// The canteen serves food today, the selected filter just hides all of it.
+  bool _isHiddenByFilter(CanteenDayContentState selection) =>
+      selection.filter != CanteenFilter.all && selection.day.meals.isNotEmpty;
+
+  Widget _buildFilterEmptyState(BuildContext context) {
+    final l = L.of(context);
+    return Padding(
+      key: const ValueKey<String>('canteen_filter_empty_state'),
+      padding: const EdgeInsets.fromLTRB(32, 48, 32, 32),
+      child: Column(
+        children: [
+          Icon(
+            Icons.filter_alt_off_outlined,
+            size: 32,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            l.canteenNoFilterMatches,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 16),
+          FilledButton.tonal(
+            onPressed: () => Provider.of<CanteenViewModel>(
+              context,
+              listen: false,
+            ).setFilter(CanteenFilter.all),
+            child: Text(l.canteenShowAllMeals),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildEmptyState(
