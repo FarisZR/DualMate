@@ -11,6 +11,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  _drawerBackTest();
   testWidgets('does not mount a cold section during drawer close', (
     tester,
   ) async {
@@ -155,6 +156,48 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(coordinator.hasActiveInteraction, isFalse);
+    coordinator.dispose();
+  });
+}
+
+void _drawerBackTest() {
+  testWidgets('Android Back closes the open drawer before leaving the app', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final coordinator = InteractionIdleCoordinator();
+    final schedule = _FakeEntry('schedule');
+    await tester.pumpWidget(
+      _buildApp(
+        MainPage(
+          initialRoute: 'schedule',
+          showAppLaunchDialogs: false,
+          entries: [schedule],
+          interactionCoordinator: coordinator,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+
+    PopScope<Object?> rootPopScope() => tester.widget<PopScope<Object?>>(
+      find.byKey(const ValueKey<String>('main_page_pop_scope')),
+    );
+    expect(rootPopScope().canPop, isTrue);
+
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsOneWidget);
+    // With predictive back the system only asks the app when it cannot pop.
+    expect(rootPopScope().canPop, isFalse);
+
+    final handled = await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(handled, isTrue);
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.byType(MainPage), findsOneWidget);
+    expect(rootPopScope().canPop, isTrue);
     coordinator.dispose();
   });
 }
