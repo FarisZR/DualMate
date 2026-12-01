@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/util/platform_util.dart';
 import 'package:dualmate/native/widget/widget_helper.dart';
@@ -7,7 +9,14 @@ import 'package:flutter/material.dart';
 /// Dialog which requests permission to schedule exact alarms on Android 12+
 ///
 class ExactAlarmPermissionDialog {
+  /// "Later" keeps the prompt away for this long. Class reminders still ask
+  /// for the permission when a student turns them on.
+  static const Duration laterDeferral = Duration(days: 30);
+
   final WidgetHelper _widgetHelper = WidgetHelper();
+  final Future<void> Function()? onLater;
+
+  ExactAlarmPermissionDialog({this.onLater});
 
   Future<void> showIfNeeded(BuildContext context) async {
     if (!PlatformUtil.isAndroid()) return;
@@ -55,6 +64,8 @@ class ExactAlarmPermissionDialog {
           child: Text(L.of(context).exactAlarmPermissionLater.toUpperCase()),
           onPressed: () {
             Navigator.of(context).pop();
+            final later = onLater;
+            if (later != null) unawaited(later());
           },
         ),
         TextButton(

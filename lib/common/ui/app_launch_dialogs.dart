@@ -8,6 +8,18 @@ bool shouldShowExactAlarmDialogForLaunchCount(int appLaunchCounter) {
   return appLaunchCounter >= 1;
 }
 
+/// The launch prompt waits for the second launch and respects "Later".
+bool shouldShowExactAlarmDialog({
+  required int appLaunchCounter,
+  required DateTime? deferredUntil,
+  required DateTime now,
+}) {
+  if (!shouldShowExactAlarmDialogForLaunchCount(appLaunchCounter)) {
+    return false;
+  }
+  return deferredUntil == null || !now.isBefore(deferredUntil);
+}
+
 ///
 /// Helper class which manages the dialogs which are shown when the app is
 /// launched
@@ -28,8 +40,19 @@ class AppLaunchDialog {
     await WidgetHelpDialog(_preferencesProvider, appLaunchCounter)
         .showIfNeeded(context);
 
-    if (shouldShowExactAlarmDialogForLaunchCount(appLaunchCounter)) {
-      await ExactAlarmPermissionDialog().showIfNeeded(context);
+    final deferredUntil = await _preferencesProvider
+        .getExactAlarmPromptDeferredUntil();
+    if (!context.mounted) return;
+    if (shouldShowExactAlarmDialog(
+      appLaunchCounter: appLaunchCounter,
+      deferredUntil: deferredUntil,
+      now: DateTime.now(),
+    )) {
+      await ExactAlarmPermissionDialog(
+        onLater: () => _preferencesProvider.setExactAlarmPromptDeferredUntil(
+          DateTime.now().add(ExactAlarmPermissionDialog.laterDeferral),
+        ),
+      ).showIfNeeded(context);
     }
   }
 }
