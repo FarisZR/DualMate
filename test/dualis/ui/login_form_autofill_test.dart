@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  _missingFieldTests();
   testWidgets('Dualis login exposes both credentials to Android autofill', (
     tester,
   ) async {
@@ -132,6 +133,64 @@ void main() {
       },
     );
   }
+}
+
+void _missingFieldTests() {
+  testWidgets('empty login marks both fields and focuses the username', (
+    tester,
+  ) async {
+    var attempts = 0;
+    await tester.pumpWidget(
+      _app(
+        onLogin: (_) async {
+          attempts++;
+          return false;
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(TextButton));
+    await tester.pumpAndSettle();
+
+    expect(attempts, 0);
+    expect(find.text('Enter your username.'), findsOneWidget);
+    expect(find.text('Enter your password.'), findsOneWidget);
+    expect(find.text('Login failed'), findsNothing);
+    final username = tester.widget<TextField>(find.byType(TextField).first);
+    expect(username.focusNode!.hasFocus, isTrue);
+  });
+
+  testWidgets('a missing password focuses the password field', (tester) async {
+    var attempts = 0;
+    await tester.pumpWidget(
+      _app(
+        onLogin: (_) async {
+          attempts++;
+          return true;
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'student');
+
+    await tester.tap(find.byType(TextButton));
+    await tester.pumpAndSettle();
+
+    expect(attempts, 0);
+    expect(find.text('Enter your username.'), findsNothing);
+    expect(find.text('Enter your password.'), findsOneWidget);
+    final password = tester.widget<TextField>(find.byType(TextField).last);
+    expect(password.focusNode!.hasFocus, isTrue);
+
+    await tester.enterText(find.byType(TextField).last, 'secret');
+    await tester.pump();
+    expect(find.text('Enter your password.'), findsNothing);
+
+    await tester.tap(find.byType(TextButton));
+    await tester.pumpAndSettle();
+    expect(attempts, 1);
+  });
 }
 
 Widget _app({

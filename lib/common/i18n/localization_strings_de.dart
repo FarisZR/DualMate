@@ -278,4 +278,6 @@ final de = {
   "canteenShowAllMeals": "Alle Gerichte anzeigen",
   "canteenMealNotesTitle": "Allergene und Zusatzstoffe",
   "canteenMealDetailsHint": "Details anzeigen",
+  "loginUsernameRequired": "Gib deinen Benutzernamen ein.",
+  "loginPasswordRequired": "Gib dein Passwort ein.",
 };

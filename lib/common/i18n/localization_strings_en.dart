@@ -271,4 +271,6 @@ final en = {
   "canteenShowAllMeals": "Show all meals",
   "canteenMealNotesTitle": "Allergens and additives",
   "canteenMealDetailsHint": "Show details",
+  "loginUsernameRequired": "Enter your username.",
+  "loginPasswordRequired": "Enter your password.",
 };

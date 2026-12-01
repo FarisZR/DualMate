@@ -55,6 +55,11 @@ class _LoginFormState extends State<LoginForm> {
   bool _storeCredentials = false;
   bool _loginFailed = false;
   bool _isLoading = false;
+  bool _usernameMissing = false;
+  bool _passwordMissing = false;
+
+  final FocusNode _usernameFocusNode = FocusNode();
+  final FocusNode _passwordFocusNode = FocusNode();
 
   final TextEditingController _usernameEditingController =
       TextEditingController();
@@ -82,6 +87,7 @@ class _LoginFormState extends State<LoginForm> {
       });
 
       _onLoadCredentials().then((value) {
+        if (!mounted) return;
         _usernameEditingController.text = value.username;
         _passwordEditingController.text = value.password;
 
@@ -90,6 +96,15 @@ class _LoginFormState extends State<LoginForm> {
         }
       });
     });
+  }
+
+  @override
+  void dispose() {
+    _usernameFocusNode.dispose();
+    _passwordFocusNode.dispose();
+    _usernameEditingController.dispose();
+    _passwordEditingController.dispose();
+    super.dispose();
   }
 
   @override
@@ -106,6 +121,13 @@ class _LoginFormState extends State<LoginForm> {
             children: <Widget>[
               TextField(
                 controller: _usernameEditingController,
+                focusNode: _usernameFocusNode,
+                textInputAction: TextInputAction.next,
+                onChanged: (_) {
+                  if (_usernameMissing) {
+                    setState(() => _usernameMissing = false);
+                  }
+                },
                 autofillHints: const [
                   AutofillHints.username,
                   'dualis.dhbw.de',
@@ -115,11 +137,27 @@ class _LoginFormState extends State<LoginForm> {
                   enabled: !_isLoading,
                   hintText: L.of(context).loginUsername,
                   icon: Icon(Icons.alternate_email),
+                  errorText: _usernameMissing
+                      ? L.of(context).loginUsernameRequired
+                      : null,
                 ),
               ),
               TextField(
                 controller: _passwordEditingController,
+                focusNode: _passwordFocusNode,
                 obscureText: true,
+                textInputAction: TextInputAction.done,
+                onChanged: (_) {
+                  if (_passwordMissing || _loginFailed) {
+                    setState(() {
+                      _passwordMissing = false;
+                      _loginFailed = false;
+                    });
+                  }
+                },
+                onSubmitted: (_) {
+                  if (!_isLoading) loginButtonPressed();
+                },
                 autofillHints: const [
                   AutofillHints.password,
                   'dualis.dhbw.de',
@@ -129,7 +167,11 @@ class _LoginFormState extends State<LoginForm> {
                   enabled: !_isLoading,
                   hintText: L.of(context).loginPassword,
                   icon: Icon(Icons.lock_outline),
-                  errorText: _loginFailed ? _loginFailedText : null,
+                  errorText: _passwordMissing
+                      ? L.of(context).loginPasswordRequired
+                      : _loginFailed
+                      ? _loginFailedText
+                      : null,
                 ),
               ),
             ],
@@ -173,8 +215,24 @@ class _LoginFormState extends State<LoginForm> {
   }
 
   Future loginButtonPressed() async {
+    // Mark every missing field instead of sending blank credentials.
+    final usernameMissing = _usernameEditingController.text.trim().isEmpty;
+    final passwordMissing = _passwordEditingController.text.isEmpty;
+    if (usernameMissing || passwordMissing) {
+      setState(() {
+        _usernameMissing = usernameMissing;
+        _passwordMissing = passwordMissing;
+        _loginFailed = false;
+      });
+      (usernameMissing ? _usernameFocusNode : _passwordFocusNode)
+          .requestFocus();
+      return;
+    }
+
     setState(() {
       _isLoading = true;
+      _usernameMissing = false;
+      _passwordMissing = false;
     });
 
     if (!_storeCredentials) {

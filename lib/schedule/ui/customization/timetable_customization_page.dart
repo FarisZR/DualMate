@@ -601,7 +601,10 @@ class _ConfigureTimetableDialogState extends State<_ConfigureTimetableDialog> {
           decoration: InputDecoration(labelText: l.loginUsername),
           autofillHints: const [AutofillHints.username, 'dualis.dhbw.de'],
           textInputAction: TextInputAction.next,
-          validator: _required,
+          validator: (value) =>
+              value == null || value.trim().isEmpty
+                  ? l.loginUsernameRequired
+                  : null,
         ),
         const SizedBox(height: 16),
         TextFormField(
@@ -611,7 +614,8 @@ class _ConfigureTimetableDialogState extends State<_ConfigureTimetableDialog> {
           enableSuggestions: false,
           decoration: InputDecoration(labelText: l.loginPassword),
           autofillHints: const [AutofillHints.password, 'dualis.dhbw.de'],
-          validator: _required,
+          validator: (value) =>
+              value == null || value.isEmpty ? l.loginPasswordRequired : null,
           onFieldSubmitted: (_) => _submit(),
         ),
       ],
