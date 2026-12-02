@@ -40,9 +40,8 @@ class ScheduleQueryFailedException
 
 class ServiceRequestFailed implements Exception, ExpectedExternalFailure {
   final String message;
-  final int? statusCode;
 
-  ServiceRequestFailed(this.message, {this.statusCode});
+  ServiceRequestFailed(this.message);
 
   @override
   String toString() {

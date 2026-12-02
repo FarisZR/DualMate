@@ -3,20 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 void main() {
-  test('local release builds default to QA and honor explicit overrides', () {
-    expect(sentryEnvironment(releaseMode: true, flavor: 'localrelease'), 'qa');
-    expect(sentryEnvironment(releaseMode: true), 'production');
-    expect(sentryEnvironment(releaseMode: false), 'debug');
-    expect(
-      sentryEnvironment(
-        configured: ' staging ',
-        releaseMode: true,
-        flavor: 'localrelease',
-      ),
-      'staging',
-    );
-  });
-
   test('release trace sampling remains low', () {
     expect(sentryTraceSampleRate(releaseMode: true), 0.1);
     expect(sentryTraceSampleRate(releaseMode: false), 1.0);

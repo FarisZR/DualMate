@@ -37,13 +37,24 @@ timetable when an additional timetable failed.
   its week or source changes. The refresh and any caller joining it share the
   same result and only the active request can update the visible notice.
 - Incomplete results never mark a window fresh or get persisted.
+- Each week keeps its cached entries, latest failure and refresh time
+  together. Reopening an incomplete week restores its warning and retry.
+  The hour axis and pager share a layout profile at compact breakpoints.
 - `CombinedScheduleSource` queries usable sources independently with a 45 s
   deadline when at least two can query. Results track incomplete source
   coverage alongside parser diagnostics. `ScheduleProvider` shows fresh
   entries from healthy sources and cached entries from incomplete ones.
+  A bounded in-memory cache retains each source's last complete result
+  through rotating outages, including a complete empty result. An overlapping
+  successful refresh replaces only the part it covers.
+- Rapla can infer dates for a yearless response if all headers match the
+  requested week. HTTP failures leave coverage incomplete without producing
+  parser reports.
 - An unusable additional timetable contributes incomplete coverage, so its
   cached classes are kept and healthy timetables are still visible. An
   unusable main timetable shows the "link can't be opened" banner.
+- Saving an additional timetable with an empty allowlist prompts even when
+  the class preview is empty.
 
 ## Tests
 
