@@ -89,8 +89,25 @@ class RaplaScheduleSource extends ScheduleSource {
 
     var response = await _makeRequest(requestUri, cancellationToken);
 
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      return (
+        ScheduleQueryResult(Schedule(), [
+          ParseError.missingRange(
+            ServiceRequestFailed(
+              'Unable to load Rapla (HTTP ${response.statusCode})',
+            ),
+            StackTrace.current,
+          ),
+        ]),
+        false,
+      );
+    }
+
     try {
-      var schedule = responseParser.parseSchedule(response.body);
+      var schedule = responseParser.parseSchedule(
+        response.body,
+        requestedMonday: date,
+      );
 
       schedule.schedule.urls.add(requestUri.toString());
 

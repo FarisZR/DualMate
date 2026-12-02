@@ -1,4 +1,5 @@
 import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -13,9 +14,14 @@ import 'package:intl/intl.dart';
 class RaplaWeekResponseParser {
   static ScheduleQueryResult parseWeeklyTable(
     Document document,
-    Element weekTable,
-  ) {
-    var dates = _readDatesFromHeadersOrThrow(document);
+    Element weekTable, {
+    DateTime? requestedMonday,
+  }) {
+    var dates = _readDatesFromHeadersOrThrow(
+      document,
+      weekTable,
+      requestedMonday,
+    );
     var allRows = weekTable.getElementsByTagName("tr");
 
     var allEntries = <ScheduleEntry>[];
@@ -66,63 +72,55 @@ class RaplaWeekResponseParser {
       (ScheduleEntry e1, ScheduleEntry e2) => e1.start.compareTo(e2.start),
     );
 
-    return ScheduleQueryResult(
-      Schedule.fromList(allEntries),
-      parseErrors,
-    );
+    return ScheduleQueryResult(Schedule.fromList(allEntries), parseErrors);
   }
 
-  static List<DateTime> _readDatesFromHeadersOrThrow(Document document) {
-    var year = _readYearOrThrow(document);
+  static List<DateTime> _readDatesFromHeadersOrThrow(
+    Document document,
+    Element weekTable,
+    DateTime? requestedMonday,
+  ) {
+    final headers = weekTable.getElementsByClassName('week_header');
+    if (headers.isEmpty) throw ElementNotFoundParseException('week headers');
 
-    // The only reliable way to read the dates is the table header.
-    // Some schedule entries contain the dates in the description but not
-    // in every case.
-    var weekHeaders = document.getElementsByClassName("week_header");
-    var dates = <DateTime>[];
-
-    for (var header in weekHeaders) {
-      var dateString = header.text + year;
-      dateString = dateString.replaceAll(RegExp(r"\s+\b|\b\s"), "");
-
-      try {
-        var date = DateFormat("dd.MM.yyyy").parse(dateString.substring(2));
-        dates.add(date);
-      } catch (exception, trace) {
-        throw ParseException.withInner(exception, trace);
-      }
+    final datesWithoutYear = headers.map(_dateLabel).toList();
+    final year = document
+        .querySelector('select[name="year"] option[selected]')
+        ?.text
+        .trim();
+    if (year != null && year.isNotEmpty) {
+      final format = DateFormat('dd.MM.yyyy');
+      return datesWithoutYear
+          .map((date) => format.parseStrict('$date$year'))
+          .toList();
     }
-    return dates;
+    return _datesFromRequestedWeek(requestedMonday, datesWithoutYear);
   }
 
-  static String _readYearOrThrow(Document document) {
-    // The only reliable way to read the year of this schedule is to parse the
-    // selected year in the date selector
-    var comboBoxes = document.getElementsByTagName("select");
+  static String _dateLabel(Element header) {
+    final label = header.text.trim().replaceAll(RegExp(r'\s+'), '');
+    final date = RegExp(r'\d{1,2}\.\d{1,2}\.$').firstMatch(label);
+    if (date == null) throw ElementNotFoundParseException('week header date');
+    return date[0]!;
+  }
 
-    String year = "";
-    for (var box in comboBoxes) {
-      if (box.attributes.containsKey("name") &&
-          box.attributes["name"] == "year") {
-        var entries = box.getElementsByTagName("option");
-
-        for (var entry in entries) {
-          if (entry.attributes.containsKey("selected") &&
-              (entry.attributes["selected"] == "" ||
-                  entry.attributes["selected"] == "selected")) {
-            year = entry.text;
-
-            break;
-          }
-        }
-
-        break;
-      }
-    }
-
-    if (year.isEmpty) {
+  static List<DateTime> _datesFromRequestedWeek(
+    DateTime? monday,
+    List<String> labels,
+  ) {
+    // A compact weekly view can omit both weekend columns and the date picker.
+    // Only infer a year when the returned dates match the requested week.
+    if (monday == null || (labels.length != 5 && labels.length != 7)) {
       throw ElementNotFoundParseException("year selector");
     }
-    return year;
+    return List.generate(labels.length, (index) {
+      final date = addDays(monday, index);
+      final parts = labels[index].split('.');
+      if (int.parse(parts[0]) != date.day ||
+          int.parse(parts[1]) != date.month) {
+        throw ElementNotFoundParseException('year selector for requested week');
+      }
+      return date;
+    });
   }
 }

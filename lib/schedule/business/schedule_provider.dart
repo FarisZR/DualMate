@@ -310,6 +310,7 @@ class ScheduleProvider {
 
   void _reportParseErrors(List<ParseError> errors) {
     for (final error in errors) {
+      if (!error.shouldReport) continue;
       unawaited(
         reportException(
           StateError('Schedule parse error: ${error.object}'),

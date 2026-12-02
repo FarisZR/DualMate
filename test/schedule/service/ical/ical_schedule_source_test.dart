@@ -51,6 +51,7 @@ void main() {
 
       expect(result.isComplete, isFalse);
       expect(result.schedule.entries, isEmpty);
+      expect(result.errors.every((error) => error.shouldReport), status < 300);
     });
   }
 

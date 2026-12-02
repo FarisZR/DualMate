@@ -32,7 +32,9 @@ class IcalScheduleSource extends ScheduleSource {
       if (response.statusCode >= 300) {
         return ScheduleQueryResult(Schedule(), [
           ParseError.missingRange(
-            'Unable to load iCalendar (HTTP ${response.statusCode})',
+            ServiceRequestFailed(
+              'Unable to load iCalendar (HTTP ${response.statusCode})',
+            ),
             StackTrace.current,
           ),
         ]);

@@ -28,6 +28,7 @@ class DualisAuthentication {
 
   String _authToken = "";
   Session? _session;
+  int _sessionGeneration = 0;
 
   LoginResult _loginState = LoginResult.LoggedOut;
   LoginResult get loginState => _loginState;
@@ -37,81 +38,71 @@ class DualisAuthentication {
     String password,
     CancellationToken cancellationToken,
   ) async {
-    _dualisUrls = DualisUrls();
-    _authToken = "";
-
+    _clearSession(LoginResult.LoginFailed);
+    final generation = _sessionGeneration;
     _username = username;
     _password = password;
 
-    _session = Session();
+    final session = Session();
+    try {
+      final urls = await _loadLoginUrls(
+        session,
+        username,
+        password,
+        cancellationToken,
+      );
+      _checkLoginCurrent(generation, cancellationToken);
+      if (urls != null) {
+        _dualisUrls = urls;
+        _authToken = _tokenRegex.firstMatch(urls.mainPageUrl)?.group(1) ?? '';
+        _session = session;
+        _loginState = LoginResult.LoggedIn;
+      }
+    } on ServiceRequestFailed {
+      _checkLoginCurrent(generation, cancellationToken);
+    }
+    return loginState;
+  }
 
-    var loginResponse = await _makeLoginRequest(
+  Future<DualisUrls?> _loadLoginUrls(
+    Session session,
+    String username,
+    String password,
+    CancellationToken cancellationToken,
+  ) async {
+    final loginResponse = await _makeLoginRequest(
+      session,
       username,
       password,
       cancellationToken,
     );
+    final refreshHeader = loginResponse.headers['refresh'];
+    if (loginResponse.statusCode != 200 || refreshHeader == null) return null;
 
-    if (loginResponse == null ||
-        loginResponse.statusCode != 200 ||
-        !loginResponse.headers.containsKey("refresh")) {
-      _loginState = LoginResult.LoginFailed;
-      return loginState;
-    }
-
-    // TODO: Test for login failed page
-
-    var refreshHeader = loginResponse.headers['refresh'];
-    if (refreshHeader == null) {
-      _loginState = LoginResult.LoginFailed;
-      return loginState;
-    }
-
-    var redirectUrl = LoginRedirectUrlExtract().getUrlFromHeader(
+    final extractor = LoginRedirectUrlExtract();
+    final redirectUrl = extractor.getUrlFromHeader(
       refreshHeader,
       dualisEndpoint,
     );
+    if (redirectUrl == null) return null;
 
-    if (redirectUrl == null) {
-      _loginState = LoginResult.LoginFailed;
-      return loginState;
-    }
+    final redirectPage = await session.get(redirectUrl, cancellationToken);
+    final mainPageUrl = extractor.readRedirectUrl(redirectPage, dualisEndpoint);
+    if (mainPageUrl == null || mainPageUrl.isEmpty) return null;
 
-    var redirectPage = await _session!.get(redirectUrl, cancellationToken);
-
-    var mainPageUrl = LoginRedirectUrlExtract().readRedirectUrl(
-      redirectPage,
-      dualisEndpoint,
-    );
-
-    if (mainPageUrl == null || mainPageUrl.isEmpty) {
-      _loginState = LoginResult.LoginFailed;
-      return loginState;
-    }
-
-    dualisUrls.mainPageUrl = mainPageUrl;
-
-    _updateAccessToken(dualisUrls.mainPageUrl);
-
-    var mainPage = await _session!.get(
-      dualisUrls.mainPageUrl,
-      cancellationToken,
-    );
-
-    UrlsFromMainPageExtract().parseMainPage(
-      mainPage,
-      dualisUrls,
-      dualisEndpoint,
-    );
-
-    _loginState = LoginResult.LoggedIn;
-    return loginState;
+    final mainPage = await session.get(mainPageUrl, cancellationToken);
+    if (_isUnauthenticatedPage(mainPage)) return null;
+    final urls = DualisUrls()..mainPageUrl = mainPageUrl;
+    UrlsFromMainPageExtract().parseMainPage(mainPage, urls, dualisEndpoint);
+    return urls;
   }
 
-  Future<Response?> _makeLoginRequest(
+  Future<Response> _makeLoginRequest(
+    Session session,
     String user,
-    String password, [
-    CancellationToken? cancellationToken,
-  ]) async {
+    String password,
+    CancellationToken cancellationToken,
+  ) {
     var loginUrl = dualisEndpoint + "/scripts/mgrqispi.dll";
 
     var data = {
@@ -127,22 +118,12 @@ class DualisAuthentication {
       "platform": "",
     };
 
-    try {
-      final session = _session;
-      if (session == null) {
-        throw StateError('Dualis login session was not initialized.');
-      }
-
-      var loginResponse = await session.rawPost(
-        loginUrl,
-        data,
-        cancellationToken ?? CancellationToken(),
-      );
-      return loginResponse;
-    } on ServiceRequestFailed {
-      return null;
-    }
+    return session.rawPost(loginUrl, data, cancellationToken);
   }
+
+  bool _isUnauthenticatedPage(String body) =>
+      TimeoutExtract().isTimeoutErrorPage(body) ||
+      AccessDeniedExtract().isAccessDeniedPage(body);
 
   ///
   /// Use this method to make GET requests to the dualis service.
@@ -159,42 +140,43 @@ class DualisAuthentication {
       throw StateError('Dualis request requires an authenticated session.');
     }
 
-    var result = await session.get(
-      _fillUrlWithAuthToken(url),
+    final result = await _getAuthenticatedPage(session, url, cancellationToken);
+    if (result != null) return result;
+
+    if (identical(session, _session)) {
+      await loginWithPreviousCredentials(cancellationToken);
+    }
+    final renewedSession = _session;
+    if (renewedSession == null) {
+      throw ServiceRequestFailed('Dualis session could not be renewed');
+    }
+
+    final renewedPage = await _getAuthenticatedPage(
+      renewedSession,
+      url,
       cancellationToken,
     );
-
-    cancellationToken.throwIfCancelled();
-
-    if (!TimeoutExtract().isTimeoutErrorPage(result) &&
-        !AccessDeniedExtract().isAccessDeniedPage(result)) {
-      return result;
+    if (renewedPage != null) return renewedPage;
+    if (identical(renewedSession, _session)) {
+      _clearSession(LoginResult.LoginFailed);
     }
+    throw ServiceRequestFailed('Dualis rejected the renewed session');
+  }
 
-    final username = _username;
-    final password = _password;
-    if (username == null ||
-        username.isEmpty ||
-        password == null ||
-        password.isEmpty) {
-      return "";
+  Future<String?> _getAuthenticatedPage(
+    Session session,
+    String url,
+    CancellationToken token,
+  ) async {
+    try {
+      final page = await session.get(_fillUrlWithAuthToken(url), token);
+      token.throwIfCancelled();
+      return _isUnauthenticatedPage(page) ? null : page;
+    } on ServiceRequestFailed catch (error) {
+      token.throwIfCancelled();
+      if (error.statusCode == 401 || error.statusCode == 403) return null;
+      rethrow;
     }
-
-    var loginResult = await login(username, password, cancellationToken);
-
-    if (loginResult == LoginResult.LoggedIn) {
-      final renewedSession = _session;
-      if (renewedSession == null) {
-        throw StateError('Dualis login completed without a session.');
-      }
-
-      return await renewedSession.get(
-        _fillUrlWithAuthToken(url),
-        cancellationToken,
-      );
-    }
-
-    return "";
   }
 
   Future<void> logout([CancellationToken? cancellationToken]) async {
@@ -210,25 +192,21 @@ class DualisAuthentication {
       );
     }
 
-    _session = null;
-    _dualisUrls = null;
-    _authToken = "";
-    _loginState = LoginResult.LoggedOut;
-
+    _clearSession(LoginResult.LoggedOut);
     await logoutRequest;
   }
 
-  ///
-  /// After the login sequence call this method with an url which contains the
-  /// new authentication token. The url of every subsequent api call must be
-  /// wrapped in a [fillUrlWithAuthToken()] call
-  ///
-  void _updateAccessToken(String urlWithNewToken) {
-    var tokenMatch = _tokenRegex.firstMatch(urlWithNewToken);
+  void _clearSession(LoginResult state) {
+    _sessionGeneration++;
+    _session = null;
+    _dualisUrls = null;
+    _authToken = '';
+    _loginState = state;
+  }
 
-    if (tokenMatch == null) return;
-
-    _authToken = tokenMatch.group(1) ?? _authToken;
+  void _checkLoginCurrent(int generation, CancellationToken token) {
+    token.throwIfCancelled();
+    if (generation != _sessionGeneration) throw OperationCancelledException();
   }
 
   ///
@@ -264,7 +242,7 @@ class DualisAuthentication {
         username.isEmpty ||
         password == null ||
         password.isEmpty) {
-      _loginState = LoginResult.LoginFailed;
+      _clearSession(LoginResult.LoginFailed);
       return _loginState;
     }
 

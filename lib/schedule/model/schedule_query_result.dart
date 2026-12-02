@@ -1,3 +1,4 @@
+import 'package:dualmate/common/logging/diagnostic_exception_filter.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 
 class ScheduleQueryResult {
@@ -34,21 +35,30 @@ class ParseError {
   final String object;
   final String trace;
   final bool missingRange;
+  final bool shouldReport;
 
   /// A single event could not be read; the rest of the range is intact.
   ParseError(Object object, StackTrace trace)
     : object = object.toString(),
       trace = trace.toString(),
-      missingRange = false;
+      missingRange = false,
+      shouldReport = !shouldSuppressDiagnosticsException(object);
 
   /// A whole week, month or page could not be read.
   ParseError.missingRange(Object object, StackTrace trace)
     : object = object.toString(),
       trace = trace.toString(),
-      missingRange = true;
+      missingRange = true,
+      shouldReport = !shouldSuppressDiagnosticsException(object);
 
-  const ParseError._(this.object, this.trace, this.missingRange);
+  const ParseError._(
+    this.object,
+    this.trace,
+    this.missingRange,
+    this.shouldReport,
+  );
 
   /// The same error for a page that lies outside the requested range.
-  ParseError outsideRequestedRange() => ParseError._(object, trace, false);
+  ParseError outsideRequestedRange() =>
+      ParseError._(object, trace, false, shouldReport);
 }

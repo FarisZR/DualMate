@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:dualmate/common/logging/crash_reporting.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_information.dart';
@@ -10,16 +11,36 @@ import 'package:flutter_test/flutter_test.dart';
 import '../schedule_test_data.dart';
 
 void main() {
-  for (final (description, validExtra, hasExtraCache) in [
-    ('an invalid additional link keeps cached classes', false, true),
-    ('a partial additional feed keeps cached classes', true, true),
-    ('a partial additional feed shows its classes when uncached', true, false),
+  for (final (description, validExtra, hasExtraCache, extraUnavailable) in [
+    ('an invalid additional link keeps cached classes', false, true, false),
+    ('a partial additional feed keeps cached classes', true, true, false),
+    (
+      'a partial additional feed shows its classes when uncached',
+      true,
+      false,
+      false,
+    ),
+    (
+      'an unavailable additional feed keeps cached classes without reporting a parser error',
+      true,
+      true,
+      true,
+    ),
   ]) {
     test(description, () async {
+      final reported = <Object>[];
+      final originalReporter = reportExceptionImpl;
+      reportExceptionImpl = (error, _) async => reported.add(error);
+      addTearDown(() => reportExceptionImpl = originalReporter);
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
       server.listen((request) async {
         final main = request.uri.path == '/main';
+        if (!main && extraUnavailable) {
+          request.response.statusCode = HttpStatus.serviceUnavailable;
+          await request.response.close();
+          return;
+        }
         final title = main ? 'Main fresh' : 'Extra partial';
         final hour = main ? '09' : '11';
         final endHour = main ? '10' : '12';
@@ -59,6 +80,7 @@ END:VCALENDAR
 
       expect(result.isComplete, isFalse);
       expect(result.failedSourceIdentities, {'extra'});
+      expect(reported, hasLength(validExtra && !extraUnavailable ? 1 : 0));
       expect(result.schedule.entries.map((e) => e.title), [
         'Main fresh',
         hasExtraCache ? 'Extra cached' : 'Extra partial',
