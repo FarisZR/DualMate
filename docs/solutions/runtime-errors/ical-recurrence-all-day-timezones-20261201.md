@@ -31,9 +31,13 @@ missing classes. Any string was also accepted as an iCal URL, so a typo such as
   events that overlap the requested window.
 - Date-only events become one 08:00–18:00 entry per day, matching how Rapla
   shows holidays, so the time grid stays readable.
-- A recurrence rule the parser cannot interpret is reported as
-  `ParseError.missingRange`: the import is incomplete and cannot replace cached
-  classes.
+- An unreadable recurrence makes the import incomplete when it may overlap
+  the requested window. A validated end date can establish that an unsupported
+  series cannot extend into that window. The diagnostic remains reportable.
+- Calendar timestamps and rule values are validated before expansion.
+  Repeated wall times use the first occurrence, including when matching an
+  exclusion. Parser diagnostics use fixed messages so event titles and raw
+  calendar properties stay out of error reporting.
 - `IcalScheduleSource.isValidUrl` requires an `http`, `https`, `webcal` or
   `webcals` scheme and a host. Onboarding and the timetable editor share the
   same validation as the HTTP request, which reads both webcal schemes via

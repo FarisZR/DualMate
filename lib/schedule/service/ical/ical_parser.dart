@@ -16,8 +16,8 @@ part 'ical_time.dart';
 class IcalParser {
   ScheduleQueryResult parseIcal(
     String icalData, {
-    DateTime? from,
-    DateTime? to,
+    required DateTime from,
+    required DateTime to,
   }) {
     final errors = <ParseError>[];
     final feed = _readCalendar(icalData);
@@ -47,13 +47,12 @@ class IcalParser {
   void _addCalendarEntries(
     List<ScheduleEntry> entries,
     _EventGroups groups,
-    DateTime? from,
-    DateTime? to,
+    DateTime from,
+    DateTime to,
     List<ParseError> errors,
   ) {
     void addEntries(_IcalEvent event, _IcalTime start) {
-      final window = from != null && to != null ? (from, to) : null;
-      final spans = event.spansAt(start, from: window?.$1, to: window?.$2);
+      final spans = event.spansAt(start, from: from, to: to);
       entries.addAll(spans.map((span) => event.toEntry(span.start, span.end)));
     }
 

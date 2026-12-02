@@ -15,7 +15,8 @@ import 'package:http_client_helper/http_client_helper.dart'
 
 void _mockLogin(
   FutureOr<Response> Function() loadMainPage, {
-  Response Function()? loadData,
+  FutureOr<Response> Function()? loadData,
+  Response Function()? loadLogout,
 }) {
   final original = HttpClientHelper.httpClient;
   final client = MockClient((request) async {
@@ -26,6 +27,7 @@ void _mockLogin(
       return Response('<a href="/main">Startseite</a>', 200);
     }
     if (request.url.path == '/data') return loadData!();
+    if (request.url.path == '/logout') return loadLogout!();
     expect(request.url.path, '/main');
     return loadMainPage();
   });
@@ -110,6 +112,7 @@ void main() {
     );
     final authentication = DualisAuthentication();
     await authentication.login('student', 'test', CancellationToken());
+    authentication.dualisUrls.semesterCourseResultUrls['2026'] = '/semester';
 
     expect(
       await authentication.authenticatedGet(
@@ -119,16 +122,55 @@ void main() {
       'Data',
     );
     expect(requests, 2);
+    expect(
+      authentication.dualisUrls.semesterCourseResultUrls['2026'],
+      '/semester',
+    );
   });
 
-  test('a rejected renewed session stays logged out of Dualis', () async {
+  test(
+    'a rejected renewed session allows the next request to recover',
+    () async {
+      var requests = 0;
+      _mockLogin(
+        () => Response(_validMainPage, 200),
+        loadData: () {
+          return ++requests <= 2
+              ? Response('Denied', 403)
+              : Response('Recovered', 200);
+        },
+      );
+      final authentication = DualisAuthentication();
+      await authentication.login('student', 'test', CancellationToken());
+
+      await expectLater(
+        authentication.authenticatedGet(
+          'https://dualis.dhbw.de/data',
+          CancellationToken(),
+        ),
+        throwsA(predicate<Object>(shouldSuppressDiagnosticsException)),
+      );
+      expect(authentication.dualisUrls.studentResultsUrl, endsWith('/results'));
+      expect(requests, 2);
+      expect(
+        await authentication.authenticatedGet(
+          'https://dualis.dhbw.de/data',
+          CancellationToken(),
+        ),
+        'Recovered',
+      );
+    },
+  );
+
+  test('a failed renewal leaves a subsequent request able to renew', () async {
+    var logins = 0;
     var requests = 0;
     _mockLogin(
-      () => Response(_validMainPage, 200),
-      loadData: () {
-        requests++;
-        return Response('Denied', 403);
-      },
+      () => ++logins == 2
+          ? Response('Unavailable', 503)
+          : Response(_validMainPage, 200),
+      loadData: () =>
+          ++requests < 3 ? Response('Denied', 403) : Response('Recovered', 200),
     );
     final authentication = DualisAuthentication();
     await authentication.login('student', 'test', CancellationToken());
@@ -140,8 +182,96 @@ void main() {
       ),
       throwsA(predicate<Object>(shouldSuppressDiagnosticsException)),
     );
-    expect(authentication.loginState, LoginResult.LoginFailed);
-    expect(requests, 2);
+    expect(authentication.dualisUrls.studentResultsUrl, endsWith('/results'));
+
+    expect(
+      await authentication.authenticatedGet(
+        'https://dualis.dhbw.de/data',
+        CancellationToken(),
+      ),
+      'Recovered',
+    );
+    expect(logins, 3);
+  });
+
+  for (final cancelFirst in [false, true]) {
+    test(
+      'parallel requests share one renewal (cancel first: $cancelFirst)',
+      () async {
+        final bothRequestsStarted = Completer<void>();
+        final renewalStarted = Completer<void>();
+        final renewalPage = Completer<Response>();
+        final expiredResponses = [Completer<Response>(), Completer<Response>()];
+        var logins = 0;
+        var dataRequests = 0;
+        _mockLogin(
+          () {
+            if (++logins == 1) return Response(_validMainPage, 200);
+            if (!renewalStarted.isCompleted) renewalStarted.complete();
+            return renewalPage.future;
+          },
+          loadData: () {
+            final index = dataRequests++;
+            if (index >= expiredResponses.length) {
+              return Response('Recovered', 200);
+            }
+            if (index == 1) bothRequestsStarted.complete();
+            return expiredResponses[index].future;
+          },
+        );
+        final authentication = DualisAuthentication();
+        await authentication.login('student', 'test', CancellationToken());
+
+        final firstToken = CancellationToken();
+        final first = expectLater(
+          authentication.authenticatedGet(
+            'https://dualis.dhbw.de/data',
+            firstToken,
+          ),
+          cancelFirst
+              ? throwsA(isA<OperationCancelledException>())
+              : completion('Recovered'),
+        );
+        final second = expectLater(
+          authentication.authenticatedGet(
+            'https://dualis.dhbw.de/data',
+            CancellationToken(),
+          ),
+          completion('Recovered'),
+        );
+        await bothRequestsStarted.future;
+        expiredResponses[0].complete(Response('Denied', 403));
+        await renewalStarted.future;
+        expiredResponses[1].complete(Response('Denied', 403));
+        if (cancelFirst) {
+          firstToken.cancel();
+          await first;
+        }
+
+        renewalPage.complete(Response(_validMainPage, 200));
+        await Future.wait([first, second]);
+        expect(logins, 2);
+        expect(dataRequests, cancelFirst ? 3 : 4);
+      },
+    );
+  }
+
+  test('a remote logout failure still logs out locally', () async {
+    var logoutRequests = 0;
+    _mockLogin(
+      () => Response(_validMainPage, 200),
+      loadLogout: () {
+        logoutRequests++;
+        return Response('Unavailable', 503);
+      },
+    );
+    final authentication = DualisAuthentication();
+    await authentication.login('student', 'test', CancellationToken());
+
+    await expectLater(authentication.logout(), completes);
+    expect(logoutRequests, 1);
+    expect(authentication.loginState, LoginResult.LoggedOut);
+    expect(() => authentication.dualisUrls, throwsStateError);
   });
 
   test('logout invalidates an in-flight login', () async {
@@ -164,6 +294,41 @@ void main() {
     await expectation;
     expect(authentication.loginState, LoginResult.LoggedOut);
   });
+
+  test(
+    'logout cancels a renewal and prevents a late session restore',
+    () async {
+      final renewalStarted = Completer<void>();
+      final renewalPage = Completer<Response>();
+      var logins = 0;
+      _mockLogin(
+        () {
+          if (++logins == 1) return Response(_validMainPage, 200);
+          renewalStarted.complete();
+          return renewalPage.future;
+        },
+        loadData: () => Response('Denied', 403),
+        loadLogout: () => Response('', 200),
+      );
+      final authentication = DualisAuthentication();
+      await authentication.login('student', 'test', CancellationToken());
+
+      final read = expectLater(
+        authentication.authenticatedGet(
+          'https://dualis.dhbw.de/data',
+          CancellationToken(),
+        ),
+        throwsA(isA<OperationCancelledException>()),
+      );
+      await renewalStarted.future;
+      await authentication.logout();
+      await read;
+
+      renewalPage.complete(Response(_validMainPage, 200));
+      expect(authentication.loginState, LoginResult.LoggedOut);
+      expect(() => authentication.dualisUrls, throwsStateError);
+    },
+  );
 
   test(
     'authenticatedGet rejects requests before login with a clear state error',

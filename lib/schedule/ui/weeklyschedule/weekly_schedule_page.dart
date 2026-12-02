@@ -35,7 +35,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     with WidgetsBindingObserver {
   static const int _initialPageIndex = 10000;
   static const int _daysPerWeek = 7;
-  static const double _defaultWideAxisWidth = 54.0;
   static const Duration _currentWeekButtonFadeDuration = Duration(
     milliseconds: 180,
   );
@@ -543,21 +542,29 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     // tapping a class opens its details at the student's full text size.
     final grid = LayoutBuilder(
       builder: (context, constraints) {
-        final axisMetrics = _resolveAxisLayoutMetrics(
-          context,
-          constraints.maxWidth,
-          displayedDays,
+        final labelWidth = _hourLabelWidth(context);
+        final wideAxisWidth = max(
+          ScheduleGridLayout.wide.timeLabelsWidth,
+          labelWidth + 8,
         );
-
+        final gridLayout = ScheduleGridLayout.forWidth(
+          width: max(0, constraints.maxWidth - wideAxisWidth),
+          days: displayedDays,
+        );
         return _AnimatedWeeklyViewport(
           targetViewport: targetViewport,
-          axisMetrics: axisMetrics,
+          axisWidth: max(
+            gridLayout.timeLabelsWidth,
+            labelWidth + (gridLayout.compactPhone ? 4 : 8),
+          ),
+          gridLayout: gridLayout,
           pagerBuilder: (context, viewportListenable) {
             return _buildWeeklyPager(
               context,
               model,
               viewportListenable,
               targetViewport,
+              gridLayout,
             );
           },
         );
@@ -577,6 +584,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     WeeklyScheduleViewModel model,
     ValueListenable<ScheduleViewport> viewportListenable,
     ScheduleViewport targetViewport,
+    ScheduleGridLayout gridLayout,
   ) {
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -620,6 +628,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
               displayStartHour: pageViewport.startHour,
               displayEndHour: pageViewport.endHour,
               showTimeLabels: false,
+              gridLayout: gridLayout,
               preparedData: pageData.renderData,
               viewportListenable: animatesViewport ? viewportListenable : null,
               targetViewport: targetViewport,
@@ -821,37 +830,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     _cachedHourLabelKey = key;
     _cachedHourLabelWidth = width;
     return width;
-  }
-
-  _AxisLayoutMetrics _resolveAxisLayoutMetrics(
-    BuildContext context,
-    double totalWidth,
-    int days,
-  ) {
-    final labelWidth = _hourLabelWidth(context);
-    final pagerWidth = (totalWidth - _defaultWideAxisWidth).clamp(
-      0.0,
-      double.infinity,
-    );
-    final compactPhone = ScheduleWidget.isCompactLayout(
-      width: pagerWidth,
-      days: days,
-      showTimeLabels: false,
-    );
-
-    if (compactPhone) {
-      return _AxisLayoutMetrics(
-        axisWidth: max(46, labelWidth + 4),
-        dayLabelsHeight: 52,
-        compactPhone: true,
-      );
-    }
-
-    return _AxisLayoutMetrics(
-      axisWidth: max(54, labelWidth + 8),
-      dayLabelsHeight: 72,
-      compactPhone: false,
-    );
   }
 
   int _pageIndexForWeek(DateTime weekStart) {
@@ -1320,12 +1298,14 @@ typedef _WeeklyPagerBuilder = Widget Function(
 
 class _AnimatedWeeklyViewport extends StatefulWidget {
   final ScheduleViewport targetViewport;
-  final _AxisLayoutMetrics axisMetrics;
+  final double axisWidth;
+  final ScheduleGridLayout gridLayout;
   final _WeeklyPagerBuilder pagerBuilder;
 
   const _AnimatedWeeklyViewport({
     required this.targetViewport,
-    required this.axisMetrics,
+    required this.axisWidth,
+    required this.gridLayout,
     required this.pagerBuilder,
   });
 
@@ -1391,15 +1371,15 @@ class _AnimatedWeeklyViewportState extends State<_AnimatedWeeklyViewport>
       children: [
         SizedBox(
           key: const ValueKey<String>('weekly_fixed_hour_axis'),
-          width: widget.axisMetrics.axisWidth,
+          width: widget.axisWidth,
           child: ValueListenableBuilder<ScheduleViewport>(
             valueListenable: _viewport,
             builder: (context, viewport, _) {
               return _FixedHourAxis(
-                dayLabelsHeight: widget.axisMetrics.dayLabelsHeight,
+                dayLabelsHeight: widget.gridLayout.dayLabelsHeight,
                 startHour: viewport.startHour,
                 endHour: viewport.endHour,
-                compactPhone: widget.axisMetrics.compactPhone,
+                compactPhone: widget.gridLayout.compactPhone,
               );
             },
           ),
@@ -1408,18 +1388,6 @@ class _AnimatedWeeklyViewportState extends State<_AnimatedWeeklyViewport>
       ],
     );
   }
-}
-
-class _AxisLayoutMetrics {
-  final double axisWidth;
-  final double dayLabelsHeight;
-  final bool compactPhone;
-
-  const _AxisLayoutMetrics({
-    required this.axisWidth,
-    required this.dayLabelsHeight,
-    required this.compactPhone,
-  });
 }
 
 class _WeeklyHeaderDateFormatters {

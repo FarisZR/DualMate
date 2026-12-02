@@ -9,32 +9,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  for (final includeAll in [true, false]) {
-    testWidgets(
-      'saving an empty additional timetable asks first (include all: $includeAll)',
-      (tester) async {
-        final model = _Model();
-        await _open(tester, model);
+  for (final (hasPreview, includeAll) in [
+    (true, true),
+    (true, false),
+    (false, true),
+  ]) {
+    testWidgets('saving an empty additional timetable asks first '
+        '(has preview: $hasPreview, include all: $includeAll)', (tester) async {
+      final model = _Model(hasAdditionalClasses: hasPreview);
+      await _open(tester, model);
 
-        await tester.tap(find.byKey(const ValueKey('timetable_save_changes')));
-        await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('timetable_save_changes')));
+      await tester.pumpAndSettle();
 
-        expect(find.text('No classes selected'), findsOneWidget);
-        expect(find.textContaining('TINF25B6'), findsWidgets);
-        expect(model.saved, isNull);
+      expect(find.text('No classes selected'), findsOneWidget);
+      expect(find.textContaining('TINF25B6'), findsWidgets);
+      expect(model.saved, isNull);
 
-        await tester.tap(
-          find.text(includeAll ? 'Include all classes' : 'Save anyway'),
-        );
-        await tester.pumpAndSettle();
+      await tester.tap(
+        find.text(includeAll ? 'Include all classes' : 'Save anyway'),
+      );
+      await tester.pumpAndSettle();
 
-        final savedTimetable = model.saved!.last;
-        expect(savedTimetable.includes('Software Engineering'), includeAll);
-        expect(savedTimetable.includes('A class added next week'), includeAll);
-        await tester.pumpWidget(const SizedBox());
-        model.dispose();
-      },
-    );
+      final savedTimetable = model.saved!.last;
+      expect(savedTimetable.includes('Software Engineering'), includeAll);
+      expect(savedTimetable.includes('A class added next week'), includeAll);
+      await tester.pumpWidget(const SizedBox());
+      model.dispose();
+    });
   }
 
   testWidgets('dismissing the question does not save', (tester) async {
@@ -55,8 +57,10 @@ void main() {
 
 class _Model extends TimetableCustomizationViewModel {
   List<TimetableConfiguration>? saved;
+  final bool hasAdditionalClasses;
 
-  _Model() : super(repository: _Repository(), sourceProvider: _Sources());
+  _Model({this.hasAdditionalClasses = true})
+    : super(repository: _Repository(), sourceProvider: _Sources());
 
   @override
   Future<void> load() async {
@@ -76,8 +80,10 @@ class _Model extends TimetableCustomizationViewModel {
       ),
     ];
     modules = {
-      for (final source in sources)
-        source.id: ['Software Engineering', 'Databases'],
+      'rapla:b4': ['Software Engineering', 'Databases'],
+      'ical:b6': hasAdditionalClasses
+          ? ['Software Engineering', 'Databases']
+          : [],
     };
     loading = false;
     notifyListeners();

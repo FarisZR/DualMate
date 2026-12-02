@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dualmate/schedule/model/schedule_entry.dart';
+import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/ical/ical_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,7 +12,12 @@ String _event(List<String> lines) =>
     ['BEGIN:VEVENT', ...lines, 'END:VEVENT'].join('\r\n');
 
 void main() {
-  final parser = IcalParser();
+  ScheduleQueryResult parse(String ics, {DateTime? from, DateTime? to}) =>
+      IcalParser().parseIcal(
+        ics,
+        from: from ?? DateTime(1997),
+        to: to ?? DateTime(2029),
+      );
 
   group('audit feed', () {
     late List<ScheduleEntry> entries;
@@ -20,10 +26,11 @@ void main() {
       final ics = await File(
         '${Directory.current.path}/test/schedule/service/ical/file_resources/qa_audit.ics',
       ).readAsString();
-      entries = parser
-          .parseIcal(ics, from: DateTime(2026, 11, 1), to: DateTime(2027, 4, 1))
-          .schedule
-          .entries;
+      entries = parse(
+        ics,
+        from: DateTime(2026, 11, 1),
+        to: DateTime(2027, 4, 1),
+      ).schedule.entries;
     });
 
     test('expands the weekly recurring class to all 12 occurrences', () {
@@ -54,7 +61,7 @@ void main() {
   });
 
   test('a TZID event keeps its wall-clock time in that zone', () {
-    final result = parser.parseIcal(
+    final result = parse(
       _calendar(
         _event([
           'UID:tz@test',
@@ -71,7 +78,7 @@ void main() {
   });
 
   test('a weekly Berlin class stays at 09:00 across the DST change', () {
-    final result = parser.parseIcal(
+    final result = parse(
       _calendar(
         _event([
           'UID:dst@test',
@@ -91,7 +98,7 @@ void main() {
   });
 
   test('BYDAY, INTERVAL, UNTIL, EXDATE and overrides are honoured', () {
-    final result = parser.parseIcal(
+    final result = parse(
       _calendar(
         [
           _event([
@@ -138,7 +145,7 @@ void main() {
   });
 
   test('monthly rules with ordinal weekdays and month days', () {
-    final result = parser.parseIcal(
+    final result = parse(
       _calendar(
         [
           _event([
@@ -175,7 +182,7 @@ void main() {
   });
 
   test('a multi-day all-day event shows on each day', () {
-    final result = parser.parseIcal(
+    final result = parse(
       _calendar(
         _event([
           'UID:conf@test',
@@ -193,7 +200,7 @@ void main() {
   });
 
   test('folded lines, escapes and DURATION are read', () {
-    final result = parser.parseIcal(
+    final result = parse(
       _calendar(
         _event([
           'UID:fold@test',
@@ -214,7 +221,7 @@ void main() {
   });
 
   test('a rule that cannot be interpreted keeps the import incomplete', () {
-    final result = parser.parseIcal(
+    final result = parse(
       _calendar(
         _event([
           'UID:odd@test',
@@ -230,7 +237,7 @@ void main() {
   });
 
   test('BYSETPOS picks the last weekday of each month', () {
-    final result = parser.parseIcal(
+    final result = parse(
       _calendar(
         _event([
           'UID:setpos@test',
@@ -254,7 +261,7 @@ void main() {
     ('SU', [5, 17, 19, 31]),
   ]) {
     test('WKST=$wkst follows the RFC 5545 biweekly example', () {
-      final result = parser.parseIcal(
+      final result = parse(
         _calendar(
           _event([
             'UID:wkst@test',
@@ -272,7 +279,7 @@ void main() {
   test('a class in the spring-forward gap moves to the next valid time', () {
     // RFC 5545 3.3.5: a nonexistent local time uses the offset before the
     // gap, so 02:30 becomes 03:30 CEST; the series keeps every other day.
-    final result = parser.parseIcal(
+    final result = parse(
       _calendar(
         _event([
           'UID:gap@test',
@@ -291,15 +298,14 @@ void main() {
   });
   group('recurrence and time-zone boundaries', () {
     List<DateTime> starts(String events, {DateTime? from, DateTime? to}) =>
-        parser
-            .parseIcal(_calendar(events), from: from, to: to)
-            .schedule
-            .entries
-            .map((e) => e.start)
-            .toList();
+        parse(
+          _calendar(events),
+          from: from,
+          to: to,
+        ).schedule.entries.map((e) => e.start).toList();
 
     test('an RDATE period is reported instead of dropped', () {
-      final result = parser.parseIcal(
+      final result = parse(
         _calendar(
           _event([
             'UID:period@test',
@@ -314,7 +320,7 @@ void main() {
     });
 
     test('RANGE=THISANDFUTURE marks the import incomplete', () {
-      final result = parser.parseIcal(
+      final result = parse(
         _calendar(
           [
             _event([
@@ -339,20 +345,16 @@ void main() {
 
     for (final (duration, elapsedHours) in [('P1D', 23), ('PT24H', 24)]) {
       test('$duration across the DST change takes $elapsedHours hours', () {
-        final entry = parser
-            .parseIcal(
-              _calendar(
-                _event([
-                  'UID:duration@test',
-                  'DTSTART;TZID=Europe/Berlin:20270327T120000',
-                  'DURATION:$duration',
-                  'SUMMARY:Field trip',
-                ]),
-              ),
-            )
-            .schedule
-            .entries
-            .single;
+        final entry = parse(
+          _calendar(
+            _event([
+              'UID:duration@test',
+              'DTSTART;TZID=Europe/Berlin:20270327T120000',
+              'DURATION:$duration',
+              'SUMMARY:Field trip',
+            ]),
+          ),
+        ).schedule.entries.single;
         expect(
           entry.end.difference(entry.start),
           Duration(hours: elapsedHours),
@@ -367,7 +369,7 @@ void main() {
         'DTEND;TZID=CampusClock:20261201T100000',
         'SUMMARY:Campus',
       ]);
-      final result = parser.parseIcal(
+      final result = parse(
         'BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'
         'BEGIN:VTIMEZONE\r\nTZID:CampusClock\r\nBEGIN:STANDARD\r\n'
         'DTSTART:19700101T000000\r\nTZOFFSETFROM:+0200\r\n'
@@ -388,7 +390,7 @@ void main() {
         'DTEND;TZID=Mitteleuropa:20260706T100000',
         'SUMMARY:Summer',
       ]);
-      final result = parser.parseIcal(
+      final result = parse(
         'BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'
         'BEGIN:VTIMEZONE\r\nTZID:Mitteleuropa\r\n'
         'X-LIC-LOCATION:Europe/Berlin\r\nBEGIN:STANDARD\r\n'
@@ -404,7 +406,7 @@ void main() {
     });
 
     test('an unresolvable TZID marks the import incomplete', () {
-      final result = parser.parseIcal(
+      final result = parse(
         _calendar(
           _event([
             'UID:unknown@test',
@@ -419,7 +421,7 @@ void main() {
     });
 
     test('an unreadable INTERVAL is rejected, not defaulted', () {
-      final result = parser.parseIcal(
+      final result = parse(
         _calendar(
           _event([
             'UID:interval@test',
@@ -448,7 +450,7 @@ void main() {
     });
 
     test('a series far in the past still reaches the requested window', () {
-      final result = parser.parseIcal(
+      final result = parse(
         _calendar(
           _event([
             'UID:old@test',
@@ -469,7 +471,7 @@ void main() {
       test(
         'a COUNT=$count series at the period limit has expected coverage',
         () {
-          final result = parser.parseIcal(
+          final result = parse(
             _calendar(
               _event([
                 'UID:large@test',
@@ -540,7 +542,7 @@ void main() {
     });
   });
   test('a window with more occurrences than the limit is incomplete', () {
-    final result = parser.parseIcal(
+    final result = parse(
       _calendar(
         _event([
           'UID:many@test',
@@ -557,7 +559,7 @@ void main() {
   });
 
   test('a series ending exactly at the occurrence limit is complete', () {
-    final result = parser.parseIcal(
+    final result = parse(
       _calendar(
         _event([
           'UID:at-limit@test',
@@ -575,7 +577,7 @@ void main() {
   });
 
   test('the occurrence limit only counts days that overlap the window', () {
-    final result = parser.parseIcal(
+    final result = parse(
       _calendar(
         _event([
           'UID:at-limit-date@test',
@@ -593,7 +595,7 @@ void main() {
   });
 
   test('a window can begin during the extra hour of a fall DST event', () {
-    final result = parser.parseIcal(
+    final result = parse(
       _calendar(
         _event([
           'UID:fall@test',
@@ -614,7 +616,7 @@ void main() {
   });
 
   test('an unparseable content line keeps the calendar incomplete', () {
-    final result = parser.parseIcal(
+    final result = parse(
       _calendar(
         _event([
           'UID:bad-rule@test',
@@ -631,7 +633,7 @@ void main() {
 
   for (final property in ['DTSTART', 'DTEND', 'DURATION', 'RECURRENCE-ID']) {
     test('an unreadable ${property} makes coverage incomplete', () {
-      final result = parser.parseIcal(
+      final result = parse(
         _calendar(
           _event([
             'UID:bad-field@test',
@@ -647,7 +649,7 @@ void main() {
 
   for (final property in ['RDATE', 'EXDATE']) {
     test('an unresolvable TZID on $property marks the import incomplete', () {
-      final result = parser.parseIcal(
+      final result = parse(
         _calendar(
           _event([
             'UID:rdate-zone@test',

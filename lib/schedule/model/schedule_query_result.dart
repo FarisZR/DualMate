@@ -8,6 +8,10 @@ class ScheduleQueryResult {
 
   bool get hasError => errors.isNotEmpty || _incompleteSources.isNotEmpty;
 
+  bool get affectsRequestedSchedule =>
+      _incompleteSources.isNotEmpty ||
+      errors.any((error) => error.inRequestedRange);
+
   /// False when a whole requested range could not be read, so the schedule
   /// lacks entries the source still has.
   bool get isComplete =>
@@ -36,12 +40,14 @@ class ParseError {
   final String trace;
   final bool missingRange;
   final bool shouldReport;
+  final bool inRequestedRange;
 
   /// A single event could not be read; the rest of the range is intact.
   ParseError(Object object, StackTrace trace)
     : object = object.toString(),
       trace = trace.toString(),
       missingRange = false,
+      inRequestedRange = true,
       shouldReport = !shouldSuppressDiagnosticsException(object);
 
   /// A whole week, month or page could not be read.
@@ -49,6 +55,7 @@ class ParseError {
     : object = object.toString(),
       trace = trace.toString(),
       missingRange = true,
+      inRequestedRange = true,
       shouldReport = !shouldSuppressDiagnosticsException(object);
 
   const ParseError._(
@@ -56,9 +63,10 @@ class ParseError {
     this.trace,
     this.missingRange,
     this.shouldReport,
+    this.inRequestedRange,
   );
 
   /// The same error for a page that lies outside the requested range.
   ParseError outsideRequestedRange() =>
-      ParseError._(object, trace, false, shouldReport);
+      ParseError._(object, trace, false, shouldReport, false);
 }

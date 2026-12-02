@@ -158,6 +158,59 @@ void main() {
     });
   });
 
+  test('reopening a previously fresh incomplete week restores recovery', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')])
+        ..online = true;
+      final model = buildModel(provider);
+      unawaited(model.openWeekContaining(weekStart));
+      async.elapse(const Duration(milliseconds: 200));
+      expect(provider.requestedWeeks, [weekStart]);
+
+      provider.incomplete = true;
+      unawaited(model.refreshVisibleWeek());
+      async.elapse(const Duration(milliseconds: 100));
+      expect(model.visibleWeekIncomplete, isTrue);
+
+      unawaited(model.openWeekContaining(DateTime(2027, 1, 25)));
+      async.flushMicrotasks();
+      expect(model.visibleWeekIncomplete, isFalse);
+      unawaited(model.openWeekContaining(weekStart));
+      async.flushMicrotasks();
+      expect(model.visibleWeekIncomplete, isTrue);
+
+      provider.incomplete = false;
+      async.elapse(const Duration(seconds: 5));
+      expect(provider.requestedWeeks, [weekStart, weekStart, weekStart]);
+      expect(model.visibleWeekIncomplete, isFalse);
+      model.dispose();
+    });
+  });
+
+  test('reopening a week publishes the result of its in-flight refresh', () {
+    fakeAsync((async) {
+      final provider = _NetworkScheduleProvider([_entry(weekStart, 'Math')])
+        ..online = true
+        ..remoteDelay = const Duration(seconds: 1);
+      provider._stored['$weekStart'] = Schedule.fromList([
+        _entry(weekStart, 'Old class'),
+      ]);
+      final model = buildModel(provider);
+      unawaited(model.openWeekContaining(weekStart));
+      async.flushMicrotasks();
+      unawaited(model.refreshVisibleWeek());
+      async.flushMicrotasks();
+      unawaited(model.openWeekContaining(weekStart));
+      async.flushMicrotasks();
+      expect(model.weekSchedule!.entries.single.title, 'Old class');
+
+      async.elapse(const Duration(seconds: 3));
+      expect(model.weekSchedule!.entries.single.title, 'Math');
+      expect(provider.requestedWeeks, [weekStart]);
+      model.dispose();
+    });
+  });
+
   test(
     'manual refresh starts new work when an earlier request was cancelled',
     () {

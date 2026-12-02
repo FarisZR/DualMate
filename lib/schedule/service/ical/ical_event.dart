@@ -53,14 +53,16 @@ class _IcalEvent {
         'THISANDFUTURE') {
       props.report('Unsupported RANGE=THISANDFUTURE');
     }
+    final span = props.spanFrom(start);
+    if (span == null) return null;
     return _IcalEvent(
       uid: props.value('UID'),
-      summary: props.summary,
+      summary: component.property('SUMMARY')?.text ?? '',
       location: component.property('LOCATION')?.text ?? '',
       description: component.property('DESCRIPTION')?.text ?? '',
       start: start,
-      end: props.time('DTEND'),
-      duration: props.duration(),
+      end: span.end,
+      duration: span.duration,
       rrule: props.value('RRULE'),
       rdates: props.times('RDATE'),
       exdates: props.times('EXDATE'),
@@ -111,47 +113,38 @@ class _IcalEvent {
     return endInstant.isAfter(startInstant) ? endInstant : null;
   }
 
-  int get allDayLengthInDays {
-    final days = originalDuration.inDays;
-    return days < 1 ? 1 : days;
-  }
-
   // Date-only events display across the same teaching hours as Rapla holidays.
   static const _allDayStartHour = 8;
   static const _allDayEndHour = 18;
 
   Iterable<({DateTime start, DateTime end})> spansAt(
     _IcalTime occurrence, {
-    DateTime? from,
-    DateTime? to,
+    required DateTime from,
+    required DateTime to,
   }) sync* {
     if (!occurrence.isDate) {
       final start = occurrence.toLocal();
       final end = endFor(occurrence);
-      if (end != null &&
-          (from == null || end.isAfter(from)) &&
-          (to == null || start.isBefore(to))) {
+      if (end != null && end.isAfter(from) && start.isBefore(to)) {
         yield (start: start, end: end);
       }
       return;
     }
-    final first = from?.toLocal();
-    final offset = first == null
-        ? 0
-        : max(
-            0,
-            DateTime.utc(
-              first.year,
-              first.month,
-              first.day,
-            ).difference(occurrence.wallDate).inDays,
-          );
-    final days = allDayLengthInDays;
+    final first = from.toLocal();
+    final offset = max(
+      0,
+      DateTime.utc(
+        first.year,
+        first.month,
+        first.day,
+      ).difference(occurrence.wallDate).inDays,
+    );
+    final days = originalDuration.inDays;
     for (var day = offset; day < days; day++) {
       final start = _dayTime(occurrence, day, _allDayStartHour);
-      if (to != null && !start.isBefore(to)) break;
+      if (!start.isBefore(to)) break;
       final end = _dayTime(occurrence, day, _allDayEndHour);
-      if (from == null || end.isAfter(from)) yield (start: start, end: end);
+      if (end.isAfter(from)) yield (start: start, end: end);
     }
   }
 
@@ -177,11 +170,9 @@ class _EventProperties {
   final _IcalComponent component;
   final Map<String, _FeedZone> zones;
   final List<ParseError> errors;
-  final String summary;
   final _reportedProblems = <String>{};
 
-  _EventProperties(this.component, this.zones, this.errors)
-    : summary = component.property('SUMMARY')?.text ?? '';
+  _EventProperties(this.component, this.zones, this.errors);
 
   String? value(String name) => component.property(name)?.value.trim();
 
@@ -196,29 +187,44 @@ class _EventProperties {
         if (_readTime(property, value) case final time?) time,
   ];
 
-  _IcalDuration? duration() {
-    final value = this.value('DURATION');
-    if (value == null) return null;
-    final duration = _parseDuration(value);
-    if (duration == null) report('Unreadable DURATION');
-    return duration;
+  ({_IcalTime? end, _IcalDuration? duration})? spanFrom(_IcalTime start) {
+    final end = time('DTEND');
+    if (end == null && value('DTEND') != null) return null;
+
+    final rawDuration = value('DURATION');
+    final duration = rawDuration == null ? null : _parseDuration(rawDuration);
+    if (rawDuration != null && duration == null) {
+      report('Unreadable DURATION');
+      return null;
+    }
+
+    final valid = end != null
+        ? duration == null &&
+              end.isDate == start.isDate &&
+              end.instantMillis > start.instantMillis
+        : duration == null ||
+              (duration.approximate > Duration.zero &&
+                  (!start.isDate || duration.time == Duration.zero));
+    if (!valid) {
+      report('Invalid event span');
+      return null;
+    }
+    return (end: end, duration: duration);
   }
 
   _IcalTime? _readTime(_IcalProperty property, String value) {
     final time = _IcalTime.parse(value, property.params, zones: zones);
     if (time == null) {
       report('Unreadable ${property.name}');
-    } else if (time.unresolvedZone case final zone?) {
-      report('Unknown time zone $zone');
+    } else if (time.hasUnresolvedZone) {
+      report('Unknown time zone');
     }
     return time;
   }
 
   void report(String problem) {
     if (_reportedProblems.add(problem)) {
-      errors.add(
-        ParseError.missingRange('$problem in "$summary"', StackTrace.current),
-      );
+      errors.add(ParseError.missingRange(problem, StackTrace.current));
     }
   }
 }

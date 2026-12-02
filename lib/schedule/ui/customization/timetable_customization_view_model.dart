@@ -73,15 +73,16 @@ class TimetableCustomizationViewModel extends ChangeNotifier {
     }, (timetable) => timetable.withModule(title, selected));
   }
 
-  /// Timetables with known classes of which none is selected. Additional
-  /// timetables start with every class unchecked, so saving one right away
-  /// would add nothing to the schedule.
-  List<TimetableConfiguration> get sourcesWithoutSelectedClasses => [
-    for (final source in sources)
-      if ((modules[source.id] ?? const <String>[]).isNotEmpty &&
-          !modules[source.id]!.any(source.includes))
-        source,
-  ];
+  List<TimetableConfiguration> get sourcesWithoutSelectedClasses =>
+      sources.where(_hasNoSelectedClasses).toList();
+
+  bool _hasNoSelectedClasses(TimetableConfiguration source) {
+    if (!source.includeAll) return source.exceptions.isEmpty;
+    final knownClasses = modules[source.id];
+    return knownClasses != null &&
+        knownClasses.isNotEmpty &&
+        !knownClasses.any(source.includes);
+  }
 
   void includeAllClasses(Iterable<TimetableConfiguration> timetables) {
     _updateSelection(

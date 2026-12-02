@@ -62,6 +62,10 @@ class ScheduleProvider {
 
   final _cachedSchedulesByWindow =
       LinkedHashMap<({int start, int end}), Schedule>();
+  // Keep the sources that answered during a partial refresh for the next retry.
+  // An empty list records an authoritative empty result for that source.
+  final _partialSourcesByWindow =
+      LinkedHashMap<({int start, int end}), Map<String, List<ScheduleEntry>>>();
   int _cacheVersion = 0;
 
   ScheduleProvider(
@@ -201,17 +205,14 @@ class ScheduleProvider {
 
       _reportParseErrors(updatedSchedule.errors);
       if (!updatedSchedule.isComplete) {
-        // Never persist an incomplete fetch: entries missing from a source
-        // that failed are not removals. Show fresh entries from sources that
-        // answered and the last known entries of the ones that did not.
-        final cached = await getUnfilteredCachedSchedule(start, end);
-        final fallback = _mergeIncompleteSchedule(
-          fresh: schedule,
-          cached: cached,
-          failedSourceIdentities: updatedSchedule.failedSourceIdentities,
-        );
-        return updatedSchedule.withSchedule(
-          await _scheduleFilter.filter(fallback),
+        return await _scheduleSource.withConfiguration(
+          generation,
+          () => _applyIncompleteRefresh(
+            updatedSchedule.withSchedule(schedule),
+            start,
+            end,
+            cancellationToken,
+          ),
         );
       }
 
@@ -233,6 +234,7 @@ class ScheduleProvider {
               ...previous.schedule.entries,
               ...schedule.entries,
             ]);
+            _reconcilePartialWindows(start, end, schedule.entries);
             final persistedVersion = _cacheVersion;
             await _notifyChanges(
               schedule,
@@ -277,35 +279,60 @@ class ScheduleProvider {
     }
   }
 
-  /// Combines an incomplete fetch with the offline cache.
-  ///
-  /// When the failed sources are known, fresh entries replace cached ones for
-  /// every healthy source and cached entries are kept for failed sources that
-  /// have any. When the failure cannot be attributed, the cache wins unless it
-  /// is empty.
-  static Schedule _mergeIncompleteSchedule({
-    required Schedule fresh,
-    required Schedule cached,
-    required Set<String>? failedSourceIdentities,
-  }) {
-    if (failedSourceIdentities == null) {
-      return cached.entries.isEmpty ? fresh : cached;
+  Future<ScheduleQueryResult> _applyIncompleteRefresh(
+    ScheduleQueryResult result,
+    DateTime start,
+    DateTime end,
+    CancellationToken token,
+  ) async {
+    token.throwIfCancelled();
+    final cached = await getUnfilteredCachedSchedule(start, end);
+    final fresh = result.schedule;
+    final failed = result.failedSourceIdentities;
+    if (failed == null) {
+      final fallback = cached.entries.isEmpty ? fresh : cached;
+      return result.withSchedule(await _scheduleFilter.filter(fallback));
     }
-    final cachedSources = {
-      for (final entry in cached.entries) entry.sourceIdentity,
+
+    final key = _windowKey(start, end);
+    final lastCompleteBySource = {...?_partialSourcesByWindow[key]};
+    final healthyEntries = {
+      for (final id in _scheduleSource.activeSourceIdentities)
+        if (!failed.contains(id)) id: <ScheduleEntry>[],
     };
-    bool keepsCache(String identity) =>
-        failedSourceIdentities.contains(identity) &&
-        cachedSources.contains(identity);
-    final merged = Schedule()..urls.addAll(fresh.urls);
     for (final entry in fresh.entries) {
-      if (!keepsCache(entry.sourceIdentity)) merged.addEntry(entry);
+      healthyEntries[entry.sourceIdentity]?.add(entry);
     }
-    for (final entry in cached.entries) {
-      if (keepsCache(entry.sourceIdentity)) merged.addEntry(entry);
+    lastCompleteBySource.addAll(healthyEntries);
+
+    final persistedFallback = cached.entries
+        .where(
+          (entry) =>
+              failed.contains(entry.sourceIdentity) &&
+              !lastCompleteBySource.containsKey(entry.sourceIdentity),
+        )
+        .toList();
+    final retainedSources = {
+      for (final entry in persistedFallback) entry.sourceIdentity,
+      ...lastCompleteBySource.keys.where(failed.contains),
+    };
+    final entries = [
+      for (final entry in fresh.entries)
+        if (!retainedSources.contains(entry.sourceIdentity)) entry,
+      ...persistedFallback,
+      for (final id in failed) ...?lastCompleteBySource[id],
+    ]..sort((a, b) => a.start.compareTo(b.start));
+
+    final filtered = await _scheduleFilter.filter(
+      fresh.copyWith(entries: entries),
+    );
+    token.throwIfCancelled();
+    _partialSourcesByWindow.remove(key);
+    _partialSourcesByWindow[key] = lastCompleteBySource;
+    if (_partialSourcesByWindow.length > _maxCachedWindows) {
+      _partialSourcesByWindow.remove(_partialSourcesByWindow.keys.first);
     }
-    merged.entries.sort((a, b) => a.start.compareTo(b.start));
-    return merged;
+    return result.withSchedule(filtered);
   }
 
   void _reportParseErrors(List<ParseError> errors) {
@@ -378,6 +405,7 @@ class ScheduleProvider {
   void invalidateScheduleCache() {
     _cacheVersion++;
     _cachedSchedulesByWindow.clear();
+    _partialSourcesByWindow.clear();
   }
 
   void _invalidateRefreshedWindows(
@@ -398,6 +426,34 @@ class ScheduleProvider {
       (window, _) => window.end > lower && window.start < upper,
     );
   }
+
+  void _reconcilePartialWindows(
+    DateTime start,
+    DateTime end,
+    List<ScheduleEntry> refreshed,
+  ) {
+    final range = _windowKey(start, end);
+    _partialSourcesByWindow.removeWhere(
+      (window, _) => range.start <= window.start && window.end <= range.end,
+    );
+    for (final MapEntry(key: window, value: sources)
+        in _partialSourcesByWindow.entries) {
+      if (window.end <= range.start || range.end <= window.start) continue;
+
+      sources.updateAll(
+        (id, remembered) => [
+          for (final entry in remembered)
+            if (!_overlaps(entry, range)) entry,
+          for (final entry in refreshed)
+            if (entry.sourceIdentity == id && _overlaps(entry, window)) entry,
+        ],
+      );
+    }
+  }
+
+  bool _overlaps(ScheduleEntry entry, ({int start, int end}) range) =>
+      entry.start.millisecondsSinceEpoch < range.end &&
+      range.start < entry.end.millisecondsSinceEpoch;
 
   void _cacheWindow(DateTime start, DateTime end, Schedule schedule) {
     final cacheKey = _windowKey(start, end);

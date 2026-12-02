@@ -88,7 +88,7 @@ class _IcalProperty {
     final params = <String, String>{};
     for (final part in parts.skip(1)) {
       final eq = part.indexOf('=');
-      if (eq <= 0) continue;
+      if (eq <= 0) return null;
       var paramValue = part.substring(eq + 1);
       if (paramValue.length >= 2 &&
           paramValue.startsWith('"') &&

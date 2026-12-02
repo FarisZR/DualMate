@@ -1,5 +1,4 @@
 import 'package:dualmate/canteen/model/meal.dart';
-import 'package:dualmate/canteen/service/allergen_legend.dart';
 import 'package:dualmate/canteen/ui/widgets/meal_type_badge.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:flutter/material.dart';
@@ -147,19 +146,11 @@ class _MealDetailsSheet extends StatelessWidget {
             const SizedBox(height: 24),
             Text(l.canteenMealNotesTitle, style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            for (final (note, name) in meal.notes.map(
-              (note) => (note, AllergenLegend.resolve(note)),
-            ))
+            for (final note in meal.notes)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 dense: true,
-                leading: name == null
-                    ? null
-                    : SizedBox(
-                        width: 40,
-                        child: Text(note, style: theme.textTheme.labelLarge),
-                      ),
-                title: Text(name ?? note),
+                title: Text(note),
               ),
           ],
         ),

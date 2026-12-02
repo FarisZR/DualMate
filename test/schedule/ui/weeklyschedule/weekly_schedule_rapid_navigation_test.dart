@@ -10,6 +10,7 @@ import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/schedule/ui/viewmodels/weekly_schedule_view_model.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/weekly_schedule_page.dart';
+import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -132,6 +133,37 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     viewModel.dispose();
   });
+
+  testWidgets(
+    'the hour axis aligns with a seven-day grid at the compact breakpoint',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(536, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final viewModel = WeeklyScheduleViewModel(
+        _DelayedScheduleProvider([
+          _entry(DateTime(2026, 12, 6), 'Sunday lab'),
+        ], Duration.zero),
+        _FakeScheduleSourceProvider(),
+        nowProvider: () => DateTime(2026, 12, 1, 10),
+      );
+      await tester.runAsync(viewModel.prepareCachedSchedule);
+      await tester.pumpWidget(_wrapWithApp(viewModel));
+      await tester.pumpAndSettle();
+
+      final grid = find.byType(ScheduleGrid).hitTestable();
+      final visibleGrid = tester.widget<ScheduleGrid>(grid);
+      expect(visibleGrid.columns, 7);
+      final gridTop = tester.getTopLeft(grid).dy;
+      final firstHourLabel = tester.getTopLeft(find.text('7:00')).dy;
+      expect(
+        firstHourLabel - gridTop - visibleGrid.dateLabelsHeight,
+        inInclusiveRange(2, 4),
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      viewModel.dispose();
+    },
+  );
 
   testWidgets('largest font size keeps hour labels on one line', (
     tester,

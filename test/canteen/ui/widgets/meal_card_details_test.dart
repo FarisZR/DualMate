@@ -1,5 +1,5 @@
+import 'package:dualmate/canteen/data/canteen_meal_entity.dart';
 import 'package:dualmate/canteen/model/meal.dart';
-import 'package:dualmate/canteen/model/meal_type.dart';
 import 'package:dualmate/canteen/ui/widgets/meal_card.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:flutter/material.dart';
@@ -18,20 +18,18 @@ Widget _app(Widget child) => MaterialApp(
 );
 
 void main() {
-  final meal = Meal(
-    date: DateTime(2026, 12, 1),
-    name: 'Bowl',
-    category: 'Wahlessen 1',
-    price: 4.5,
-    notes: const ['Kr', 'Ei', 'En', 'So', 'Se', 'mit Gelatine'],
-    mealTypes: const [MealType.vegetarian],
-  );
-
-  testWidgets('tapping the card lists every allergen with its legend', (
+  testWidgets('tapping the card lists stored notes without guessing a legend', (
     tester,
   ) async {
+    final meal = CanteenMealEntity.fromMap({
+      'date': DateTime(2026, 12, 1).millisecondsSinceEpoch,
+      'name': 'Bowl',
+      'category': 'Wahlessen 1',
+      'price': 4.5,
+      'notes': '["Kr","Ei","Erdnuss","So","Se","mit Gelatine"]',
+    }).asMeal();
     await tester.pumpWidget(_app(MealCard(meal: meal)));
-    expect(find.text('Kr · Ei · En · So · …'), findsOneWidget);
+    expect(find.text('Kr · Ei · Erdnuss · So · …'), findsOneWidget);
 
     await tester.tap(find.byType(MealCard));
     await tester.pumpAndSettle();
@@ -49,20 +47,14 @@ void main() {
       ),
       findsOneWidget,
     );
-    for (final text in [
-      'Krebstiere',
-      'Eier',
-      'En',
-      'Soja',
-      'Sellerie',
-      'mit Gelatine',
-    ]) {
+    for (final text in ['Kr', 'Ei', 'Erdnuss', 'So', 'Se', 'mit Gelatine']) {
       expect(
         find.descendant(of: sheet, matching: find.text(text)),
         findsOneWidget,
         reason: text,
       );
     }
+    expect(find.text('Sellerie'), findsNothing);
   });
 
   testWidgets('a meal without notes is not tappable', (tester) async {
