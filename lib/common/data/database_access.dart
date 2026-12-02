@@ -7,7 +7,12 @@ class DatabaseAccess {
   DatabaseAccess({Database? database}) : _providedDatabase = database;
   static const String _databaseName = "Database.db";
   static Future<Database>? _openingDatabase;
-
+  static const _busyRetryDelays = [
+    Duration(milliseconds: 50),
+    Duration(milliseconds: 100),
+    Duration(milliseconds: 200),
+    Duration(milliseconds: 400),
+  ];
 
   Future<Database> get _database async {
     if (_providedDatabase != null) return _providedDatabase;
@@ -22,14 +27,35 @@ class DatabaseAccess {
   }
 
   static Future<Database> open(String path, {DatabaseFactory? factory}) {
-    return (factory ?? databaseFactory).openDatabase(
-      path,
-      options: OpenDatabaseOptions(
-        version: SqlScripts.databaseMigrationScripts.length,
-        onCreate: (db, version) => _migrate(db, 0, version),
-        onUpgrade: _migrate,
+    return _retryBusy(
+      () => (factory ?? databaseFactory).openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: SqlScripts.databaseMigrationScripts.length,
+          onCreate: (db, version) => _migrate(db, 0, version),
+          onUpgrade: _migrate,
+        ),
       ),
     );
+  }
+
+  static Future<T> _retryBusy<T>(
+    Future<T> Function() operation, {
+    bool Function()? canRetry,
+  }) async {
+    for (final delay in _busyRetryDelays) {
+      try {
+        return await operation();
+      } on DatabaseException catch (error) {
+        // The low byte is SQLite's primary result code, also for BUSY variants.
+        final code = error.getResultCode();
+        if (code == null || (code & 0xff) != 5 || canRetry?.call() == false) {
+          rethrow;
+        }
+        await Future<void>.delayed(delay);
+      }
+    }
+    return operation();
   }
 
   static Future<void> _migrate(Database db, int from, int to) async {
@@ -90,6 +116,14 @@ class DatabaseAccess {
     Future<T> Function(DatabaseExecutor executor) action,
   ) async {
     final db = await _database;
-    return db.transaction(action);
+    var started = false;
+    return _retryBusy(
+      () => db.transaction((tx) {
+        started = true;
+        return action(tx);
+      }),
+      // Replaying the callback or retrying a failed commit could repeat writes.
+      canRetry: () => !started,
+    );
   }
 }

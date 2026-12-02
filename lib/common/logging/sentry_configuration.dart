@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../appstart/performance_fixture_mode.dart';
@@ -27,15 +28,23 @@ double sentryTraceSampleRate({bool releaseMode = kReleaseMode}) {
   return releaseMode ? 0.1 : 1.0;
 }
 
+String sentryEnvironment({
+  String configured = _sentryEnvironment,
+  bool releaseMode = kReleaseMode,
+  String? flavor = appFlavor,
+}) {
+  final environment = configured.trim();
+  if (environment.isNotEmpty) return environment;
+  if (!releaseMode) return 'debug';
+  return flavor == 'localrelease' ? 'qa' : 'production';
+}
+
 Future<void> configureSentryOptions(SentryFlutterOptions options) async {
   options.dsn = sentryDsn;
   options.debug = !kReleaseMode;
   options.diagnosticLevel = kReleaseMode ? SentryLevel.info : SentryLevel.debug;
-  final trimmedEnvironment = _sentryEnvironment.trim();
   final trimmedRelease = _sentryRelease.trim();
-  options.environment = trimmedEnvironment.isNotEmpty
-      ? trimmedEnvironment
-      : (kReleaseMode ? 'production' : 'debug');
+  options.environment = sentryEnvironment();
   if (trimmedRelease.isNotEmpty) {
     options.release = trimmedRelease;
   }
