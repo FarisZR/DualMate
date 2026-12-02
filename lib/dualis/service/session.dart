@@ -15,11 +15,14 @@ class Session {
   ///
   /// Execute a GET request and return the result body as string
   ///
-  Future<String> get(
-    String url, [
-    CancellationToken? cancellationToken,
-  ]) async {
+  Future<String> get(String url, [CancellationToken? cancellationToken]) async {
     var response = await rawGet(url, cancellationToken);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ServiceRequestFailed(
+        'HTTP ${response.statusCode}',
+        statusCode: response.statusCode,
+      );
+    }
 
     try {
       return utf8.decode(response.bodyBytes);
