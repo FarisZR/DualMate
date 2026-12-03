@@ -50,11 +50,56 @@ Future<RaplaScheduleSource> _serveMonths({required bool failDecember}) async {
   );
 }
 
+Future<RaplaScheduleSource> _serveWeekWithoutYear() async {
+  final week = await File(
+    'test/schedule/service/rapla/html_resources/rapla_week_response.html',
+  ).readAsString();
+  final withoutYear = week.replaceFirst(
+    RegExp(r'<select name="year">[\s\S]*?</select>'),
+    '',
+  );
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(() => server.close(force: true));
+  server.listen((request) async {
+    request.response.write(withoutYear);
+    await request.response.close();
+  });
+  return RaplaScheduleSource(
+    raplaUrl: 'http://127.0.0.1:${server.port}/rapla?key=test',
+  );
+}
+
 void main() {
   // The week of November 30, 2026 crosses into December, so the source also
   // requests the following week.
   final start = DateTime(2026, 11, 30);
   final end = DateTime(2026, 12, 7);
+
+  test(
+    'a yearless weekly response can be dated from the requested week',
+    () async {
+      final monday = DateTime(2022, 2, 21);
+      final source = await _serveWeekWithoutYear();
+      final result = await source.querySchedule(monday, DateTime(2022, 2, 28));
+
+      expect(result.isComplete, isTrue);
+      expect(result.schedule.entries, isNotEmpty);
+      expect(result.schedule.entries.first.start.year, 2022);
+    },
+  );
+
+  test('a yearless response for a different week stays incomplete', () async {
+    final monday = DateTime(2022, 2, 14);
+    final source = await _serveWeekWithoutYear();
+    final result = await source.querySchedule(monday, DateTime(2022, 2, 21));
+
+    expect(result.isComplete, isFalse);
+    expect(result.schedule.entries, isEmpty);
+    expect(
+      result.browserFallbackUrl,
+      source.buildRequestUri(monday).toString(),
+    );
+  });
 
   test(
     'a failed page after the requested week keeps the result complete',
@@ -69,6 +114,8 @@ void main() {
 
       expect(result.hasError, isTrue);
       expect(result.isComplete, isTrue);
+      expect(result.errors.single.shouldReport, isFalse);
+      expect(result.browserFallbackUrl, isNull);
     },
   );
 
@@ -78,6 +125,7 @@ void main() {
     final result = await source.querySchedule(start, end, CancellationToken());
 
     expect(result.isComplete, isFalse);
+    expect(result.errors.single.shouldReport, isFalse);
   });
 
   test('a month page reads the requested days of the next month', () async {

@@ -1,12 +1,59 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:dualmate/canteen/data/canteen_meal_entity.dart';
 import 'package:dualmate/canteen/service/canteen_request_failed.dart';
 import 'package:dualmate/canteen/service/dhbw_app_canteen_source.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'decodes codes using the verified canteen legend before caching',
+    () async {
+      final monday = DateTime(2026, 6, 1);
+      final menu = _menu(
+        monday,
+        'Bowl',
+        allergens: ['Se', 'Sf', 'En', 'unknown'],
+        additives: ['5', '7'],
+      );
+      final source = DhbwAppCanteenSource(
+        loadSitePayloadResponse: (_, __) async => jsonEncode([
+          _mensaEntry(8, [menu]),
+          _mensaEntry(7, [menu]),
+        ]),
+      );
+
+      final stuttgart = await source.loadWeek('STG', 8, monday);
+      final meal = stuttgart.first.meals.single;
+      expect(meal.notes, [
+        'Sesam',
+        'Senf',
+        'Erdnuss',
+        'unknown',
+        'geschwefelt',
+        'mit Phosphat',
+      ]);
+      final cached = CanteenMealEntity.fromMap(
+        CanteenMealEntity.fromModel(meal).toMap(),
+      ).asMeal();
+      expect(cached.notes, meal.notes);
+
+      for (final (site, id) in [('MA', 8), ('STG', 7)]) {
+        final unverifiedCanteen = await source.loadWeek(site, id, monday);
+        expect(unverifiedCanteen.first.meals.single.notes, [
+          'Se',
+          'Sf',
+          'En',
+          'unknown',
+          '5',
+          '7',
+        ]);
+      }
+    },
+  );
+
   for (final missingMensa in [false, true]) {
     test(
       'normalizes non-midnight week input (${missingMensa ? 'missing' : 'populated'} mensa)',
@@ -338,7 +385,12 @@ Map<String, Object?> _mensaEntry(int id, List<Map<String, Object?>> menus) {
   };
 }
 
-Map<String, Object?> _menu(DateTime date, String mealName) {
+Map<String, Object?> _menu(
+  DateTime date,
+  String mealName, {
+  List<String> allergens = const [],
+  List<String> additives = const [],
+}) {
   return {
     'date': date.toIso8601String(),
     'mainCourses': [
@@ -346,8 +398,8 @@ Map<String, Object?> _menu(DateTime date, String mealName) {
         'name': mealName,
         'type': 'Hauptgericht',
         'priceStudent': 3.5,
-        'allergens': const <String>[],
-        'additives': const <String>[],
+        'allergens': allergens,
+        'additives': additives,
       },
     ],
   };

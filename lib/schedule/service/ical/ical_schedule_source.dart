@@ -1,26 +1,22 @@
 import 'dart:convert';
 
 import 'package:dualmate/common/util/cancellation_token.dart';
+import 'package:dualmate/common/util/http_cancellation.dart';
 import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/ical/ical_parser.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
-import 'package:http/http.dart';
 import 'package:http_client_helper/http_client_helper.dart' as http;
 
 class IcalScheduleSource extends ScheduleSource {
   final IcalParser _icalParser = IcalParser();
-  String _url = "";
+  final Uri? _requestUri;
 
-  void setIcalUrl(String url) {
-    _url = url;
-  }
+  IcalScheduleSource(String url) : _requestUri = requestUriFor(url);
 
   @override
-  bool canQuery() {
-    return isValidUrl(_url);
-  }
+  bool canQuery() => _requestUri != null;
 
   @override
   Future<ScheduleQueryResult> querySchedule(
@@ -28,25 +24,31 @@ class IcalScheduleSource extends ScheduleSource {
     DateTime to, [
     CancellationToken? cancellationToken,
   ]) async {
-    var response = await _makeRequest(_url, cancellationToken);
+    final uri = _requestUri;
+    if (uri == null) throw EndpointUrlInvalid();
+    final response = await withHttpCancellation(cancellationToken, (
+      token,
+    ) async {
+      final response = await http.HttpClientHelper.get(uri, cancelToken: token);
+      if (response == null) throw ServiceRequestFailed('Http request failed!');
+      return response;
+    });
 
     try {
-      var body = utf8.decode(response.bodyBytes, allowMalformed: true);
-      // Error pages, captive portals and cut-off downloads are not an empty
-      // calendar.
-      if (response.statusCode >= 300 || !_isWholeCalendar(body)) {
+      if (response.statusCode >= 300) {
         return ScheduleQueryResult(Schedule(), [
           ParseError.missingRange(
-            'iCal response ${response.statusCode} contains no calendar',
+            ServiceRequestFailed(
+              'Unable to load iCalendar (HTTP ${response.statusCode})',
+            ),
             StackTrace.current,
           ),
         ]);
       }
-      var schedule = _icalParser.parseIcal(body);
-
-      return ScheduleQueryResult(
-        schedule.schedule.trim(from, to),
-        schedule.errors,
+      return _icalParser.parseIcal(
+        utf8.decode(response.bodyBytes, allowMalformed: true),
+        from: from,
+        to: to,
       );
     } on ParseException catch (_) {
       rethrow;
@@ -55,59 +57,16 @@ class IcalScheduleSource extends ScheduleSource {
     }
   }
 
-  static bool _isWholeCalendar(String body) {
-    int count(String line) =>
-        RegExp('^$line\\r?\$', multiLine: true).allMatches(body).length;
-    return count('BEGIN:VCALENDAR') > 0 &&
-        body.trimRight().endsWith('END:VCALENDAR') &&
-        count('BEGIN:VEVENT') == count('END:VEVENT');
-  }
+  static bool isValidUrl(String url) => requestUriFor(url) != null;
 
-  Future<Response> _makeRequest(
-      String url, CancellationToken? cancellationToken) async {
-    url = url.replaceAll("webcal://", "https://");
-
-    var requestCancellationToken = http.CancellationToken();
-    var token = cancellationToken ?? CancellationToken();
-
-    try {
-      token.setCancellationCallback(() {
-        requestCancellationToken.cancel();
-      });
-
-      var response = await http.HttpClientHelper.get(
-        Uri.parse(url),
-        cancelToken: requestCancellationToken,
-      );
-
-      if (response == null && !requestCancellationToken.isCanceled) {
-        throw ServiceRequestFailed("Http request failed!");
-      }
-
-      if (response == null) {
-        throw OperationCancelledException();
-      }
-
-      return response;
-    } on http.OperationCanceledError catch (_) {
-      throw OperationCancelledException();
-    } catch (ex) {
-      if (requestCancellationToken.isCanceled) {
-        throw OperationCancelledException();
-      }
-      rethrow;
-    } finally {
-      token.setCancellationCallback(null);
-    }
-  }
-
-  static bool isValidUrl(String url) {
-    try {
-      Uri.parse(url);
-    } catch (e) {
-      return false;
-    }
-
-    return true;
+  /// Calendar apps hand out webcal links for feeds served over HTTPS.
+  static Uri? requestUriFor(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || uri.host.isEmpty) return null;
+    return switch (uri.scheme) {
+      'http' || 'https' => uri,
+      'webcal' || 'webcals' => uri.replace(scheme: 'https'),
+      _ => null,
+    };
   }
 }

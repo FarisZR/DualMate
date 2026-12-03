@@ -16,12 +16,9 @@ class Schedule {
     // TODO: Return new schedule instead of adding it to the list
     urls.addAll(schedule.urls);
 
-    for (var newEntry in schedule.entries) {
-      if (entries.any((element) => element.equalsWithIdIgnored(newEntry))) {
-        continue;
-      }
-
-      entries.add(newEntry);
+    final seen = entries.map((entry) => entry.keyWithoutId).toSet();
+    for (final newEntry in schedule.entries) {
+      if (seen.add(newEntry.keyWithoutId)) entries.add(newEntry);
     }
   }
 

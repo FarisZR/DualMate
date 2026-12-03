@@ -1,110 +1,106 @@
+import 'dart:math';
+
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
+// The parser isolate only needs zone transitions near the years timetables use.
+import 'package:timezone/data/latest_10y.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 
-///
-/// Parses an ICAL file extracts all schedule entries
-///
+part 'ical_content.dart';
+part 'ical_event.dart';
+part 'ical_recurrence.dart';
+part 'ical_time.dart';
+
+/// Reads iCalendar events and expands recurring classes within [from, to).
 class IcalParser {
-  /// Matches a calendar entry. The first group contains the text between
-  /// the BEGIN:VEVENT and END:VEVENT
-  final String calendarEntryRegex = "BEGIN:VEVENT(.*?)END:VEVENT";
+  ScheduleQueryResult parseIcal(
+    String icalData, {
+    required DateTime from,
+    required DateTime to,
+  }) {
+    final errors = <ParseError>[];
+    final feed = _readCalendar(icalData);
+    if (!feed.complete) {
+      errors.add(
+        ParseError.missingRange(
+          'Missing or incomplete iCalendar',
+          StackTrace.current,
+        ),
+      );
+    }
+    final entries = <ScheduleEntry>[];
+    for (final calendar in feed.calendars) {
+      final zones = _readFeedZones(calendar);
+      final groups = _EventGroups.of(
+        calendar
+            .components('VEVENT')
+            .map((event) => _IcalEvent.read(event, zones, errors))
+            .whereType<_IcalEvent>(),
+      );
+      _addCalendarEntries(entries, groups, from, to, errors);
+    }
+    entries.sort((a, b) => a.start.compareTo(b.start));
+    return ScheduleQueryResult(Schedule.fromList(entries), errors);
+  }
 
-  /// Matches a property in the form of:
-  /// KEY:Value
-  /// or:
-  /// DTSTAMP;VALUE=DATE-TIME:20201008T000006Z
-  final String propertyRegex = r"([^;:\n\r\s]+)(;[^:]*)?:(.*)";
+  void _addCalendarEntries(
+    List<ScheduleEntry> entries,
+    _EventGroups groups,
+    DateTime from,
+    DateTime to,
+    List<ParseError> errors,
+  ) {
+    void addEntries(_IcalEvent event, _IcalTime start) {
+      final spans = event.spansAt(start, from: from, to: to);
+      entries.addAll(spans.map((span) => event.toEntry(span.start, span.end)));
+    }
 
-  /// Matches the date time format:
-  /// YYYYMMDDTHHmmss
-  final String dateTimeRegex =
-      "([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})(Z?)";
-
-  ScheduleQueryResult parseIcal(String icalData) {
-    var regex = RegExp(
-      calendarEntryRegex,
-      multiLine: true,
-      unicode: true,
-      dotAll: true,
-    );
-
-    var matches = regex.allMatches(icalData);
-
-    List<ScheduleEntry> entries = [];
-
-    for (var match in matches) {
-      var rawEntry = match.group(1);
-      if (rawEntry == null) continue;
-      var entry = _parseEntry(rawEntry);
-      if (entry != null) {
-        entries.add(entry);
+    for (final event in groups.singles) {
+      if (!event.isCancelled) addEntries(event, event.start);
+    }
+    for (final master in groups.masters) {
+      if (master.isCancelled) continue;
+      final excluded = {
+        for (final date in master.exdates) date.recurrenceKey,
+        for (final override
+            in groups.overrides[master.uid] ?? const <_IcalEvent>[])
+          override.recurrenceId!.recurrenceKey,
+      };
+      final starts = {
+        for (final start in _ruleStarts(master, from, to, errors))
+          start.recurrenceKey: start,
+      };
+      for (final date in master.rdates) {
+        starts.putIfAbsent(date.recurrenceKey, () => date);
+      }
+      for (final MapEntry(:key, value: start) in starts.entries) {
+        if (!excluded.contains(key)) {
+          addEntries(master, start);
+        }
       }
     }
-
-    return ScheduleQueryResult(
-      Schedule.fromList(entries),
-      [],
-    );
+    for (final override in groups.overrides.values.expand((list) => list)) {
+      if (!override.isCancelled) addEntries(override, override.start);
+    }
   }
+}
 
-  ScheduleEntry? _parseEntry(String entryData) {
-    var allProperties = RegExp(
-      propertyRegex,
-      unicode: true,
-    ).allMatches(entryData);
+class _EventGroups {
+  final singles = <_IcalEvent>[];
+  final masters = <_IcalEvent>[];
+  final overrides = <String, List<_IcalEvent>>{};
 
-    Map<String, String> properties = {};
-
-    for (var property in allProperties) {
-      var key = property.group(1);
-      if (key == null) continue;
-      properties[key] = property.group(3) ?? "";
+  _EventGroups.of(Iterable<_IcalEvent> events) {
+    for (final event in events) {
+      final uid = event.uid;
+      if (event.recurrenceId != null && uid != null && uid.isNotEmpty) {
+        overrides.putIfAbsent(uid, () => []).add(event);
+      } else if (event.hasRecurrenceSet) {
+        masters.add(event);
+      } else {
+        singles.add(event);
+      }
     }
-
-    var start = _parseDate(properties["DTSTART"]);
-    var end = _parseDate(properties["DTEND"]);
-    if (start == null || end == null) return null;
-
-    return ScheduleEntry(
-      start: start,
-      end: end,
-      room: properties["LOCATION"] ?? "",
-      title: properties["SUMMARY"] ?? "",
-      type: ScheduleEntryType.Class,
-      details: properties["DESCRIPTION"] ?? "",
-      professor: "",
-    );
-  }
-
-  DateTime? _parseDate(String? date) {
-    var match = RegExp(
-      dateTimeRegex,
-      unicode: true,
-    ).firstMatch(date ?? "");
-
-    if (match == null) {
-      return null;
-    }
-
-    var year = int.tryParse(match.group(1) ?? "");
-    var month = int.tryParse(match.group(2) ?? "");
-    var day = int.tryParse(match.group(3) ?? "");
-    var hour = int.tryParse(match.group(4) ?? "");
-    var minute = int.tryParse(match.group(5) ?? "");
-    var second = int.tryParse(match.group(6) ?? "");
-
-    if ([year, month, day, hour, minute, second].contains(null)) {
-      return null;
-    }
-
-    return DateTime(
-      year!,
-      month!,
-      day!,
-      hour!,
-      minute!,
-      second!,
-    );
   }
 }

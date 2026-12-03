@@ -48,6 +48,9 @@ class DhbwAppCanteenSource {
         sitePayload: sitePayload,
         mensaId: mensaId,
         weekStart: toStartOfDay(weekStart),
+        noteLegend: site == 'STG' && mensaId == 8
+            ? _stuttgartCentralNoteLegend
+            : const {},
       ),
       debugLabel: 'dhbwAppCanteenParseWeek',
     );
@@ -177,7 +180,7 @@ List<DailyMenu> _parseDhbwAppWeek(_DhbwAppWeekParseRequest request) {
     return _emptyWeek(request.weekStart);
   }
 
-  return _menusFromEntry(mensaEntry, request.weekStart);
+  return _menusFromEntry(mensaEntry, request.weekStart, request.noteLegend);
 }
 
 int? _mensaInfoId(Map<String, dynamic> entry) {
@@ -192,6 +195,7 @@ int? _mensaInfoId(Map<String, dynamic> entry) {
 List<DailyMenu> _menusFromEntry(
   Map<String, dynamic> entry,
   DateTime weekStart,
+  Map<String, String> noteLegend,
 ) {
   final weekEnd = addDays(weekStart, 5);
   final menusByDay = <DateTime, List<Meal>>{};
@@ -203,10 +207,10 @@ List<DailyMenu> _menusFromEntry(
         continue;
       }
       final meals = <Meal>[
-        ..._mealsFrom(menu, date, 'starters', 'Vorspeise'),
-        ..._mealsFrom(menu, date, 'mainCourses', 'Hauptgericht'),
-        ..._mealsFrom(menu, date, 'sideOrders', 'Beilage'),
-        ..._mealsFrom(menu, date, 'desserts', 'Dessert'),
+        ..._mealsFrom(menu, date, 'starters', 'Vorspeise', noteLegend),
+        ..._mealsFrom(menu, date, 'mainCourses', 'Hauptgericht', noteLegend),
+        ..._mealsFrom(menu, date, 'sideOrders', 'Beilage', noteLegend),
+        ..._mealsFrom(menu, date, 'desserts', 'Dessert', noteLegend),
       ];
       menusByDay[date] = meals;
     }
@@ -223,6 +227,7 @@ Iterable<Meal> _mealsFrom(
   DateTime date,
   String key,
   String fallbackCategory,
+  Map<String, String> noteLegend,
 ) {
   final items = menu[key];
   if (items is! List) return const <Meal>[];
@@ -239,7 +244,9 @@ Iterable<Meal> _mealsFrom(
       name: name,
       category: category,
       price: _price(item),
-      notes: notes,
+      notes: noteLegend.isEmpty
+          ? notes
+          : [for (final note in notes) noteLegend[note] ?? note],
       mealTypes: _mealTypesFrom('$category $name ${notes.join(' ')}'),
     );
   });
@@ -318,10 +325,60 @@ class _DhbwAppWeekParseRequest {
   final List<dynamic> sitePayload;
   final int mensaId;
   final DateTime weekStart;
+  final Map<String, String> noteLegend;
 
   const _DhbwAppWeekParseRequest({
     required this.sitePayload,
     required this.mensaId,
     required this.weekStart,
+    required this.noteLegend,
   });
 }
+
+// Published by Studierendenwerk Stuttgart at
+// https://www.studierendenwerk-stuttgart.de/essen/speiseplan/
+const _stuttgartCentralNoteLegend = {
+  'En': 'Erdnuss',
+  'Fi': 'Fisch',
+  'GlD': 'Dinkel',
+  'GlG': 'Gerste',
+  'GlH': 'Hafer',
+  'GlKW': 'Khorasan-Weizen',
+  'GlR': 'Roggen',
+  'GlW': 'Weizen',
+  'Kr': 'Krebstiere (Krusten- und Schalentiere)',
+  'La': 'Milch und Laktose',
+  'Lu': 'Lupine',
+  'NuC': 'Cashewnüsse',
+  'NuH': 'Haselnüsse',
+  'NuM': 'Mandeln',
+  'NuMa': 'Macadamianüsse',
+  'NuPa': 'Paranüsse',
+  'NuPe': 'Pekannüsse',
+  'NuPi': 'Pistazien',
+  'NuW': 'Walnüsse',
+  'Se': 'Sesam',
+  'Sf': 'Senf',
+  'Sl': 'Sellerie',
+  'So': 'Soja',
+  'Sw': 'Schwefeldioxid (SO₂) und Sulfite (> 10 mg/kg oder 10 mg/l, als SO₂)',
+  'Wt': 'Weichtiere',
+  '1': 'mit Konservierungsstoff',
+  '2': 'mit Farbstoff',
+  '3': 'mit Antioxidationsmittel',
+  '4': 'mit Geschmacksverstärker',
+  '5': 'geschwefelt',
+  '6': 'gewachst',
+  '7': 'mit Phosphat',
+  '8': 'mit Süßungsmittel',
+  '9': 'enthält eine Phenylalaninquelle',
+  '10': 'geschwärzt',
+  '11': 'mit Alkohol',
+  '12': 'mit Nitritpökelsalz',
+  '13': 'mit Nitrat',
+  '14': 'kann Aktivität und Aufmerksamkeit bei Kindern beeinträchtigen',
+  '30': 'aus Fleischstücken zusammengefügt',
+  '31': 'aus Fischstücken zusammengefügt',
+  'GeR': 'enthält Rindergelatine',
+  'Ges': 'enthält Schweinegelatine',
+};

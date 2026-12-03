@@ -4,7 +4,9 @@ class Credentials {
 
   Credentials(this.username, this.password);
 
-  bool allFieldsFilled() {
-    return username.isNotEmpty && password.isNotEmpty;
-  }
+  static bool isUsernameMissing(String? value) => value?.trim().isEmpty ?? true;
+  static bool isPasswordMissing(String? value) => value?.isEmpty ?? true;
+
+  bool allFieldsFilled() =>
+      !isUsernameMissing(username) && !isPasswordMissing(password);
 }

@@ -1,5 +1,6 @@
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/date_utils.dart';
+import 'package:dualmate/common/util/http_cancellation.dart';
 import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -30,6 +31,7 @@ class RaplaScheduleSource extends ScheduleSource {
 
     var schedule = Schedule();
     var allErrors = <ParseError>[];
+    String? browserFallbackUrl;
 
     var didChangeMonth = false;
     var lastPageWasMonth = false;
@@ -51,10 +53,15 @@ class RaplaScheduleSource extends ScheduleSource {
         schedule.merge(weekSchedule.schedule);
 
         allErrors.addAll(weekSchedule.errors.map(scoped));
+        if (insideRequest && weekSchedule.affectsRequestedSchedule) {
+          browserFallbackUrl ??= weekSchedule.schedule.urls.firstOrNull;
+        }
       } on OperationCancelledException {
         rethrow;
       } on ParseException catch (ex, trace) {
         allErrors.add(scoped(ParseError.missingRange(ex, trace)));
+        if (insideRequest)
+          browserFallbackUrl ??= buildRequestUri(current).toString();
       } catch (e, trace) {
         if (!insideRequest) {
           allErrors.add(ParseError(e, trace));
@@ -78,7 +85,11 @@ class RaplaScheduleSource extends ScheduleSource {
 
     schedule = schedule.trim(from, to);
 
-    return ScheduleQueryResult(schedule, allErrors);
+    return ScheduleQueryResult(
+      schedule,
+      allErrors,
+      browserFallbackUrl: browserFallbackUrl,
+    );
   }
 
   Future<(ScheduleQueryResult, bool isMonth)> _fetchRaplaSource(
@@ -89,8 +100,25 @@ class RaplaScheduleSource extends ScheduleSource {
 
     var response = await _makeRequest(requestUri, cancellationToken);
 
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      return (
+        ScheduleQueryResult(Schedule(), [
+          ParseError.missingRange(
+            ServiceRequestFailed(
+              'Unable to load Rapla (HTTP ${response.statusCode})',
+            ),
+            StackTrace.current,
+          ),
+        ]),
+        false,
+      );
+    }
+
     try {
-      var schedule = responseParser.parseSchedule(response.body);
+      var schedule = responseParser.parseSchedule(
+        response.body,
+        requestedMonday: date,
+      );
 
       schedule.schedule.urls.add(requestUri.toString());
 
@@ -139,56 +167,26 @@ class RaplaScheduleSource extends ScheduleSource {
   Future<Response> _makeRequest(
     Uri uri,
     CancellationToken? cancellationToken,
-  ) async {
-    var requestCancellationToken = http.CancellationToken();
-    var token = cancellationToken ?? CancellationToken();
+  ) => withHttpCancellation(cancellationToken, (token) async {
+    var response = await http.HttpClientHelper.get(uri, cancelToken: token);
 
-    try {
-      token.setCancellationCallback(() {
-        requestCancellationToken.cancel();
-      });
-
-      var response = await http.HttpClientHelper.get(
-        uri,
-        cancelToken: requestCancellationToken,
-      );
-
-      if (response == null &&
-          !requestCancellationToken.isCanceled &&
-          uri.scheme == "http") {
-        var httpsUri = uri.replace(scheme: "https");
-        response = await http.HttpClientHelper.get(
-          httpsUri,
-          cancelToken: requestCancellationToken,
-        );
-
-        if (response == null && !requestCancellationToken.isCanceled) {
-          throw ServiceRequestFailed(
-            "Http request failed for $uri (https fallback $httpsUri)",
-          );
-        }
-      }
-
-      if (response == null && !requestCancellationToken.isCanceled) {
-        throw ServiceRequestFailed("Http request failed for $uri");
-      }
+    if (response == null && !token.isCanceled && uri.scheme == "http") {
+      var httpsUri = uri.replace(scheme: "https");
+      response = await http.HttpClientHelper.get(httpsUri, cancelToken: token);
 
       if (response == null) {
-        throw OperationCancelledException();
+        throw ServiceRequestFailed(
+          "Http request failed for $uri (https fallback $httpsUri)",
+        );
       }
-
-      return response;
-    } on http.OperationCanceledError catch (_) {
-      throw OperationCancelledException();
-    } catch (ex) {
-      if (requestCancellationToken.isCanceled) {
-        throw OperationCancelledException();
-      }
-      rethrow;
-    } finally {
-      token.setCancellationCallback(null);
     }
-  }
+
+    if (response == null) {
+      throw ServiceRequestFailed("Http request failed for $uri");
+    }
+
+    return response;
+  });
 
   @override
   bool canQuery() {

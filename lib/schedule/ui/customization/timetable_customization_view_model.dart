@@ -68,9 +68,36 @@ class TimetableCustomizationViewModel extends ChangeNotifier {
   }
 
   void toggle(TimetableConfiguration source, String title, bool selected) {
+    _updateSelection({
+      source.id,
+    }, (timetable) => timetable.withModule(title, selected));
+  }
+
+  List<TimetableConfiguration> get sourcesWithoutSelectedClasses =>
+      sources.where(_hasNoSelectedClasses).toList();
+
+  bool _hasNoSelectedClasses(TimetableConfiguration source) {
+    if (!source.includeAll) return source.exceptions.isEmpty;
+    final knownClasses = modules[source.id];
+    return knownClasses != null &&
+        knownClasses.isNotEmpty &&
+        !knownClasses.any(source.includes);
+  }
+
+  void includeAllClasses(Iterable<TimetableConfiguration> timetables) {
+    _updateSelection(
+      timetables.map((source) => source.id).toSet(),
+      (timetable) => timetable.includingAllModules(),
+    );
+  }
+
+  void _updateSelection(
+    Set<String> ids,
+    TimetableConfiguration Function(TimetableConfiguration) update,
+  ) {
     if (saving || loadingSource) return;
     sources = sources
-        .map((s) => s.id == source.id ? s.withModule(title, selected) : s)
+        .map((source) => ids.contains(source.id) ? update(source) : source)
         .toList();
     dirty = true;
     _notify();

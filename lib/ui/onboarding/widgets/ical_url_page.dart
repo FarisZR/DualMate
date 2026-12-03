@@ -61,7 +61,7 @@ class _IcalUrlPageState extends State<IcalUrlPage> {
                           controller: _urlTextController,
                           decoration: InputDecoration(
                             errorText: viewModel.urlHasError
-                                ? L.of(context).onboardingRaplaUrlInvalid
+                                ? L.of(context).onboardingIcalUrlInvalid
                                 : null,
                             hintText: L.of(context).onboardingIcalUrlHint,
                           ),
