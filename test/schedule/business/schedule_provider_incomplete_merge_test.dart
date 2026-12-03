@@ -11,6 +11,48 @@ import 'package:flutter_test/flutter_test.dart';
 import '../schedule_test_data.dart';
 
 void main() {
+  test('a completed adjacent week removes stale overnight fallback', () async {
+    String? failedSource = 'extra';
+    final stack = await _withFeeds((id) {
+      if (id == failedSource) return null;
+      if (id != 'main' || failedSource == null) return '';
+      return _event(
+            'Ends at midnight',
+            '20261213',
+            23,
+            end: '20261214T000000',
+          ) +
+          _event('Overnight', '20261213', 23, end: '20261214T010000');
+    });
+    final start = DateTime(2026, 12, 7);
+    final boundary = DateTime(2026, 12, 14);
+    final first = await stack.provider.getUpdatedSchedule(
+      start,
+      boundary,
+      CancellationToken(),
+    );
+    expect(
+      first.schedule.entries.map((entry) => entry.title),
+      unorderedEquals(['Ends at midnight', 'Overnight']),
+    );
+
+    failedSource = null;
+    final adjacent = await stack.provider.getUpdatedSchedule(
+      boundary,
+      DateTime(2026, 12, 21),
+      CancellationToken(),
+    );
+    expect(adjacent.isComplete, isTrue);
+
+    failedSource = 'main';
+    final reopened = await stack.provider.getUpdatedSchedule(
+      start,
+      boundary,
+      CancellationToken(),
+    );
+    expect(reopened.schedule.entries.single.title, 'Ends at midnight');
+  });
+
   for (final (mainHadClass, refreshOverlap) in [
     (true, false),
     (false, false),
@@ -167,11 +209,17 @@ Future<ScheduleTestStack> _withFeeds(
   );
 }
 
-String _event(String title, String day, int hour, {String? rule}) => [
+String _event(
+  String title,
+  String day,
+  int hour, {
+  String? rule,
+  String? end,
+}) => [
   'BEGIN:VEVENT',
   'UID:class',
   'DTSTART:${day}T${hour.toString().padLeft(2, '0')}0000',
-  'DTEND:${day}T${(hour + 1).toString().padLeft(2, '0')}0000',
+  'DTEND:${end ?? '${day}T${(hour + 1).toString().padLeft(2, '0')}0000'}',
   'SUMMARY:$title',
   if (rule != null) 'RRULE:$rule',
   'END:VEVENT\n',

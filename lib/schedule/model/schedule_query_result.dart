@@ -5,6 +5,7 @@ class ScheduleQueryResult {
   final Schedule schedule;
   final List<ParseError> errors;
   final Set<String> _incompleteSources;
+  final String? browserFallbackUrl;
 
   bool get hasError => errors.isNotEmpty || _incompleteSources.isNotEmpty;
 
@@ -26,12 +27,14 @@ class ScheduleQueryResult {
     this.schedule,
     this.errors, {
     Set<String> incompleteSources = const {},
+    this.browserFallbackUrl,
   }) : _incompleteSources = Set.unmodifiable(incompleteSources);
 
   ScheduleQueryResult withSchedule(Schedule schedule) => ScheduleQueryResult(
     schedule,
     errors,
     incompleteSources: _incompleteSources,
+    browserFallbackUrl: browserFallbackUrl,
   );
 }
 

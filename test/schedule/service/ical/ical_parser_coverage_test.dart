@@ -5,6 +5,94 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sentry/sentry.dart';
 
 void main() {
+  test('EXDATE can remove DTSTART without any recurrence rule', () {
+    final result = _parse([
+      _event([
+        'UID:excluded',
+        'DTSTART:20261208T090000Z',
+        'DURATION:PT1H',
+        'EXDATE:20261208T090000Z',
+      ]),
+    ]);
+
+    expect(result.isComplete, isTrue);
+    expect(result.schedule.entries, isEmpty);
+  });
+
+  test(
+    'ambiguous series retain their occurrences and mark coverage incomplete',
+    () {
+      final result = _parse([
+        for (final (uid, hour) in [
+          (null, '09'),
+          ('reused', '10'),
+          ('reused', '11'),
+        ])
+          _event([
+            if (uid != null) 'UID:$uid',
+            'DTSTART:20261208T${hour}0000Z',
+            'DURATION:PT1H',
+            'RRULE:FREQ=WEEKLY;COUNT=2',
+          ]),
+      ]);
+
+      expect(result.isComplete, isFalse);
+      expect(result.errors.map((error) => error.object), [
+        'Missing UID for recurring event',
+        'Duplicate recurring event UID',
+      ]);
+      expect(result.schedule.entries.map((entry) => entry.start.toUtc().hour), [
+        9,
+        10,
+        11,
+        9,
+        10,
+        11,
+      ]);
+    },
+  );
+
+  test(
+    'oversized durations make coverage incomplete and keep other events',
+    () {
+      final result = _parse([
+        for (final duration in [
+          'P100100000D',
+          'P999999999999999999W',
+          'PT999999999999999999H',
+          'PT999999999999999999M',
+          'PT999999999999999999S',
+        ])
+          _event([
+            'UID:$duration',
+            'DTSTART:20261208T090000Z',
+            'DURATION:$duration',
+            'RRULE:FREQ=WEEKLY;COUNT=2',
+          ]),
+        _event(['DTSTART:20261208T100000Z', 'DURATION:PT1H', 'SUMMARY:Lab']),
+      ]);
+
+      expect(result.isComplete, isFalse);
+      expect(
+        result.errors.map((error) => error.object),
+        everyElement('Unreadable DURATION'),
+      );
+      expect(result.schedule.entries.single.title, 'Lab');
+    },
+  );
+
+  test('an unsupported embedded zone is incomplete even with a known TZID', () {
+    final result = _parse([
+      'BEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\n'
+          'TZOFFSETFROM:+0300\r\nTZOFFSETTO:+0200\r\nEND:STANDARD\r\nEND:VTIMEZONE',
+      _event(['DTSTART;TZID=Europe/Berlin:20261208T090000', 'DURATION:PT1H']),
+    ]);
+
+    expect(result.isComplete, isFalse);
+    expect(result.errors.single.object, 'Unknown time zone');
+    expect(result.schedule.entries, hasLength(1));
+  });
+
   test(
     'an expired unsupported recurrence leaves current coverage complete',
     () {

@@ -4,6 +4,69 @@ import 'package:flutter_test/flutter_test.dart';
 import '../weekly_schedule_fixture.dart';
 
 void main() {
+  testWidgets(
+    'a queued schedule warning clears without dismissing another message',
+    (tester) async {
+      final provider =
+          TestScheduleProvider([classEntry(DateTime(2026, 12, 1), 'Math')])
+            ..remoteDelay = Duration.zero
+            ..online = true
+            ..incomplete = true;
+      final model = weeklyModel(provider);
+      await tester.pumpWidget(weeklyTestApp(model));
+      final messenger = tester.state<ScaffoldMessengerState>(
+        find.byType(ScaffoldMessenger),
+      );
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Other message'), persist: true),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.runAsync(model.refreshVisibleWeek);
+      provider.incomplete = false;
+      await tester.runAsync(model.refreshVisibleWeek);
+      await tester.pumpAndSettle();
+      expect(find.text('Other message'), findsOneWidget);
+
+      messenger.removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      model.dispose();
+    },
+  );
+
+  for (final clearBy in ['navigation', 'recovery', 'timeout']) {
+    testWidgets('the schedule snackbar dismisses on $clearBy', (tester) async {
+      final provider =
+          TestScheduleProvider([classEntry(DateTime(2026, 12, 1), 'Math')])
+            ..remoteDelay = Duration.zero
+            ..online = true
+            ..incomplete = true;
+      final model = weeklyModel(provider);
+      await tester.pumpWidget(weeklyTestApp(model));
+      await tester.runAsync(model.refreshVisibleWeek);
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsOneWidget);
+
+      switch (clearBy) {
+        case 'navigation':
+          await tester.runAsync(
+            () => model.openWeekContaining(DateTime(2026, 12, 7)),
+          );
+        case 'recovery':
+          provider.incomplete = false;
+          await tester.runAsync(model.refreshVisibleWeek);
+        case 'timeout':
+          await tester.pump(const Duration(seconds: 16));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      model.dispose();
+    });
+  }
+
   for (final (url, offersBrowser) in [
     (null, false),
     ('webcal://example.com/a.ics', false),

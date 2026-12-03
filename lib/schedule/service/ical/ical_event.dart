@@ -14,7 +14,8 @@ class _IcalEvent {
   final _IcalTime? recurrenceId;
   final bool isCancelled;
 
-  bool get isRecurring => rrule != null || rdates.isNotEmpty;
+  bool get hasRecurrenceSet =>
+      rrule != null || rdates.isNotEmpty || exdates.isNotEmpty;
 
   _IcalEvent({
     required this.uid,

@@ -23,6 +23,8 @@ typedef _AuthenticatedSession = ({
 /// with the username and password and then use the [authenticatedGet] method.
 ///
 class DualisAuthentication {
+  static const _renewalTimeout = Duration(seconds: 45);
+
   final RegExp _tokenRegex = RegExp("ARGUMENTS=-N([0-9]{15})");
 
   Credentials? _credentials;
@@ -157,8 +159,12 @@ class DualisAuthentication {
     }
 
     cancellationToken.throwIfCancelled();
-    final result = await _getAuthenticatedPage(session, url, cancellationToken);
-    _checkSessionCurrent(generation, cancellationToken);
+    final result = await _getAuthenticatedPage(
+      session,
+      url,
+      generation,
+      cancellationToken,
+    );
     if (result != null) return result;
 
     final renewedSession = identical(session.client, _session?.client)
@@ -172,9 +178,9 @@ class DualisAuthentication {
     final renewedPage = await _getAuthenticatedPage(
       renewedSession,
       url,
+      generation,
       cancellationToken,
     );
-    _checkSessionCurrent(generation, cancellationToken);
     if (renewedPage != null) return renewedPage;
     throw ServiceRequestFailed('Dualis rejected the renewed session');
   }
@@ -187,7 +193,13 @@ class DualisAuthentication {
     if (credentials == null || !credentials.allFieldsFilled()) return null;
 
     final token = CancellationToken();
-    final future = _openSession(credentials, generation, token);
+    final future = _openSession(credentials, generation, token).timeout(
+      _renewalTimeout,
+      onTimeout: () {
+        token.cancel();
+        return null;
+      },
+    );
     _renewal = (token: token, future: future);
     try {
       return await future;
@@ -217,20 +229,24 @@ class DualisAuthentication {
   Future<String?> _getAuthenticatedPage(
     _AuthenticatedSession session,
     String url,
+    int generation,
     CancellationToken token,
   ) async {
+    final String page;
     try {
-      final page = await session.client.get(
+      page = await session.client.get(
         url.replaceFirst(_tokenRegex, 'ARGUMENTS=-N${session.authToken}'),
         token,
       );
-      token.throwIfCancelled();
-      return _isUnauthenticatedPage(page) ? null : page;
-    } on ServiceRequestFailed catch (error) {
-      token.throwIfCancelled();
-      if (error.statusCode == 401 || error.statusCode == 403) return null;
+    } catch (error) {
+      _checkSessionCurrent(generation, token);
+      if (error is ServiceRequestFailed &&
+          (error.statusCode == 401 || error.statusCode == 403))
+        return null;
       rethrow;
     }
+    _checkSessionCurrent(generation, token);
+    return _isUnauthenticatedPage(page) ? null : page;
   }
 
   Future<void> logout([CancellationToken? cancellationToken]) async {

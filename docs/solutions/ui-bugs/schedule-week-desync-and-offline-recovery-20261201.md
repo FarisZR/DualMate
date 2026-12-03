@@ -36,6 +36,9 @@ timetable when an additional timetable failed.
   longest interval. A pending initial or debounced refresh is discarded when
   its week or source changes. The refresh and any caller joining it share the
   same result and only the active request can update the visible notice.
+- Automatic retries recheck visibility before the network call. The snackbar
+  clears on recovery or a week or source change, and its browser link comes
+  from a Rapla page that reported a problem in the requested week.
 - Incomplete results never mark a window fresh or get persisted.
 - Each week keeps its cached entries, latest failure and refresh time
   together. Reopening an incomplete week restores its warning and retry.
@@ -47,8 +50,9 @@ timetable when an additional timetable failed.
   entries from healthy sources and cached entries from incomplete ones.
   A bounded in-memory cache retains each source's last complete result
   through rotating outages, including a complete empty result. An overlapping
-  successful refresh replaces only the part it covers. When memory covers
-  every failed source, the fallback skips the database read.
+  successful refresh replaces only the part it covers, including overnight
+  events that cross into an adjacent window. When memory covers every failed
+  source, the fallback skips the database read.
 - Rapla can infer dates for a yearless response if all headers match the
   requested week. HTTP failures leave coverage incomplete without producing
   parser reports.

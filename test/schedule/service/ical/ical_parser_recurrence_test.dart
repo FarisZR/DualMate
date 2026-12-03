@@ -431,20 +431,31 @@ void main() {
       expect(days, [DateTime(2026, 12, 7, 9)]);
     });
   });
-  for (final (countPart, complete) in [('', false), (';COUNT=2000', true)]) {
-    test('an occurrence limit of 2000 has expected coverage ($countPart)', () {
-      final result = parseEvent(
-        [
-          'DTSTART:20260101T090000',
-          'DTEND:20260101T100000',
-          'RRULE:FREQ=DAILY$countPart',
-        ],
-        from: DateTime(2026, 1, 1),
-        to: DateTime(2032, 1, 1),
-      );
-      expect(result.isComplete, complete);
-      expect(result.schedule.entries, hasLength(2000));
-    });
+  for (final (countPart, excludeStart, complete) in [
+    ('', false, false),
+    (';COUNT=2000', false, true),
+    (';COUNT=2001', true, true),
+  ]) {
+    test(
+      'occurrence limit coverage ($countPart, excludeStart: $excludeStart)',
+      () {
+        final result = parseEvent(
+          [
+            'DTSTART:20260101T090000',
+            'DTEND:20260101T100000',
+            'RRULE:FREQ=DAILY$countPart',
+            if (excludeStart) 'EXDATE:20260101T090000',
+          ],
+          from: DateTime(2026, 1, 1),
+          to: DateTime(2032, 1, 1),
+        );
+        expect(result.isComplete, complete);
+        expect(result.schedule.entries, hasLength(2000));
+        if (excludeStart) {
+          expect(result.schedule.entries.first.start, DateTime(2026, 1, 2, 9));
+        }
+      },
+    );
   }
 
   test('the occurrence limit only counts days that overlap the window', () {

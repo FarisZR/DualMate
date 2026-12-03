@@ -95,6 +95,10 @@ void main() {
 
     expect(result.isComplete, isFalse);
     expect(result.schedule.entries, isEmpty);
+    expect(
+      result.browserFallbackUrl,
+      source.buildRequestUri(monday).toString(),
+    );
   });
 
   test(
@@ -111,6 +115,7 @@ void main() {
       expect(result.hasError, isTrue);
       expect(result.isComplete, isTrue);
       expect(result.errors.single.shouldReport, isFalse);
+      expect(result.browserFallbackUrl, isNull);
     },
   );
 

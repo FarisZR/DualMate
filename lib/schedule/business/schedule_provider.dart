@@ -444,8 +444,6 @@ class ScheduleProvider {
     );
     for (final MapEntry(key: window, value: sources)
         in _partialSourcesByWindow.entries) {
-      if (window.end <= range.start || range.end <= window.start) continue;
-
       sources.updateAll(
         (id, remembered) => [
           for (final entry in remembered)

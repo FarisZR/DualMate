@@ -37,6 +37,7 @@ class IcalParser {
             .components('VEVENT')
             .map((event) => _IcalEvent.read(event, zones, errors))
             .whereType<_IcalEvent>(),
+        errors,
       );
       _addCalendarEntries(entries, groups, from, to, errors);
     }
@@ -59,7 +60,7 @@ class IcalParser {
     for (final event in groups.singles) {
       if (!event.isCancelled) addEntries(event, event.start);
     }
-    for (final master in groups.masters.values) {
+    for (final master in groups.masters) {
       if (master.isCancelled) continue;
       final excluded = {
         for (final date in master.exdates) date.recurrenceKey,
@@ -68,7 +69,7 @@ class IcalParser {
           override.recurrenceId!.recurrenceKey,
       };
       final starts = {
-        for (final start in _ruleStarts(master, from, to, errors))
+        for (final start in _ruleStarts(master, from, to, errors, excluded))
           start.recurrenceKey: start,
       };
       for (final date in master.rdates) {
@@ -88,16 +89,25 @@ class IcalParser {
 
 class _EventGroups {
   final singles = <_IcalEvent>[];
-  final masters = <String, _IcalEvent>{};
+  final masters = <_IcalEvent>[];
   final overrides = <String, List<_IcalEvent>>{};
 
-  _EventGroups.of(Iterable<_IcalEvent> events) {
+  _EventGroups.of(Iterable<_IcalEvent> events, List<ParseError> errors) {
+    final recurringUids = <String>{};
     for (final event in events) {
       final uid = event.uid;
-      if (event.recurrenceId != null && uid != null) {
+      if (event.recurrenceId != null && uid != null && uid.isNotEmpty) {
         overrides.putIfAbsent(uid, () => []).add(event);
-      } else if (uid != null && event.isRecurring) {
-        masters[uid] = event;
+      } else if (event.hasRecurrenceSet) {
+        final problem = uid == null || uid.isEmpty
+            ? 'Missing UID for recurring event'
+            : recurringUids.add(uid)
+            ? null
+            : 'Duplicate recurring event UID';
+        if (problem != null) {
+          errors.add(ParseError.missingRange(problem, StackTrace.current));
+        }
+        masters.add(event);
       } else {
         singles.add(event);
       }

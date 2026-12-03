@@ -15,11 +15,20 @@ _IcalDuration? _parseDuration(String value) {
   if (parts.any((part) => part == null)) return null;
   final [weeks, days, hours, minutes, seconds] = parts.cast<int>();
   if (weeks > 0 && (days > 0 || normalized.contains('T'))) return null;
+  // Bound arithmetic to the span representable by iCalendar's four-digit years.
+  const maxDays = 366 * 10000;
+  if (weeks > maxDays ~/ 7 ||
+      days > maxDays ||
+      hours > maxDays * Duration.hoursPerDay ||
+      minutes > maxDays * Duration.minutesPerDay ||
+      seconds > maxDays * Duration.secondsPerDay) {
+    return null;
+  }
+  final calendarDays = weeks * 7 + days;
+  final time = Duration(hours: hours, minutes: minutes, seconds: seconds);
+  if (calendarDays + time.inDays > maxDays) return null;
   final sign = match.group(1) == '-' ? -1 : 1;
-  return _IcalDuration(
-    days: sign * (weeks * 7 + days),
-    time: Duration(hours: hours, minutes: minutes, seconds: seconds) * sign,
-  );
+  return _IcalDuration(days: sign * calendarDays, time: time * sign);
 }
 
 /// RFC 5545 durations: days and weeks are calendar days in the event's zone
@@ -42,7 +51,7 @@ enum _ZoneKind { floating, utc, named, fixed }
 Map<String, _FeedZone> _readFeedZones(_IcalComponent calendar) => {
   for (final component in calendar.components('VTIMEZONE'))
     if (component.property('TZID')?.value.trim() case final id?)
-      if (_FeedZone.from(component) case final zone?) id: zone,
+      id: _FeedZone.from(component),
 };
 
 /// A feed-defined zone: an IANA location it names (`X-LIC-LOCATION`), or a
@@ -53,11 +62,12 @@ class _FeedZone {
 
   const _FeedZone({this.location, this.fixedOffset});
 
-  static _FeedZone? from(_IcalComponent component) {
+  static _FeedZone from(_IcalComponent component) {
     final fixedOffset = _fixedOffsetOf(component);
-    if (fixedOffset != null) return _FeedZone(fixedOffset: fixedOffset);
-    final location = component.property('X-LIC-LOCATION')?.value.trim();
-    return location == null ? null : _FeedZone(location: location);
+    return _FeedZone(
+      fixedOffset: fixedOffset,
+      location: component.property('X-LIC-LOCATION')?.value.trim(),
+    );
   }
 
   static Duration? _fixedOffsetOf(_IcalComponent component) {
@@ -188,14 +198,15 @@ class _IcalTime {
         fixedOffset: offset,
       );
     }
-    final location =
-        _resolveLocation(feedZone?.location) ?? _resolveLocation(tzid);
+    final feedLocation = _resolveLocation(feedZone?.location);
+    final location = feedLocation ?? _resolveLocation(tzid);
     if (location != null) {
       return _IcalTime(
         wall,
         isDate: false,
         zone: _ZoneKind.named,
         location: location,
+        hasUnresolvedZone: feedZone != null && feedLocation == null,
       );
     }
     return _IcalTime(

@@ -31,6 +31,7 @@ class RaplaScheduleSource extends ScheduleSource {
 
     var schedule = Schedule();
     var allErrors = <ParseError>[];
+    String? browserFallbackUrl;
 
     var didChangeMonth = false;
     var lastPageWasMonth = false;
@@ -52,10 +53,15 @@ class RaplaScheduleSource extends ScheduleSource {
         schedule.merge(weekSchedule.schedule);
 
         allErrors.addAll(weekSchedule.errors.map(scoped));
+        if (insideRequest && weekSchedule.affectsRequestedSchedule) {
+          browserFallbackUrl ??= weekSchedule.schedule.urls.firstOrNull;
+        }
       } on OperationCancelledException {
         rethrow;
       } on ParseException catch (ex, trace) {
         allErrors.add(scoped(ParseError.missingRange(ex, trace)));
+        if (insideRequest)
+          browserFallbackUrl ??= buildRequestUri(current).toString();
       } catch (e, trace) {
         if (!insideRequest) {
           allErrors.add(ParseError(e, trace));
@@ -79,7 +85,11 @@ class RaplaScheduleSource extends ScheduleSource {
 
     schedule = schedule.trim(from, to);
 
-    return ScheduleQueryResult(schedule, allErrors);
+    return ScheduleQueryResult(
+      schedule,
+      allErrors,
+      browserFallbackUrl: browserFallbackUrl,
+    );
   }
 
   Future<(ScheduleQueryResult, bool isMonth)> _fetchRaplaSource(

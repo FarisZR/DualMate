@@ -29,6 +29,9 @@ missing classes. Any string was also accepted as an iCal URL, so a typo such as
   the result incomplete, while readable classes can still be displayed.
   Nominal day durations allow for UTC-offset changes when searching for
   events that overlap the requested window.
+- HTTP feeds unfold before UTF-8 decoding. Exclusions apply to the recurrence
+  set before the output limit. Missing or duplicate series IDs and unusable
+  embedded time zones leave coverage incomplete while readable classes remain.
 - Date-only events become one 08:00–18:00 entry per day, matching how Rapla
   shows holidays, so the time grid stays readable.
 - An unreadable recurrence makes the import incomplete when it may overlap

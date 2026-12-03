@@ -65,7 +65,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   int displayStartHour = 7;
   int displayEndHour = 17;
 
-  void Function(DateTime weekStart, String? browserUrl)? _queryFailedCallback;
+  void Function(DateTime? weekStart, String? browserUrl)? _queryFailureCallback;
 
   bool updateFailed = false;
   bool initializeFailed = false;
@@ -300,7 +300,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _hasCurrentDateRange = true;
     _visibleRefreshTimer?.cancel();
     _cancelVisibleRetry(resetAttempts: true);
-    _queryFailureAnnounced = false;
+    _clearQueryFailure();
     if (updateFailed) {
       _errorResetTimer?.cancel();
       updateFailed = false;
@@ -369,7 +369,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     final previousFailure = _visibleWindow?.failure;
     _windows.clear();
     _cancelVisibleRetry(resetAttempts: true);
-    _queryFailureAnnounced = false;
+    _clearQueryFailure();
     if (previousFailure != null) notifyIfMounted(visibleWeekNoticeProperty);
     if (!setupSuccess) {
       _updateMutex.cancel();
@@ -422,6 +422,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   }
 
   void _setSchedule(Schedule? schedule, DateTime start, DateTime end) {
+    if (start != currentDateStart || end != currentDateEnd) {
+      _clearQueryFailure();
+    }
     if (schedule != null && initializeFailed) {
       initializeFailed = false;
       notifyIfMounted("initializeFailed");
@@ -609,8 +612,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     bool force = false,
     bool applyToVisibleState = true,
     bool awaitRefresh = false,
+    bool automaticRetry = false,
   }) async {
-    if (_isDisposed) return;
+    if (_isDisposed || (automaticRetry && !_canRetryWindow(start, end))) return;
 
     if (_shouldSkipUpdate(start, end)) {
       return;
@@ -683,6 +687,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         applyToVisibleState: applyToVisibleState,
         awaitRefresh: awaitRefresh,
         forceRefresh: force,
+        automaticRetry: automaticRetry,
         sourceGeneration: sourceGeneration,
         visibleStateRequestId: visibleStateRequestId,
         origin: applyToVisibleState
@@ -704,6 +709,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     bool applyToVisibleState = true,
     bool awaitRefresh = false,
     bool forceRefresh = false,
+    required bool automaticRetry,
     required int sourceGeneration,
     required int visibleStateRequestId,
     ScheduleRefreshOrigin origin = ScheduleRefreshOrigin.userBrowsing,
@@ -760,7 +766,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
             !await _isKnownFetchedWindow(start, end));
     final isStale = shouldForceFetch || _isWindowStale(start, end, nowValue);
 
-    if (!isStale) {
+    if (!isStale || (automaticRetry && !_canRetryWindow(start, end))) {
       unawaited(task.finish());
       return false;
     }
@@ -851,11 +857,17 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
   void _announceQueryErrors(DateTime start, ScheduleQueryResult result) {
     if (!result.affectsRequestedSchedule) {
-      _queryFailureAnnounced = false;
-    } else if (!_queryFailureAnnounced && _queryFailedCallback != null) {
+      _clearQueryFailure();
+    } else if (!_queryFailureAnnounced && _queryFailureCallback != null) {
       _queryFailureAnnounced = true;
-      _queryFailedCallback!(start, result.schedule.urls.firstOrNull);
+      _queryFailureCallback!(start, result.browserFallbackUrl);
     }
+  }
+
+  void _clearQueryFailure() {
+    if (!_queryFailureAnnounced) return;
+    _queryFailureAnnounced = false;
+    _queryFailureCallback?.call(null, null);
   }
 
   Future<ScheduleQueryResult?> _readScheduleFromServiceDeduped(
@@ -990,22 +1002,34 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _visibleRetryAttempt += 1;
     _visibleRetryTimer = Timer(delay, () {
       _visibleRetryTimer = null;
-      if (_isDisposed || !_canAutoRetry) return;
-      if (currentDateStart != start || currentDateEnd != end) return;
-      unawaited(_retryVisibleWeek(start, end));
+      unawaited(_retryVisibleWeek(start, end, automatic: true));
     });
   }
 
-  Future<void> _retryVisibleWeek(DateTime start, DateTime end) async {
+  Future<void> _retryVisibleWeek(
+    DateTime start,
+    DateTime end, {
+    required bool automatic,
+  }) async {
+    final generation = _scheduleSourceGeneration;
     try {
-      await updateSchedule(start, end, force: true, awaitRefresh: true);
+      await updateSchedule(
+        start,
+        end,
+        force: true,
+        awaitRefresh: true,
+        automaticRetry: automatic,
+      );
+    } on OperationCancelledException {
+      // Another refresh may supersede this attempt before it reports an outcome.
     } catch (error, trace) {
       _debugScheduleError("Weekly schedule retry failed", error, trace);
     }
     // Another refresh (e.g. widget maintenance on resume) can cancel this one
     // before it reports an outcome. Rearm so the week is not left failing.
-    if (_isDisposed) return;
-    if (currentDateStart != start || currentDateEnd != end) return;
+    if (!_isCurrentScheduleSourceGeneration(generation) ||
+        !_canRetryWindow(start, end))
+      return;
     if (_visibleRetryTimer != null) return;
     _scheduleVisibleRetry();
   }
@@ -1017,6 +1041,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   }
 
   bool get _canAutoRetry => _isInForeground && _isScheduleVisible;
+
+  bool _canRetryWindow(DateTime start, DateTime end) =>
+      _canAutoRetry && currentDateStart == start && currentDateEnd == end;
 
   /// Called by the page when the app moves between foreground and background.
   /// Returning to the app retries a week that is still failing right away.
@@ -1036,19 +1063,24 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
   void _onAutoRetryAllowanceChanged() {
     if (!_canAutoRetry) {
-      _visibleRetryTimer?.cancel();
-      _visibleRetryTimer = null;
+      _cancelVisibleRetry();
       return;
     }
     if (_visibleWindow?.failure != null) {
       _visibleRetryAttempt = 0;
-      unawaited(_retryVisibleWeek(currentDateStart, currentDateEnd));
+      unawaited(
+        _retryVisibleWeek(currentDateStart, currentDateEnd, automatic: true),
+      );
     }
   }
 
   Future<void> retryVisibleWeek() {
     _cancelVisibleRetry(resetAttempts: true);
-    return _retryVisibleWeek(currentDateStart, currentDateEnd);
+    return _retryVisibleWeek(
+      currentDateStart,
+      currentDateEnd,
+      automatic: false,
+    );
   }
 
   void _cancelErrorInFuture() {
@@ -1148,15 +1180,32 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       needsInitialFetch
           ? _visibleInitialRefreshDelay
           : _visibleRefreshDebounceDelay,
-      () async {
-        if (!isCurrent()) return;
-        if (needsInitialFetch &&
-            !await _visibleWeekNeedsInitialFetch(start, end))
-          return;
-        if (!isCurrent()) return;
-        unawaited(updateSchedule(start, end, force: needsInitialFetch));
-      },
+      () => unawaited(
+        _refreshOpenedWeek(
+          start,
+          end,
+          initial: needsInitialFetch,
+          isCurrent: isCurrent,
+        ),
+      ),
     );
+  }
+
+  Future<void> _refreshOpenedWeek(
+    DateTime start,
+    DateTime end, {
+    required bool initial,
+    required bool Function() isCurrent,
+  }) async {
+    if (!isCurrent()) return;
+    if (initial &&
+        (!await _visibleWeekNeedsInitialFetch(start, end) || !isCurrent()))
+      return;
+    if (initial && _visibleWindow?.failure != null) {
+      await _retryVisibleWeek(start, end, automatic: true);
+    } else {
+      await updateSchedule(start, end, force: initial);
+    }
   }
 
   _WindowKey _windowKey(DateTime start, DateTime end) =>
@@ -1273,10 +1322,10 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     super.dispose();
   }
 
-  void setQueryFailedCallback(
-    void Function(DateTime weekStart, String? browserUrl)? callback,
+  void setQueryFailureCallback(
+    void Function(DateTime? weekStart, String? browserUrl)? callback,
   ) {
-    _queryFailedCallback = callback;
+    _queryFailureCallback = callback;
   }
 
   ScheduleEntry? resolveEntryFromPayload(WidgetScheduleEntryPayload payload) {

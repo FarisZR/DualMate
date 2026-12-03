@@ -63,12 +63,16 @@ class CombinedScheduleSource implements ScheduleSource {
       final schedule = Schedule();
       final seen = <Record>{};
       final errors = <ParseError>[];
+      String? browserFallbackUrl;
       incomplete.addAll(
         outcomes.whereType<_SourceFailure>().map((failure) => failure.id),
       );
       for (final response in responses) {
         final result = response.result;
         if (!result.isComplete) incomplete.add(response.id);
+        if (result.affectsRequestedSchedule) {
+          browserFallbackUrl ??= result.browserFallbackUrl;
+        }
         errors.addAll(result.errors);
         schedule.urls.addAll(result.schedule.urls);
         for (final entry in result.schedule.entries) {
@@ -80,6 +84,7 @@ class CombinedScheduleSource implements ScheduleSource {
         schedule,
         errors,
         incompleteSources: incomplete,
+        browserFallbackUrl: browserFallbackUrl,
       );
     } finally {
       token?.setCancellationCallback(null);

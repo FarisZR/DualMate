@@ -66,17 +66,27 @@ void main() {
       expect(result.schedule.entries.single.sourceIdentity, 'main');
       expect(result.isComplete, isFalse);
       expect(result.failedSourceIdentities, {'extra'});
+      expect(result.schedule.urls, isNotEmpty);
+      expect(result.browserFallbackUrl, isNull);
     });
   }
 
-  test('parse errors are attributed to their source', () async {
-    final combined = CombinedScheduleSource({
-      'main': _Source(),
-      'extra': _Source(incomplete: true),
-    });
-    final result = await combined.querySchedule(DateTime(2026), DateTime(2027));
-    expect(result.failedSourceIdentities, {'extra'});
-  });
+  test(
+    'parse errors and the browser fallback come from the affected source',
+    () async {
+      const extraUrl = 'https://example.com/extra';
+      final combined = CombinedScheduleSource({
+        'main': _Source(),
+        'extra': _Source(incomplete: true, browserFallbackUrl: extraUrl),
+      });
+      final result = await combined.querySchedule(
+        DateTime(2026),
+        DateTime(2027),
+      );
+      expect(result.failedSourceIdentities, {'extra'});
+      expect(result.browserFallbackUrl, extraUrl);
+    },
+  );
 
   test('a stalled extra source times out without hiding the main one', () {
     fakeAsync((async) {
@@ -156,12 +166,14 @@ class _Source implements ScheduleSource {
   final bool duplicate;
   final bool throwSocket;
   final bool incomplete;
+  final String? browserFallbackUrl;
   final Duration delay;
   _Source({
     this.fail = false,
     this.duplicate = false,
     this.throwSocket = false,
     this.incomplete = false,
+    this.browserFallbackUrl,
     this.delay = Duration.zero,
   });
   @override
@@ -179,8 +191,8 @@ class _Source implements ScheduleSource {
     }
     if (incomplete) {
       return ScheduleQueryResult(Schedule(), [
-        ParseError.missingRange('HTTP 503', StackTrace.current),
-      ]);
+        ParseError.missingRange('Unreadable week', StackTrace.current),
+      ], browserFallbackUrl: browserFallbackUrl);
     }
     final schedule = Schedule()
       ..addEntry(

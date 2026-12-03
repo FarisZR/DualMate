@@ -4,9 +4,19 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 
 void main() {
   test('local release builds default to QA and honor explicit overrides', () {
-    expect(sentryEnvironment(releaseMode: true, flavor: 'localrelease'), 'qa');
-    expect(sentryEnvironment(releaseMode: true), 'production');
-    expect(sentryEnvironment(releaseMode: false), 'debug');
+    expect(
+      sentryEnvironment(
+        configured: '',
+        releaseMode: true,
+        flavor: 'localrelease',
+      ),
+      'qa',
+    );
+    expect(
+      sentryEnvironment(configured: '', releaseMode: true, flavor: null),
+      'production',
+    );
+    expect(sentryEnvironment(configured: '', releaseMode: false), 'debug');
     expect(
       sentryEnvironment(
         configured: ' staging ',

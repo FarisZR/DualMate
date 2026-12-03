@@ -44,6 +44,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   late final PageController _weekPageController;
   late WeeklyScheduleViewModel viewModel;
   ClassReminderController? _reminderController;
+  VoidCallback? _dismissQueryFailure;
 
   bool _isApplyingWidgetPayload = false;
   bool _pagerInitialized = false;
@@ -76,7 +77,10 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     WidgetNavigationPayloadStore.instance.removeListener(_handleWidgetPayload);
-    if (_didBindViewModel) viewModel.setQueryFailedCallback(null);
+    if (_didBindViewModel) viewModel.setQueryFailureCallback(null);
+    if (_dismissQueryFailure case final dismiss?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => dismiss());
+    }
     _weekPageController.dispose();
     super.dispose();
   }
@@ -98,14 +102,34 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     }
   }
 
-  void _showQueryFailedSnackBar(DateTime weekStart, String? url) {
-    if (!mounted) return;
+  void _onQueryFailureChanged(DateTime? weekStart, String? url) {
+    _dismissQueryFailure?.call();
+    _dismissQueryFailure = null;
+    if (!mounted || weekStart == null) return;
     final strings = L.of(context);
     final browserUrl = _browserUrlFor(url);
     final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
+    final key = GlobalKey();
+    var dismissed = false;
+    bool isCurrent() =>
+        !dismissed && mounted && viewModel.currentDateStart == weekStart;
+
+    void dismiss() {
+      dismissed = true;
+      if (messenger.mounted && key.currentContext != null) {
+        messenger.removeCurrentSnackBar();
+      }
+    }
+
+    final controller = messenger.showSnackBar(
       SnackBar(
+        key: key,
+        // A queued snackbar can only be closed once it reaches the front.
+        onVisible: () {
+          if (dismissed) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => dismiss());
+          }
+        },
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -121,7 +145,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                 child: TextButton(
                   child: Text(strings.scheduleQueryFailedOpenInBrowser),
                   onPressed: () {
-                    if (viewModel.currentDateStart != weekStart) return;
+                    if (!isCurrent()) return;
                     unawaited(
                       launchUrl(
                         browserUrl,
@@ -136,13 +160,20 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
         action: SnackBarAction(
           label: strings.scheduleRetry,
           onPressed: () {
-            if (viewModel.currentDateStart == weekStart) {
+            if (isCurrent()) {
               unawaited(viewModel.retryVisibleWeek());
             }
           },
         ),
         duration: const Duration(seconds: 15),
+        persist: false,
       ),
+    );
+    _dismissQueryFailure = dismiss;
+    unawaited(
+      controller.closed.then((_) {
+        if (_dismissQueryFailure == dismiss) _dismissQueryFailure = null;
+      }),
     );
   }
 
@@ -160,7 +191,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
 
     viewModel = Provider.of<WeeklyScheduleViewModel>(context, listen: false);
     viewModel.ensureUpdateNowTimerRunning();
-    viewModel.setQueryFailedCallback(_showQueryFailedSnackBar);
+    viewModel.setQueryFailureCallback(_onQueryFailureChanged);
     _ensurePagerInitialized();
     _didBindViewModel = true;
   }

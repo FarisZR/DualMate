@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/http_cancellation.dart';
@@ -46,7 +47,7 @@ class IcalScheduleSource extends ScheduleSource {
         ]);
       }
       return _icalParser.parseIcal(
-        utf8.decode(response.bodyBytes, allowMalformed: true),
+        utf8.decode(_unfoldBytes(response.bodyBytes), allowMalformed: true),
         from: from,
         to: to,
       );
@@ -69,4 +70,25 @@ class IcalScheduleSource extends ScheduleSource {
       _ => null,
     };
   }
+}
+
+// RFC 5545 §3.1 allows readers to recover folds inside a UTF-8 character.
+Uint8List _unfoldBytes(Uint8List bytes) {
+  Uint8List? unfolded;
+  var length = 0;
+  for (var index = 0; index < bytes.length; index++) {
+    if (bytes[index] == 0x0a &&
+        index + 1 < bytes.length &&
+        (bytes[index + 1] == 0x20 || bytes[index + 1] == 0x09)) {
+      if (unfolded == null) {
+        unfolded = Uint8List(bytes.length)..setRange(0, index, bytes);
+        length = index;
+      }
+      if (index > 0 && bytes[index - 1] == 0x0d) length--;
+      index++;
+    } else if (unfolded != null) {
+      unfolded[length++] = bytes[index];
+    }
+  }
+  return unfolded == null ? bytes : Uint8List.sublistView(unfolded, 0, length);
 }

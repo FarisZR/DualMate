@@ -5,6 +5,7 @@ List<_IcalTime> _ruleStarts(
   DateTime from,
   DateTime to,
   List<ParseError> errors,
+  Set<(bool, int)> excluded,
 ) {
   final start = event.start;
   final rule = event.rrule;
@@ -28,6 +29,7 @@ List<_IcalTime> _ruleStarts(
     rangeStart: rangeStart,
     rangeEnd: to,
     overlapsWindow: (instance) =>
+        !excluded.contains(instance.recurrenceKey) &&
         event.spansAt(instance, from: from, to: to).isNotEmpty,
   );
   if (!expansion.covered) {
