@@ -286,42 +286,48 @@ class ScheduleProvider {
     CancellationToken token,
   ) async {
     token.throwIfCancelled();
-    final cached = await getUnfilteredCachedSchedule(start, end);
     final fresh = result.schedule;
     final failed = result.failedSourceIdentities;
     if (failed == null) {
+      final cached = await getUnfilteredCachedSchedule(start, end);
       final fallback = cached.entries.isEmpty ? fresh : cached;
       return result.withSchedule(await _scheduleFilter.filter(fallback));
     }
 
     final key = _windowKey(start, end);
     final lastCompleteBySource = {...?_partialSourcesByWindow[key]};
+    final retainedSources = failed
+        .where(lastCompleteBySource.containsKey)
+        .toSet();
+    final fallback = <ScheduleEntry>[];
+    if (retainedSources.length != failed.length) {
+      final cached = await getUnfilteredCachedSchedule(start, end);
+      for (final entry in cached.entries) {
+        final id = entry.sourceIdentity;
+        if (failed.contains(id) && !lastCompleteBySource.containsKey(id)) {
+          retainedSources.add(id);
+          fallback.add(entry);
+        }
+      }
+    }
+
     final healthyEntries = {
       for (final id in _scheduleSource.activeSourceIdentities)
         if (!failed.contains(id)) id: <ScheduleEntry>[],
     };
+    final entries = <ScheduleEntry>[];
     for (final entry in fresh.entries) {
       healthyEntries[entry.sourceIdentity]?.add(entry);
+      if (!retainedSources.contains(entry.sourceIdentity)) entries.add(entry);
     }
     lastCompleteBySource.addAll(healthyEntries);
-
-    final persistedFallback = cached.entries
-        .where(
-          (entry) =>
-              failed.contains(entry.sourceIdentity) &&
-              !lastCompleteBySource.containsKey(entry.sourceIdentity),
-        )
-        .toList();
-    final retainedSources = {
-      for (final entry in persistedFallback) entry.sourceIdentity,
-      ...lastCompleteBySource.keys.where(failed.contains),
-    };
-    final entries = [
-      for (final entry in fresh.entries)
-        if (!retainedSources.contains(entry.sourceIdentity)) entry,
-      ...persistedFallback,
-      for (final id in failed) ...?lastCompleteBySource[id],
-    ]..sort((a, b) => a.start.compareTo(b.start));
+    entries.addAll(fallback);
+    for (final id in failed) {
+      if (lastCompleteBySource[id] case final remembered?) {
+        entries.addAll(remembered);
+      }
+    }
+    entries.sort((a, b) => a.start.compareTo(b.start));
 
     final filtered = await _scheduleFilter.filter(
       fresh.copyWith(entries: entries),

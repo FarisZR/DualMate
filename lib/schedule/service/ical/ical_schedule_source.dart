@@ -1,12 +1,12 @@
 import 'dart:convert';
 
 import 'package:dualmate/common/util/cancellation_token.dart';
+import 'package:dualmate/common/util/http_cancellation.dart';
 import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/ical/ical_parser.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
-import 'package:http/http.dart';
 import 'package:http_client_helper/http_client_helper.dart' as http;
 
 class IcalScheduleSource extends ScheduleSource {
@@ -26,7 +26,13 @@ class IcalScheduleSource extends ScheduleSource {
   ]) async {
     final uri = _requestUri;
     if (uri == null) throw EndpointUrlInvalid();
-    final response = await _makeRequest(uri, cancellationToken);
+    final response = await withHttpCancellation(cancellationToken, (
+      token,
+    ) async {
+      final response = await http.HttpClientHelper.get(uri, cancelToken: token);
+      if (response == null) throw ServiceRequestFailed('Http request failed!');
+      return response;
+    });
 
     try {
       if (response.statusCode >= 300) {
@@ -48,44 +54,6 @@ class IcalScheduleSource extends ScheduleSource {
       rethrow;
     } catch (exception, trace) {
       throw ParseException.withInner(exception, trace);
-    }
-  }
-
-  Future<Response> _makeRequest(
-    Uri uri,
-    CancellationToken? cancellationToken,
-  ) async {
-    var requestCancellationToken = http.CancellationToken();
-    var token = cancellationToken ?? CancellationToken();
-
-    try {
-      token.setCancellationCallback(() {
-        requestCancellationToken.cancel();
-      });
-
-      var response = await http.HttpClientHelper.get(
-        uri,
-        cancelToken: requestCancellationToken,
-      );
-
-      if (response == null && !requestCancellationToken.isCanceled) {
-        throw ServiceRequestFailed("Http request failed!");
-      }
-
-      if (response == null) {
-        throw OperationCancelledException();
-      }
-
-      return response;
-    } on http.OperationCanceledError catch (_) {
-      throw OperationCancelledException();
-    } catch (ex) {
-      if (requestCancellationToken.isCanceled) {
-        throw OperationCancelledException();
-      }
-      rethrow;
-    } finally {
-      token.setCancellationCallback(null);
     }
   }
 

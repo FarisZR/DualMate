@@ -23,7 +23,7 @@ void main() {
       final viewModel = weeklyModel(
         _DelayedScheduleProvider(<ScheduleEntry>[
           for (var week = 0; week < 8; week++)
-            _entry(DateTime(2026, 11, 30 + week * 7), 'WEEK_$week'),
+            classEntry(DateTime(2026, 11, 30 + week * 7), 'WEEK_$week'),
         ], cacheDelay),
       );
       await tester.runAsync(
@@ -64,7 +64,7 @@ void main() {
     (tester) async {
       final viewModel = weeklyModel(
         _DelayedScheduleProvider([
-          _entry(DateTime(2027, 1, 4), 'January lab'),
+          classEntry(DateTime(2027, 1, 4), 'January lab'),
         ], const Duration(milliseconds: 60)),
       );
       await tester.runAsync(viewModel.prepareCachedSchedule);
@@ -97,45 +97,23 @@ void main() {
     },
   );
 
-  testWidgets('renders a Sunday class in the week grid', (tester) async {
-    final viewModel = weeklyModel(
-      _DelayedScheduleProvider(<ScheduleEntry>[
-        _entry(DateTime(2026, 12, 5), 'Saturday lab'),
-        _entry(DateTime(2026, 12, 6), 'Sunday lab'),
-      ], Duration.zero),
-    );
-    await tester.runAsync(
-      () => viewModel.updateSchedule(
-        DateTime(2026, 11, 30),
-        DateTime(2026, 12, 7),
-        force: true,
-      ),
-    );
-
-    await tester.pumpWidget(weeklyTestApp(viewModel));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Saturday lab'), findsOneWidget);
-    expect(find.text('Sunday lab'), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    viewModel.dispose();
-  });
-
   testWidgets(
-    'the hour axis aligns with a seven-day grid at the compact breakpoint',
+    'weekend classes and the hour axis fit the compact seven-day grid',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(536, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final viewModel = weeklyModel(
         _DelayedScheduleProvider([
-          _entry(DateTime(2026, 12, 6), 'Sunday lab'),
+          classEntry(DateTime(2026, 12, 5), 'Saturday lab'),
+          classEntry(DateTime(2026, 12, 6), 'Sunday lab'),
         ], Duration.zero),
       );
       await tester.runAsync(viewModel.prepareCachedSchedule);
       await tester.pumpWidget(weeklyTestApp(viewModel));
       await tester.pumpAndSettle();
 
+      expect(find.text('Saturday lab'), findsOneWidget);
+      expect(find.text('Sunday lab'), findsOneWidget);
       final grid = find.byType(ScheduleGrid).hitTestable();
       final visibleGrid = tester.widget<ScheduleGrid>(grid);
       expect(visibleGrid.columns, 7);
@@ -160,7 +138,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final viewModel = weeklyModel(
       _DelayedScheduleProvider(<ScheduleEntry>[
-        _entry(DateTime(2026, 11, 30), 'Theoretische Informatik III'),
+        classEntry(DateTime(2026, 11, 30), 'Theoretische Informatik III'),
       ], Duration.zero),
     );
     await tester.runAsync(
@@ -204,7 +182,7 @@ void main() {
     final viewModel = weeklyModel(
       _DelayedScheduleProvider([
         for (var week = -2; week < 9; week++)
-          _entry(DateTime(2026, 11, 30 + week * 7), 'Week $week'),
+          classEntry(DateTime(2026, 11, 30 + week * 7), 'Week $week'),
       ], const Duration(milliseconds: 120)),
     );
 
@@ -245,18 +223,6 @@ Future<void> _pumpFrames(WidgetTester tester, Duration total) async {
     await tester.pump(frame);
     elapsed += frame;
   }
-}
-
-ScheduleEntry _entry(DateTime day, String title) {
-  return ScheduleEntry(
-    start: DateTime(day.year, day.month, day.day, 9),
-    end: DateTime(day.year, day.month, day.day, 10),
-    title: title,
-    details: 'Lecture',
-    professor: 'Prof',
-    room: 'R1',
-    type: ScheduleEntryType.Class,
-  );
 }
 
 class _DelayedScheduleProvider implements ScheduleProvider {

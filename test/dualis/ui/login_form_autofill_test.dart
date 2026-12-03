@@ -143,26 +143,7 @@ void _missingFieldTests() {
     (tester) async {
       final pending = Completer<Credentials>();
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            LocalizationDelegate(),
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          supportedLocales: const [Locale('en'), Locale('de')],
-          home: Scaffold(
-            body: LoginForm(
-              title: const Text('Dualis login'),
-              loginFailedText: 'Login failed',
-              onLogin: (_) async => true,
-              onLoadCredentials: () => pending.future,
-              getDoSaveCredentials: () async => true,
-              onSaveCredentials: (_) async {},
-              onClearCredentials: () async {},
-            ),
-          ),
-        ),
+        _app(onLogin: (_) async => true, onLoad: () => pending.future),
       );
       await tester.pump();
 
@@ -179,66 +160,56 @@ void _missingFieldTests() {
     },
   );
 
-  testWidgets('empty login marks both fields and focuses the username', (
-    tester,
-  ) async {
-    var attempts = 0;
-    await tester.pumpWidget(
-      _app(
-        onLogin: (_) async {
-          attempts++;
-          return false;
-        },
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'login focuses the first missing field and submits once both are filled',
+    (tester) async {
+      var attempts = 0;
+      await tester.pumpWidget(
+        _app(
+          onLogin: (_) async {
+            attempts++;
+            return true;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(TextButton));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byType(TextButton));
+      await tester.pumpAndSettle();
 
-    expect(attempts, 0);
-    expect(find.text('Enter your username.'), findsOneWidget);
-    expect(find.text('Enter your password.'), findsOneWidget);
-    expect(find.text('Login failed'), findsNothing);
-    final username = tester.widget<TextField>(find.byType(TextField).first);
-    expect(username.focusNode!.hasFocus, isTrue);
-  });
+      expect(attempts, 0);
+      expect(find.text('Enter your username.'), findsOneWidget);
+      expect(find.text('Enter your password.'), findsOneWidget);
+      expect(find.text('Login failed'), findsNothing);
+      final fields = tester
+          .widgetList<TextField>(find.byType(TextField))
+          .toList();
+      expect(fields.first.focusNode!.hasFocus, isTrue);
 
-  testWidgets('a missing password focuses the password field', (tester) async {
-    var attempts = 0;
-    await tester.pumpWidget(
-      _app(
-        onLogin: (_) async {
-          attempts++;
-          return true;
-        },
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, 'student');
+      await tester.enterText(find.byType(TextField).first, 'student');
+      await tester.tap(find.byType(TextButton));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(TextButton));
-    await tester.pumpAndSettle();
+      expect(attempts, 0);
+      expect(find.text('Enter your username.'), findsNothing);
+      expect(find.text('Enter your password.'), findsOneWidget);
+      expect(fields.last.focusNode!.hasFocus, isTrue);
 
-    expect(attempts, 0);
-    expect(find.text('Enter your username.'), findsNothing);
-    expect(find.text('Enter your password.'), findsOneWidget);
-    final password = tester.widget<TextField>(find.byType(TextField).last);
-    expect(password.focusNode!.hasFocus, isTrue);
+      await tester.enterText(find.byType(TextField).last, 'secret');
+      await tester.pump();
+      expect(find.text('Enter your password.'), findsNothing);
 
-    await tester.enterText(find.byType(TextField).last, 'secret');
-    await tester.pump();
-    expect(find.text('Enter your password.'), findsNothing);
-
-    await tester.tap(find.byType(TextButton));
-    await tester.pumpAndSettle();
-    expect(attempts, 1);
-  });
+      await tester.tap(find.byType(TextButton));
+      await tester.pumpAndSettle();
+      expect(attempts, 1);
+    },
+  );
 }
 
 Widget _app({
   required OnLogin onLogin,
   bool remember = false,
+  OnLoadCredentials? onLoad,
   OnSaveCredentials? onSave,
   OnClearCredentials? onClear,
 }) {
@@ -255,7 +226,7 @@ Widget _app({
         title: const Text('Dualis login'),
         loginFailedText: 'Login failed',
         onLogin: onLogin,
-        onLoadCredentials: () async => Credentials('', ''),
+        onLoadCredentials: onLoad ?? () async => Credentials('', ''),
         getDoSaveCredentials: () async => remember,
         onSaveCredentials: onSave ?? (_) async {},
         onClearCredentials: onClear ?? () async {},

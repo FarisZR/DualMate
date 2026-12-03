@@ -10,7 +10,7 @@ class ScheduleQueryResult {
 
   bool get affectsRequestedSchedule =>
       _incompleteSources.isNotEmpty ||
-      errors.any((error) => error.inRequestedRange);
+      errors.any((error) => error._scope != _ParseScope.outside);
 
   /// False when a whole requested range could not be read, so the schedule
   /// lacks entries the source still has.
@@ -35,38 +35,32 @@ class ScheduleQueryResult {
   );
 }
 
+enum _ParseScope { event, range, outside }
+
 class ParseError {
   final String object;
   final String trace;
-  final bool missingRange;
   final bool shouldReport;
-  final bool inRequestedRange;
+  final _ParseScope _scope;
+
+  bool get missingRange => _scope == _ParseScope.range;
 
   /// A single event could not be read; the rest of the range is intact.
   ParseError(Object object, StackTrace trace)
-    : object = object.toString(),
-      trace = trace.toString(),
-      missingRange = false,
-      inRequestedRange = true,
-      shouldReport = !shouldSuppressDiagnosticsException(object);
+    : this._fromException(object, trace, _ParseScope.event);
 
   /// A whole week, month or page could not be read.
   ParseError.missingRange(Object object, StackTrace trace)
+    : this._fromException(object, trace, _ParseScope.range);
+
+  ParseError._fromException(Object object, StackTrace trace, this._scope)
     : object = object.toString(),
       trace = trace.toString(),
-      missingRange = true,
-      inRequestedRange = true,
       shouldReport = !shouldSuppressDiagnosticsException(object);
 
-  const ParseError._(
-    this.object,
-    this.trace,
-    this.missingRange,
-    this.shouldReport,
-    this.inRequestedRange,
-  );
+  const ParseError._(this.object, this.trace, this.shouldReport, this._scope);
 
   /// The same error for a page that lies outside the requested range.
   ParseError outsideRequestedRange() =>
-      ParseError._(object, trace, false, shouldReport, false);
+      ParseError._(object, trace, shouldReport, _ParseScope.outside);
 }

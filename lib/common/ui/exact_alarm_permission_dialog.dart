@@ -3,18 +3,16 @@ import 'package:dualmate/common/util/platform_util.dart';
 import 'package:dualmate/native/widget/widget_helper.dart';
 import 'package:flutter/material.dart';
 
-enum ExactAlarmPermissionChoice { later, allow }
-
 /// Requests Android exact-alarm permission when it is missing.
 class ExactAlarmPermissionDialog {
   final WidgetHelper _widgetHelper = WidgetHelper();
 
-  Future<ExactAlarmPermissionChoice?> showIfNeeded(BuildContext context) async {
-    if (!PlatformUtil.isAndroid()) return null;
+  Future<bool> showAndCheckDeferral(BuildContext context) async {
+    if (!PlatformUtil.isAndroid()) return false;
     final canSchedule = await _widgetHelper.canScheduleExactAlarms();
-    if (canSchedule || !context.mounted) return null;
+    if (canSchedule || !context.mounted) return false;
 
-    return showDialog<ExactAlarmPermissionChoice>(
+    final deferred = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (BuildContext context) {
@@ -39,6 +37,7 @@ class ExactAlarmPermissionDialog {
         );
       },
     );
+    return deferred ?? false;
   }
 
   OverflowBar _buildButtonBar(BuildContext context) {
@@ -48,15 +47,13 @@ class ExactAlarmPermissionDialog {
       children: <Widget>[
         TextButton(
           child: Text(L.of(context).exactAlarmPermissionLater.toUpperCase()),
-          onPressed: () =>
-              Navigator.pop(context, ExactAlarmPermissionChoice.later),
+          onPressed: () => Navigator.pop(context, true),
         ),
         TextButton(
           child: Text(L.of(context).exactAlarmPermissionAllow.toUpperCase()),
           onPressed: () async {
             await _widgetHelper.requestExactAlarmPermission();
-            if (context.mounted)
-              Navigator.pop(context, ExactAlarmPermissionChoice.allow);
+            if (context.mounted) Navigator.pop(context);
           },
         ),
       ],

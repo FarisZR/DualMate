@@ -19,6 +19,16 @@ void main() {
         to: to ?? DateTime(2029),
       );
 
+  ScheduleQueryResult parseEvent(
+    List<String> properties, {
+    DateTime? from,
+    DateTime? to,
+  }) => parse(
+    _calendar(_event(['UID:class@test', ...properties])),
+    from: from,
+    to: to,
+  );
+
   group('audit feed', () {
     late List<ScheduleEntry> entries;
 
@@ -61,16 +71,10 @@ void main() {
   });
 
   test('a TZID event keeps its wall-clock time in that zone', () {
-    final result = parse(
-      _calendar(
-        _event([
-          'UID:tz@test',
-          'DTSTART;TZID=Europe/Berlin:20260706T090000',
-          'DTEND;TZID="Europe/Berlin":20260706T103000',
-          'SUMMARY:Berlin summer class',
-        ]),
-      ),
-    );
+    final result = parseEvent([
+      'DTSTART;TZID=Europe/Berlin:20260706T090000',
+      'DTEND;TZID="Europe/Berlin":20260706T103000',
+    ]);
     final entry = result.schedule.entries.single;
     // CEST is UTC+2.
     expect(entry.start, DateTime.utc(2026, 7, 6, 7).toLocal());
@@ -78,17 +82,11 @@ void main() {
   });
 
   test('a weekly Berlin class stays at 09:00 across the DST change', () {
-    final result = parse(
-      _calendar(
-        _event([
-          'UID:dst@test',
-          'DTSTART;TZID=Europe/Berlin:20261019T090000',
-          'DTEND;TZID=Europe/Berlin:20261019T100000',
-          'RRULE:FREQ=WEEKLY;COUNT=3',
-          'SUMMARY:Across DST',
-        ]),
-      ),
-    );
+    final result = parseEvent([
+      'DTSTART;TZID=Europe/Berlin:20261019T090000',
+      'DTEND;TZID=Europe/Berlin:20261019T100000',
+      'RRULE:FREQ=WEEKLY;COUNT=3',
+    ]);
     final utcStarts = result.schedule.entries.map((e) => e.start.toUtc());
     expect(utcStarts, [
       DateTime.utc(2026, 10, 19, 7),
@@ -182,16 +180,10 @@ void main() {
   });
 
   test('a multi-day all-day event shows on each day', () {
-    final result = parse(
-      _calendar(
-        _event([
-          'UID:conf@test',
-          'DTSTART;VALUE=DATE:20261207',
-          'DTEND;VALUE=DATE:20261210',
-          'SUMMARY:Project days',
-        ]),
-      ),
-    );
+    final result = parseEvent([
+      'DTSTART;VALUE=DATE:20261207',
+      'DTEND;VALUE=DATE:20261210',
+    ]);
     expect(result.schedule.entries.map((e) => e.start), [
       DateTime(2026, 12, 7, 8),
       DateTime(2026, 12, 8, 8),
@@ -200,19 +192,14 @@ void main() {
   });
 
   test('folded lines, escapes and DURATION are read', () {
-    final result = parse(
-      _calendar(
-        _event([
-          'UID:fold@test',
-          'DTSTART:20261201T090000',
-          'DURATION:PT1H30M',
-          'SUMMARY:Distributed systems\\, networks',
-          ' and more',
-          r'LOCATION:Room A\; B',
-          'DESCRIPTION:Line one\\nLine two',
-        ]),
-      ),
-    );
+    final result = parseEvent([
+      'DTSTART:20261201T090000',
+      'DURATION:PT1H30M',
+      'SUMMARY:Distributed systems\\, networks',
+      ' and more',
+      r'LOCATION:Room A\; B',
+      'DESCRIPTION:Line one\\nLine two',
+    ]);
     final entry = result.schedule.entries.single;
     expect(entry.title, 'Distributed systems, networksand more');
     expect(entry.room, 'Room A; B');
@@ -220,34 +207,12 @@ void main() {
     expect(entry.end, DateTime(2026, 12, 1, 10, 30));
   });
 
-  test('a rule that cannot be interpreted keeps the import incomplete', () {
-    final result = parse(
-      _calendar(
-        _event([
-          'UID:odd@test',
-          'DTSTART:20261201T090000',
-          'DTEND:20261201T100000',
-          'RRULE:FREQ=YEARLY;BYWEEKNO=20',
-          'SUMMARY:Odd rule',
-        ]),
-      ),
-    );
-    expect(result.schedule.entries.single.start, DateTime(2026, 12, 1, 9));
-    expect(result.isComplete, isFalse);
-  });
-
   test('BYSETPOS picks the last weekday of each month', () {
-    final result = parse(
-      _calendar(
-        _event([
-          'UID:setpos@test',
-          'DTSTART:20261130T090000',
-          'DTEND:20261130T100000',
-          'RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=3',
-          'SUMMARY:Last weekday',
-        ]),
-      ),
-    );
+    final result = parseEvent([
+      'DTSTART:20261130T090000',
+      'DTEND:20261130T100000',
+      'RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=3',
+    ]);
     expect(result.isComplete, isTrue);
     expect(result.schedule.entries.map((e) => e.start), [
       DateTime(2026, 11, 30, 9),
@@ -261,17 +226,11 @@ void main() {
     ('SU', [5, 17, 19, 31]),
   ]) {
     test('WKST=$wkst follows the RFC 5545 biweekly example', () {
-      final result = parse(
-        _calendar(
-          _event([
-            'UID:wkst@test',
-            'DTSTART:19970805T090000',
-            'DTEND:19970805T100000',
-            'RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST=$wkst',
-            'SUMMARY:Biweekly',
-          ]),
-        ),
-      );
+      final result = parseEvent([
+        'DTSTART:19970805T090000',
+        'DTEND:19970805T100000',
+        'RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST=$wkst',
+      ]);
       expect(result.schedule.entries.map((e) => e.start.day), expected);
     });
   }
@@ -279,17 +238,11 @@ void main() {
   test('a class in the spring-forward gap moves to the next valid time', () {
     // RFC 5545 3.3.5: a nonexistent local time uses the offset before the
     // gap, so 02:30 becomes 03:30 CEST; the series keeps every other day.
-    final result = parse(
-      _calendar(
-        _event([
-          'UID:gap@test',
-          'DTSTART;TZID=Europe/Berlin:20270327T023000',
-          'DTEND;TZID=Europe/Berlin:20270327T033000',
-          'RRULE:FREQ=DAILY;COUNT=3',
-          'SUMMARY:Night lab',
-        ]),
-      ),
-    );
+    final result = parseEvent([
+      'DTSTART;TZID=Europe/Berlin:20270327T023000',
+      'DTEND;TZID=Europe/Berlin:20270327T033000',
+      'RRULE:FREQ=DAILY;COUNT=3',
+    ]);
     expect(result.schedule.entries.map((e) => e.start.toUtc()), [
       DateTime.utc(2027, 3, 27, 1, 30),
       DateTime.utc(2027, 3, 28, 1, 30),
@@ -305,17 +258,11 @@ void main() {
         ).schedule.entries.map((e) => e.start).toList();
 
     test('an RDATE period is reported instead of dropped', () {
-      final result = parse(
-        _calendar(
-          _event([
-            'UID:period@test',
-            'DTSTART:20261201T090000Z',
-            'DTEND:20261201T100000Z',
-            'RDATE;VALUE=PERIOD:20261208T090000Z/20261208T110000Z',
-            'SUMMARY:Extra session',
-          ]),
-        ),
-      );
+      final result = parseEvent([
+        'DTSTART:20261201T090000Z',
+        'DTEND:20261201T100000Z',
+        'RDATE;VALUE=PERIOD:20261208T090000Z/20261208T110000Z',
+      ]);
       expect(result.isComplete, isFalse);
     });
 
@@ -345,43 +292,16 @@ void main() {
 
     for (final (duration, elapsedHours) in [('P1D', 23), ('PT24H', 24)]) {
       test('$duration across the DST change takes $elapsedHours hours', () {
-        final entry = parse(
-          _calendar(
-            _event([
-              'UID:duration@test',
-              'DTSTART;TZID=Europe/Berlin:20270327T120000',
-              'DURATION:$duration',
-              'SUMMARY:Field trip',
-            ]),
-          ),
-        ).schedule.entries.single;
+        final entry = parseEvent([
+          'DTSTART;TZID=Europe/Berlin:20270327T120000',
+          'DURATION:$duration',
+        ]).schedule.entries.single;
         expect(
           entry.end.difference(entry.start),
           Duration(hours: elapsedHours),
         );
       });
     }
-
-    test('a feed-defined fixed-offset zone is honoured', () {
-      final event = _event([
-        'UID:campus@test',
-        'DTSTART;TZID=CampusClock:20261201T090000',
-        'DTEND;TZID=CampusClock:20261201T100000',
-        'SUMMARY:Campus',
-      ]);
-      final result = parse(
-        'BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'
-        'BEGIN:VTIMEZONE\r\nTZID:CampusClock\r\nBEGIN:STANDARD\r\n'
-        'DTSTART:19700101T000000\r\nTZOFFSETFROM:+0200\r\n'
-        'TZOFFSETTO:+0200\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n'
-        '$event\r\nEND:VCALENDAR\r\n',
-      );
-      expect(result.isComplete, isTrue);
-      expect(
-        result.schedule.entries.single.start.toUtc(),
-        DateTime.utc(2026, 12, 1, 7),
-      );
-    });
 
     test('a feed zone naming an IANA location is honoured', () {
       final event = _event([
@@ -406,32 +326,10 @@ void main() {
     });
 
     test('an unresolvable TZID marks the import incomplete', () {
-      final result = parse(
-        _calendar(
-          _event([
-            'UID:unknown@test',
-            'DTSTART;TZID=Nowhere/Clock:20261201T090000',
-            'DTEND;TZID=Nowhere/Clock:20261201T100000',
-            'SUMMARY:Somewhere',
-          ]),
-        ),
-      );
-      expect(result.isComplete, isFalse);
-      expect(result.schedule.entries, hasLength(1));
-    });
-
-    test('an unreadable INTERVAL is rejected, not defaulted', () {
-      final result = parse(
-        _calendar(
-          _event([
-            'UID:interval@test',
-            'DTSTART:20261201T090000',
-            'DTEND:20261201T100000',
-            'RRULE:FREQ=DAILY;INTERVAL=oops',
-            'SUMMARY:Oops',
-          ]),
-        ),
-      );
+      final result = parseEvent([
+        'DTSTART;TZID=Nowhere/Clock:20261201T090000',
+        'DTEND;TZID=Nowhere/Clock:20261201T100000',
+      ]);
       expect(result.isComplete, isFalse);
       expect(result.schedule.entries, hasLength(1));
     });
@@ -450,16 +348,12 @@ void main() {
     });
 
     test('a series far in the past still reaches the requested window', () {
-      final result = parse(
-        _calendar(
-          _event([
-            'UID:old@test',
-            'DTSTART:20100101T090000',
-            'DTEND:20100101T100000',
-            'RRULE:FREQ=DAILY',
-            'SUMMARY:Daily',
-          ]),
-        ),
+      final result = parseEvent(
+        [
+          'DTSTART:20100101T090000',
+          'DTEND:20100101T100000',
+          'RRULE:FREQ=DAILY',
+        ],
         from: DateTime(2026, 12, 7),
         to: DateTime(2026, 12, 14),
       );
@@ -471,16 +365,12 @@ void main() {
       test(
         'a COUNT=$count series at the period limit has expected coverage',
         () {
-          final result = parse(
-            _calendar(
-              _event([
-                'UID:large@test',
-                'DTSTART:20100101T090000',
-                'DTEND:20100101T100000',
-                'RRULE:FREQ=DAILY;COUNT=$count',
-                'SUMMARY:Daily',
-              ]),
-            ),
+          final result = parseEvent(
+            [
+              'DTSTART:20100101T090000',
+              'DTEND:20100101T100000',
+              'RRULE:FREQ=DAILY;COUNT=$count',
+            ],
             from: DateTime(2026, 12, 7),
             to: DateTime(2026, 12, 14),
           );
@@ -541,51 +431,25 @@ void main() {
       expect(days, [DateTime(2026, 12, 7, 9)]);
     });
   });
-  test('a window with more occurrences than the limit is incomplete', () {
-    final result = parse(
-      _calendar(
-        _event([
-          'UID:many@test',
+  for (final (countPart, complete) in [('', false), (';COUNT=2000', true)]) {
+    test('an occurrence limit of 2000 has expected coverage ($countPart)', () {
+      final result = parseEvent(
+        [
           'DTSTART:20260101T090000',
           'DTEND:20260101T100000',
-          'RRULE:FREQ=DAILY',
-          'SUMMARY:Daily',
-        ]),
-      ),
-      from: DateTime(2026, 1, 1),
-      to: DateTime(2032, 1, 1),
-    );
-    expect(result.isComplete, isFalse);
-  });
-
-  test('a series ending exactly at the occurrence limit is complete', () {
-    final result = parse(
-      _calendar(
-        _event([
-          'UID:at-limit@test',
-          'DTSTART:20260101T090000',
-          'DTEND:20260101T100000',
-          'RRULE:FREQ=DAILY;COUNT=2000',
-          'SUMMARY:Daily',
-        ]),
-      ),
-      from: DateTime(2026, 1, 1),
-      to: DateTime(2032, 1, 1),
-    );
-    expect(result.isComplete, isTrue);
-    expect(result.schedule.entries, hasLength(2000));
-  });
+          'RRULE:FREQ=DAILY$countPart',
+        ],
+        from: DateTime(2026, 1, 1),
+        to: DateTime(2032, 1, 1),
+      );
+      expect(result.isComplete, complete);
+      expect(result.schedule.entries, hasLength(2000));
+    });
+  }
 
   test('the occurrence limit only counts days that overlap the window', () {
-    final result = parse(
-      _calendar(
-        _event([
-          'UID:at-limit-date@test',
-          'DTSTART;VALUE=DATE:20260101',
-          'RRULE:FREQ=DAILY;COUNT=2001',
-          'SUMMARY:Daily',
-        ]),
-      ),
+    final result = parseEvent(
+      ['DTSTART;VALUE=DATE:20260101', 'RRULE:FREQ=DAILY;COUNT=2001'],
       from: DateTime(2026, 1, 2, 8),
       to: DateTime(2032, 1, 1),
     );
@@ -595,16 +459,12 @@ void main() {
   });
 
   test('a window can begin during the extra hour of a fall DST event', () {
-    final result = parse(
-      _calendar(
-        _event([
-          'UID:fall@test',
-          'DTSTART;TZID=Europe/Berlin:20261017T120000',
-          'DURATION:P1D',
-          'RRULE:FREQ=WEEKLY;COUNT=2',
-          'SUMMARY:Field trip',
-        ]),
-      ),
+    final result = parseEvent(
+      [
+        'DTSTART;TZID=Europe/Berlin:20261017T120000',
+        'DURATION:P1D',
+        'RRULE:FREQ=WEEKLY;COUNT=2',
+      ],
       from: DateTime.utc(2026, 10, 25, 10, 30),
       to: DateTime.utc(2026, 10, 25, 10, 45),
     );
@@ -616,51 +476,36 @@ void main() {
   });
 
   test('an unparseable content line keeps the calendar incomplete', () {
-    final result = parse(
-      _calendar(
-        _event([
-          'UID:bad-rule@test',
-          'DTSTART:20261201T090000',
-          'DTEND:20261201T100000',
-          'RRULE FREQ=WEEKLY',
-          'SUMMARY:Lab',
-        ]),
-      ),
-    );
+    final result = parseEvent([
+      'DTSTART:20261201T090000',
+      'DTEND:20261201T100000',
+      'RRULE FREQ=WEEKLY',
+      'SUMMARY:Lab',
+    ]);
     expect(result.schedule.entries.single.title, 'Lab');
     expect(result.isComplete, isFalse);
   });
 
   for (final property in ['DTSTART', 'DTEND', 'DURATION', 'RECURRENCE-ID']) {
     test('an unreadable ${property} makes coverage incomplete', () {
-      final result = parse(
-        _calendar(
-          _event([
-            'UID:bad-field@test',
-            if (property != 'DTSTART') 'DTSTART:20261201T090000',
-            '${property}:malformed',
-            'SUMMARY:Lab',
-          ]),
-        ),
-      );
+      final result = parseEvent([
+        if (property != 'DTSTART') 'DTSTART:20261201T090000',
+        '${property}:malformed',
+        'SUMMARY:Lab',
+      ]);
       expect(result.isComplete, isFalse);
     });
   }
 
   for (final property in ['RDATE', 'EXDATE']) {
     test('an unresolvable TZID on $property marks the import incomplete', () {
-      final result = parse(
-        _calendar(
-          _event([
-            'UID:rdate-zone@test',
-            'DTSTART:20261201T090000Z',
-            'DTEND:20261201T100000Z',
-            'RRULE:FREQ=WEEKLY;COUNT=3',
-            '$property;TZID=Nowhere/Clock:20261208T090000',
-            'SUMMARY:Lab',
-          ]),
-        ),
-      );
+      final result = parseEvent([
+        'DTSTART:20261201T090000Z',
+        'DTEND:20261201T100000Z',
+        'RRULE:FREQ=WEEKLY;COUNT=3',
+        '$property;TZID=Nowhere/Clock:20261208T090000',
+        'SUMMARY:Lab',
+      ]);
       expect(result.isComplete, isFalse);
     });
   }

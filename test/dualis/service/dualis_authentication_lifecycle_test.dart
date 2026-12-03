@@ -46,6 +46,20 @@ const _validMainPage = '''
 ''';
 
 void main() {
+  late DualisAuthentication authentication;
+  setUp(() => authentication = DualisAuthentication());
+
+  Future<LoginResult> signIn() =>
+      authentication.login('student', 'test', CancellationToken());
+  Future<String> getData([CancellationToken? token]) =>
+      authentication.authenticatedGet(
+        'https://dualis.dhbw.de/data',
+        token ?? CancellationToken(),
+      );
+  final isExternalFailure = predicate<Object>(
+    shouldSuppressDiagnosticsException,
+  );
+
   for (final (status, page) in [
     (503, '<html>Maintenance</html>'),
     (200, '<html>Timeout! Bitte melden Sie sich erneut</html>'),
@@ -60,11 +74,7 @@ void main() {
         }
         return Response(page, status);
       });
-      final authentication = DualisAuthentication();
-      expect(
-        await authentication.login('student', 'test', CancellationToken()),
-        LoginResult.LoggedIn,
-      );
+      expect(await signIn(), LoginResult.LoggedIn);
       final result = await authentication.loginWithPreviousCredentials(
         CancellationToken(),
       );
@@ -78,12 +88,8 @@ void main() {
     'an unrecognized main page remains a parser error with no session',
     () async {
       _mockLogin(() => Response('<html>Unexpected page</html>', 200));
-      final authentication = DualisAuthentication();
 
-      await expectLater(
-        authentication.login('student', 'test', CancellationToken()),
-        throwsA(isA<ParseException>()),
-      );
+      await expectLater(signIn(), throwsA(isA<ParseException>()));
       expect(authentication.loginState, LoginResult.LoginFailed);
       expect(() => authentication.dualisUrls, throwsStateError);
     },
@@ -98,7 +104,7 @@ void main() {
 
       await expectLater(
         source.querySchedule(DateTime(2026, 12), DateTime(2027)),
-        throwsA(predicate<Object>(shouldSuppressDiagnosticsException)),
+        throwsA(isExternalFailure),
       );
     },
   );
@@ -110,17 +116,10 @@ void main() {
       loadData: () =>
           ++requests == 1 ? Response('Denied', 403) : Response('Data', 200),
     );
-    final authentication = DualisAuthentication();
-    await authentication.login('student', 'test', CancellationToken());
+    await signIn();
     authentication.dualisUrls.semesterCourseResultUrls['2026'] = '/semester';
 
-    expect(
-      await authentication.authenticatedGet(
-        'https://dualis.dhbw.de/data',
-        CancellationToken(),
-      ),
-      'Data',
-    );
+    expect(await getData(), 'Data');
     expect(requests, 2);
     expect(
       authentication.dualisUrls.semesterCourseResultUrls['2026'],
@@ -128,71 +127,33 @@ void main() {
     );
   });
 
-  test(
-    'a rejected renewed session allows the next request to recover',
-    () async {
-      var requests = 0;
-      _mockLogin(
-        () => Response(_validMainPage, 200),
-        loadData: () {
-          return ++requests <= 2
+  for (final renewalFails in [false, true]) {
+    test(
+      'a rejected session can recover (renewal fails: $renewalFails)',
+      () async {
+        var logins = 0;
+        var requests = 0;
+        _mockLogin(
+          () => ++logins == 2 && renewalFails
+              ? Response('Unavailable', 503)
+              : Response(_validMainPage, 200),
+          loadData: () => ++requests <= 2
               ? Response('Denied', 403)
-              : Response('Recovered', 200);
-        },
-      );
-      final authentication = DualisAuthentication();
-      await authentication.login('student', 'test', CancellationToken());
+              : Response('Recovered', 200),
+        );
+        await signIn();
 
-      await expectLater(
-        authentication.authenticatedGet(
-          'https://dualis.dhbw.de/data',
-          CancellationToken(),
-        ),
-        throwsA(predicate<Object>(shouldSuppressDiagnosticsException)),
-      );
-      expect(authentication.dualisUrls.studentResultsUrl, endsWith('/results'));
-      expect(requests, 2);
-      expect(
-        await authentication.authenticatedGet(
-          'https://dualis.dhbw.de/data',
-          CancellationToken(),
-        ),
-        'Recovered',
-      );
-    },
-  );
-
-  test('a failed renewal leaves a subsequent request able to renew', () async {
-    var logins = 0;
-    var requests = 0;
-    _mockLogin(
-      () => ++logins == 2
-          ? Response('Unavailable', 503)
-          : Response(_validMainPage, 200),
-      loadData: () =>
-          ++requests < 3 ? Response('Denied', 403) : Response('Recovered', 200),
+        await expectLater(getData(), throwsA(isExternalFailure));
+        expect(
+          authentication.dualisUrls.studentResultsUrl,
+          endsWith('/results'),
+        );
+        expect(requests, renewalFails ? 1 : 2);
+        expect(await getData(), 'Recovered');
+        expect(logins, renewalFails ? 3 : 2);
+      },
     );
-    final authentication = DualisAuthentication();
-    await authentication.login('student', 'test', CancellationToken());
-
-    await expectLater(
-      authentication.authenticatedGet(
-        'https://dualis.dhbw.de/data',
-        CancellationToken(),
-      ),
-      throwsA(predicate<Object>(shouldSuppressDiagnosticsException)),
-    );
-    expect(authentication.dualisUrls.studentResultsUrl, endsWith('/results'));
-
-    expect(
-      await authentication.authenticatedGet(
-        'https://dualis.dhbw.de/data',
-        CancellationToken(),
-      ),
-      'Recovered',
-    );
-    expect(logins, 3);
-  });
+  }
 
   for (final cancelFirst in [false, true]) {
     test(
@@ -219,26 +180,16 @@ void main() {
             return expiredResponses[index].future;
           },
         );
-        final authentication = DualisAuthentication();
-        await authentication.login('student', 'test', CancellationToken());
+        await signIn();
 
         final firstToken = CancellationToken();
         final first = expectLater(
-          authentication.authenticatedGet(
-            'https://dualis.dhbw.de/data',
-            firstToken,
-          ),
+          getData(firstToken),
           cancelFirst
               ? throwsA(isA<OperationCancelledException>())
               : completion('Recovered'),
         );
-        final second = expectLater(
-          authentication.authenticatedGet(
-            'https://dualis.dhbw.de/data',
-            CancellationToken(),
-          ),
-          completion('Recovered'),
-        );
+        final second = expectLater(getData(), completion('Recovered'));
         await bothRequestsStarted.future;
         expiredResponses[0].complete(Response('Denied', 403));
         await renewalStarted.future;
@@ -265,8 +216,7 @@ void main() {
         return Response('Unavailable', 503);
       },
     );
-    final authentication = DualisAuthentication();
-    await authentication.login('student', 'test', CancellationToken());
+    await signIn();
 
     await expectLater(authentication.logout(), completes);
     expect(logoutRequests, 1);
@@ -281,8 +231,7 @@ void main() {
       requested.complete();
       return page.future;
     });
-    final authentication = DualisAuthentication();
-    final login = authentication.login('student', 'test', CancellationToken());
+    final login = signIn();
     final expectation = expectLater(
       login,
       throwsA(isA<OperationCancelledException>()),
@@ -310,14 +259,10 @@ void main() {
         loadData: () => Response('Denied', 403),
         loadLogout: () => Response('', 200),
       );
-      final authentication = DualisAuthentication();
-      await authentication.login('student', 'test', CancellationToken());
+      await signIn();
 
       final read = expectLater(
-        authentication.authenticatedGet(
-          'https://dualis.dhbw.de/data',
-          CancellationToken(),
-        ),
+        getData(),
         throwsA(isA<OperationCancelledException>()),
       );
       await renewalStarted.future;
@@ -333,13 +278,8 @@ void main() {
   test(
     'authenticatedGet rejects requests before login with a clear state error',
     () async {
-      final authentication = DualisAuthentication();
-
       await expectLater(
-        authentication.authenticatedGet(
-          'https://dualis.dhbw.de/test',
-          CancellationToken(),
-        ),
+        getData(),
         throwsA(
           isA<StateError>().having(
             (error) => error.message,
@@ -352,8 +292,6 @@ void main() {
   );
 
   test('logout before login is safe and remains logged out', () async {
-    final authentication = DualisAuthentication();
-
     await authentication.logout(CancellationToken());
 
     expect(authentication.loginState, LoginResult.LoggedOut);
@@ -362,8 +300,6 @@ void main() {
   test(
     'previous-credentials login fails cleanly when none were configured',
     () async {
-      final authentication = DualisAuthentication();
-
       final result = await authentication.loginWithPreviousCredentials(
         CancellationToken(),
       );

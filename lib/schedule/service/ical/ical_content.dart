@@ -1,5 +1,8 @@
 part of 'ical_parser.dart';
 
+final _fold = RegExp(r'\r?\n[ \t]');
+final _lineBreak = RegExp(r'\r?\n');
+
 class _IcalComponent {
   final String name;
   final properties = <_IcalProperty>[];
@@ -7,8 +10,12 @@ class _IcalComponent {
 
   _IcalComponent(this.name);
 
-  _IcalProperty? property(String name) =>
-      properties.where((property) => property.name == name).firstOrNull;
+  _IcalProperty? property(String name) {
+    for (final property in properties) {
+      if (property.name == name) return property;
+    }
+    return null;
+  }
 
   Iterable<_IcalComponent> components(String name) =>
       children.where((child) => child.name == name);
@@ -16,11 +23,11 @@ class _IcalComponent {
 
 ({List<_IcalComponent> calendars, bool complete}) _readCalendar(String data) {
   // RFC 5545 §3.1 unfolds a line break followed by one space or tab.
-  final unfolded = data.replaceAll(RegExp(r'\r?\n[ \t]'), '');
+  final unfolded = data.replaceAll(_fold, '');
   final calendars = <_IcalComponent>[];
   final stack = <_IcalComponent>[];
   var complete = true;
-  for (final line in unfolded.split(RegExp(r'\r?\n'))) {
+  for (final line in unfolded.split(_lineBreak)) {
     if (line.trim().isEmpty) continue;
     final property = _IcalProperty.parse(line);
     if (property == null) {
@@ -70,21 +77,27 @@ class _IcalProperty {
   _IcalProperty(this.name, this.params, this.value);
 
   static _IcalProperty? parse(String line) {
+    final parts = <String>[];
+    var start = 0;
     var inQuotes = false;
-    var colon = -1;
     for (var i = 0; i < line.length; i++) {
-      final char = line[i];
-      if (char == '"') inQuotes = !inQuotes;
-      if (char == ':' && !inQuotes) {
-        colon = i;
-        break;
+      final char = line.codeUnitAt(i);
+      if (char == 0x22) inQuotes = !inQuotes;
+      if (inQuotes) continue;
+      if (char == 0x3a) {
+        if (i == 0) return null;
+        parts.add(line.substring(start, i));
+        return _fromParts(parts, line.substring(i + 1));
+      }
+      if (char == 0x3b) {
+        parts.add(line.substring(start, i));
+        start = i + 1;
       }
     }
-    if (colon <= 0) return null;
+    return null;
+  }
 
-    final head = line.substring(0, colon);
-    final value = line.substring(colon + 1);
-    final parts = _splitOutsideQuotes(head, ';');
+  static _IcalProperty? _fromParts(List<String> parts, String value) {
     final params = <String, String>{};
     for (final part in parts.skip(1)) {
       final eq = part.indexOf('=');
@@ -100,25 +113,9 @@ class _IcalProperty {
     return _IcalProperty(parts.first.trim().toUpperCase(), params, value);
   }
 
-  static List<String> _splitOutsideQuotes(String input, String separator) {
-    final parts = <String>[];
-    final buffer = StringBuffer();
-    var inQuotes = false;
-    for (var i = 0; i < input.length; i++) {
-      final char = input[i];
-      if (char == '"') inQuotes = !inQuotes;
-      if (char == separator && !inQuotes) {
-        parts.add(buffer.toString());
-        buffer.clear();
-      } else {
-        buffer.write(char);
-      }
-    }
-    parts.add(buffer.toString());
-    return parts;
-  }
+  static final _escape = RegExp(r'\\([nN,;\\])');
 
-  String get text => value.replaceAllMapped(RegExp(r'\\([nN,;\\])'), (match) {
+  String get text => value.replaceAllMapped(_escape, (match) {
     final escaped = match.group(1)!;
     return escaped == 'n' || escaped == 'N' ? '\n' : escaped;
   }).trim();

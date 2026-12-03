@@ -40,22 +40,23 @@ class AppLaunchDialog {
 
     final deferredUntil = await _preferencesProvider
         .getExactAlarmPromptDeferredUntil();
-    if (!context.mounted) return;
-    if (shouldShowExactAlarmDialog(
-      appLaunchCounter: appLaunchCounter,
-      deferredUntil: deferredUntil,
-      now: DateTime.now(),
-    )) {
-      final choice = await ExactAlarmPermissionDialog().showIfNeeded(context);
-      if (choice == ExactAlarmPermissionChoice.later) {
-        try {
-          await _preferencesProvider.setExactAlarmPromptDeferredUntil(
-            DateTime.now().add(_exactAlarmDeferral),
-          );
-        } catch (error, trace) {
-          await reportException(error, trace);
-        }
-      }
+    if (!context.mounted ||
+        !shouldShowExactAlarmDialog(
+          appLaunchCounter: appLaunchCounter,
+          deferredUntil: deferredUntil,
+          now: DateTime.now(),
+        ))
+      return;
+    if (!await ExactAlarmPermissionDialog().showAndCheckDeferral(context)) {
+      return;
+    }
+
+    try {
+      await _preferencesProvider.setExactAlarmPromptDeferredUntil(
+        DateTime.now().add(_exactAlarmDeferral),
+      );
+    } catch (error, trace) {
+      await reportException(error, trace);
     }
   }
 }

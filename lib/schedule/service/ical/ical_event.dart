@@ -73,7 +73,9 @@ class _IcalEvent {
 
   /// Approximate length of the original event, used to widen the expansion
   /// window and for all-day spans.
-  Duration get originalDuration {
+  late final originalDuration = _readOriginalDuration();
+
+  Duration _readOriginalDuration() {
     final explicit = duration;
     if (explicit != null) return explicit.approximate;
     final originalStart = start;
@@ -182,9 +184,10 @@ class _EventProperties {
   }
 
   List<_IcalTime> times(String name) => [
-    for (final property in component.properties.where((p) => p.name == name))
-      for (final value in property.value.split(','))
-        if (_readTime(property, value) case final time?) time,
+    for (final property in component.properties)
+      if (property.name == name)
+        for (final value in property.value.split(','))
+          if (_readTime(property, value) case final time?) time,
   ];
 
   ({_IcalTime? end, _IcalDuration? duration})? spanFrom(_IcalTime start) {

@@ -20,38 +20,15 @@ void main() {
       'a rotating outage retains the last complete main result '
       '(has class: $mainHadClass, overlapping refresh: $refreshOverlap)',
       () async {
-        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-        addTearDown(() => server.close(force: true));
-        String? failedPath = '/extra';
-        server.listen((request) async {
-          final main = request.uri.path == '/main';
-          if (request.uri.path == failedPath) {
-            request.response.statusCode = HttpStatus.serviceUnavailable;
-          } else {
-            request.response.writeln('BEGIN:VCALENDAR');
-            if (!main || mainHadClass) {
-              final title = main ? 'Main fresh' : 'Extra fresh';
-              request.response.write('''
-BEGIN:VEVENT
-UID:class
-DTSTART:20261211T090000
-DTEND:20261211T100000
-SUMMARY:$title
-END:VEVENT
-''');
-            }
-            request.response.writeln('END:VCALENDAR');
-          }
-          await request.response.close();
+        String? failedSource = 'extra';
+        final stack = await _withFeeds((id) {
+          if (id == failedSource) return null;
+          return switch (id) {
+            'main' when mainHadClass => _event('Main fresh', '20261211', 9),
+            'extra' => _event('Extra fresh', '20261211', 9),
+            _ => '',
+          };
         });
-        final url = 'http://127.0.0.1:${server.port}';
-        final stack = await ScheduleTestStack.open(
-          null,
-          configurations: [
-            _timetable('main', '$url/main'),
-            _timetable('extra', '$url/extra'),
-          ],
-        );
         final start = DateTime(2026, 12, 7);
         final end = DateTime(2026, 12, 14);
         final oldQuery = DateTime(2026, 12, 1);
@@ -68,7 +45,7 @@ END:VEVENT
         ]);
 
         if (refreshOverlap) {
-          failedPath = null;
+          failedSource = null;
           final shortResult = await stack.provider.getUpdatedSchedule(
             start,
             DateTime(2026, 12, 9),
@@ -81,7 +58,7 @@ END:VEVENT
           start,
           end,
         );
-        failedPath = '/main';
+        failedSource = 'main';
         final second = await stack.provider.getUpdatedSchedule(
           start,
           end,
@@ -120,37 +97,13 @@ END:VEVENT
       final originalReporter = reportExceptionImpl;
       reportExceptionImpl = (error, _) async => reported.add(error);
       addTearDown(() => reportExceptionImpl = originalReporter);
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(() => server.close(force: true));
-      server.listen((request) async {
-        final main = request.uri.path == '/main';
-        if (!main && extraUnavailable) {
-          request.response.statusCode = HttpStatus.serviceUnavailable;
-          await request.response.close();
-          return;
-        }
-        final title = main ? 'Main fresh' : 'Extra partial';
-        final hour = main ? '09' : '11';
-        final endHour = main ? '10' : '12';
-        request.response.write('''
-BEGIN:VCALENDAR
-BEGIN:VEVENT
-UID:class
-DTSTART:20261207T${hour}0000
-DTEND:20261207T${endHour}0000
-SUMMARY:$title
-${main ? '' : 'RRULE:FREQ=HOURLY\n'}END:VEVENT
-END:VCALENDAR
-''');
-        await request.response.close();
-      });
-      final origin = 'http://127.0.0.1:${server.port}';
-      final stack = await ScheduleTestStack.open(
-        null,
-        configurations: [
-          _timetable('main', '$origin/main'),
-          _timetable('extra', validExtra ? '$origin/extra' : 'invalid-link'),
-        ],
+      final stack = await _withFeeds(
+        (id) => switch (id) {
+          'main' => _event('Main fresh', '20261207', 9),
+          _ when extraUnavailable => null,
+          _ => _event('Extra partial', '20261207', 11, rule: 'FREQ=HOURLY'),
+        },
+        validExtra: validExtra,
       );
       final start = DateTime(2026, 12, 7);
       final end = DateTime(2026, 12, 14);
@@ -188,6 +141,41 @@ END:VCALENDAR
     });
   }
 }
+
+Future<ScheduleTestStack> _withFeeds(
+  String? Function(String id) eventFor, {
+  bool validExtra = true,
+}) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(() => server.close(force: true));
+  server.listen((request) async {
+    final event = eventFor(request.uri.pathSegments.single);
+    if (event == null) {
+      request.response.statusCode = HttpStatus.serviceUnavailable;
+    } else {
+      request.response.write('BEGIN:VCALENDAR\n${event}END:VCALENDAR\n');
+    }
+    await request.response.close();
+  });
+  final origin = 'http://127.0.0.1:${server.port}';
+  return ScheduleTestStack.open(
+    null,
+    configurations: [
+      _timetable('main', '$origin/main'),
+      _timetable('extra', validExtra ? '$origin/extra' : 'invalid-link'),
+    ],
+  );
+}
+
+String _event(String title, String day, int hour, {String? rule}) => [
+  'BEGIN:VEVENT',
+  'UID:class',
+  'DTSTART:${day}T${hour.toString().padLeft(2, '0')}0000',
+  'DTEND:${day}T${(hour + 1).toString().padLeft(2, '0')}0000',
+  'SUMMARY:$title',
+  if (rule != null) 'RRULE:$rule',
+  'END:VEVENT\n',
+].join('\n');
 
 TimetableConfiguration _timetable(String id, String url) =>
     TimetableConfiguration(

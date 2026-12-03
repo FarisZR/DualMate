@@ -60,6 +60,7 @@ enum _Frequency {
 
 class _RecurrenceRule {
   static const _maxPeriods = 5000;
+  static const _maxOccurrences = 2000;
   static const Map<String, int> _weekdays = {
     'MO': DateTime.monday,
     'TU': DateTime.tuesday,
@@ -250,43 +251,51 @@ class _RecurrenceRule {
     required DateTime rangeEnd,
     required bool Function(_IcalTime) overlapsWindow,
   }) {
-    final emitter = _Emitter(this, rangeStart, rangeEnd, overlapsWindow);
-    // DTSTART is always the first instance.
-    if (!emitter.emit(start)) {
-      return (instances: emitter.results, covered: !emitter.capped);
+    final instances = <_IcalTime>[];
+    final firstInstant = rangeStart.millisecondsSinceEpoch;
+    final endInstant = rangeEnd.millisecondsSinceEpoch;
+    final last = until;
+    var produced = 0;
+
+    bool ended(_IcalTime instance) =>
+        (count != null && produced == count) ||
+        instance.instantMillis >= endInstant ||
+        (last != null &&
+            (last.isDate
+                ? instance.wallDate.isAfter(last.wallDate)
+                : instance.instantMillis > last.instantMillis));
+
+    bool append(_IcalTime instance) {
+      produced++;
+      if (instance.instantMillis < firstInstant || !overlapsWindow(instance)) {
+        return true;
+      }
+      if (instances.length == _maxOccurrences) return false;
+      instances.add(instance);
+      return true;
     }
 
-    final wall = start.wall;
-    final startMillis = start.instantMillis;
+    // DTSTART counts even if it lies before the requested window.
+    if (ended(start)) return (instances: instances, covered: true);
+    append(start);
     final firstPeriod = _firstPeriodNear(start, rangeStart);
-    for (
-      var period = firstPeriod;
-      period < firstPeriod + _maxPeriods;
-      period++
-    ) {
-      final anchor = _periodStart(wall, period * interval);
-      if (anchor == null || emitter.hasEndedBefore(start.withWall(anchor))) {
-        return (instances: emitter.results, covered: true);
+    final limit = firstPeriod + _maxPeriods;
+    for (var period = firstPeriod; period <= limit; period++) {
+      final anchor = _periodStart(start.wall, period * interval);
+      if (anchor == null || ended(start.withWall(anchor))) {
+        return (instances: instances, covered: true);
       }
-      final candidates = _applySetPositions(_candidatesForPeriod(wall, anchor));
-      for (final candidate in candidates) {
-        final instance = start.withWall(candidate);
-        if (instance.instantMillis <= startMillis) continue;
-        if (!emitter.emit(instance)) {
-          return (instances: emitter.results, covered: !emitter.capped);
-        }
+      if (period == limit) break;
+      for (final wall in _applySetPositions(
+        _candidatesForPeriod(start.wall, anchor),
+      )) {
+        final instance = start.withWall(wall);
+        if (instance.instantMillis <= start.instantMillis) continue;
+        if (ended(instance)) return (instances: instances, covered: true);
+        if (!append(instance)) return (instances: instances, covered: false);
       }
     }
-    final nextAnchor = _periodStart(
-      wall,
-      (firstPeriod + _maxPeriods) * interval,
-    );
-    return (
-      instances: emitter.results,
-      covered:
-          nextAnchor == null ||
-          emitter.hasEndedBefore(start.withWall(nextAnchor)),
-    );
+    return (instances: instances, covered: false);
   }
 
   /// Without COUNT, the periods before the requested window cannot affect it,
@@ -301,11 +310,11 @@ class _RecurrenceRule {
   /// weekday of a month.
   List<DateTime> _applySetPositions(List<DateTime> candidates) {
     if (bySetPos.isEmpty || candidates.isEmpty) return candidates;
-    final sorted = candidates.toList()..sort();
     final picked = <DateTime>{};
     for (final position in bySetPos) {
-      final index = position > 0 ? position - 1 : sorted.length + position;
-      if (index >= 0 && index < sorted.length) picked.add(sorted[index]);
+      final index = position > 0 ? position - 1 : candidates.length + position;
+      if (index >= 0 && index < candidates.length)
+        picked.add(candidates[index]);
     }
     return picked.toList()..sort();
   }
@@ -408,71 +417,20 @@ class _RecurrenceRule {
 
   Set<int> _byDayIn(int year, int month, int lastDay) {
     final days = <int>{};
+    final monthStartsOn = DateTime.utc(year, month).weekday;
     for (final rule in byDay) {
-      final matching = [
-        for (var day = 1; day <= lastDay; day++)
-          if (DateTime.utc(year, month, day).weekday == rule.weekday) day,
-      ];
+      final first = 1 + (rule.weekday - monthStartsOn + 7) % 7;
       final ordinal = rule.ordinal;
       if (ordinal == null) {
-        days.addAll(matching);
+        for (var day = first; day <= lastDay; day += 7) {
+          days.add(day);
+        }
       } else {
-        final index = ordinal > 0 ? ordinal - 1 : matching.length + ordinal;
-        if (index >= 0 && index < matching.length) days.add(matching[index]);
+        final count = (lastDay - first) ~/ 7 + 1;
+        final index = ordinal > 0 ? ordinal - 1 : count + ordinal;
+        if (index >= 0 && index < count) days.add(first + index * 7);
       }
     }
     return days;
-  }
-}
-
-class _Emitter {
-  final _RecurrenceRule rule;
-  static const _maxOccurrences = 2000;
-
-  final int rangeStartMillis;
-  final int rangeEndMillis;
-  final bool Function(_IcalTime) overlapsWindow;
-  final int? untilMillis;
-  final DateTime? untilDate;
-  final List<_IcalTime> results = [];
-  int produced = 0;
-
-  /// The occurrence limit stopped expansion before the series or the window
-  /// ended, so later occurrences in the window are unknown.
-  bool capped = false;
-
-  _Emitter(
-    this.rule,
-    DateTime rangeStart,
-    DateTime rangeEnd,
-    this.overlapsWindow,
-  ) : rangeStartMillis = rangeStart.millisecondsSinceEpoch,
-      rangeEndMillis = rangeEnd.millisecondsSinceEpoch,
-      untilDate = rule.until?.isDate == true ? rule.until!.wallDate : null,
-      untilMillis = rule.until?.isDate == true
-          ? null
-          : rule.until?.toLocal().millisecondsSinceEpoch;
-
-  bool hasEndedBefore(_IcalTime instance) =>
-      _hasEndedBefore(instance, instance.instantMillis);
-
-  bool _hasEndedBefore(_IcalTime instance, int millis) =>
-      (untilDate?.isBefore(instance.wallDate) ?? false) ||
-      (untilMillis != null && millis > untilMillis!) ||
-      millis >= rangeEndMillis ||
-      (rule.count != null && produced >= rule.count!);
-
-  bool emit(_IcalTime instance) {
-    final millis = instance.instantMillis;
-    if (_hasEndedBefore(instance, millis)) return false;
-    produced++;
-    if (millis < rangeStartMillis) return true;
-    if (!overlapsWindow(instance)) return true;
-    if (results.length == _maxOccurrences) {
-      capped = true;
-      return false;
-    }
-    results.add(instance);
-    return true;
   }
 }

@@ -74,8 +74,8 @@ class IcalParser {
       for (final date in master.rdates) {
         starts.putIfAbsent(date.recurrenceKey, () => date);
       }
-      for (final start in starts.values) {
-        if (!excluded.contains(start.recurrenceKey)) {
+      for (final MapEntry(:key, value: start) in starts.entries) {
+        if (!excluded.contains(key)) {
           addEntries(master, start);
         }
       }

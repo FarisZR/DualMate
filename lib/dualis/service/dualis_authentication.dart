@@ -37,8 +37,9 @@ class DualisAuthentication {
   int _sessionGeneration = 0;
   ({CancellationToken token, Future<_AuthenticatedSession?> future})? _renewal;
 
-  LoginResult _loginState = LoginResult.LoggedOut;
-  LoginResult get loginState => _loginState;
+  LoginResult _signedOutState = LoginResult.LoggedOut;
+  LoginResult get loginState =>
+      _session == null ? _signedOutState : LoginResult.LoggedIn;
 
   Future<LoginResult> login(
     String username,
@@ -65,20 +66,16 @@ class DualisAuthentication {
       _checkSessionCurrent(generation, token);
       if (urls == null) return null;
 
-      final previous = _session;
-      if (previous != null) {
+      if (_session case final previous?) {
         urls.semesterCourseResultUrls.addAll(
           previous.urls.semesterCourseResultUrls,
         );
       }
-      final session = (
+      return _session = (
         client: client,
         urls: urls,
         authToken: _tokenRegex.firstMatch(urls.mainPageUrl)?.group(1) ?? '',
       );
-      _session = session;
-      _loginState = LoginResult.LoggedIn;
-      return session;
     } on ServiceRequestFailed {
       _checkSessionCurrent(generation, token);
       return null;
@@ -136,7 +133,7 @@ class DualisAuthentication {
       "platform": "",
     };
 
-    return session.rawPost(loginUrl, data, cancellationToken);
+    return session.postForm(loginUrl, data, cancellationToken);
   }
 
   bool _isUnauthenticatedPage(String body) =>
@@ -251,7 +248,7 @@ class DualisAuthentication {
     _renewal?.token.cancel();
     _renewal = null;
     _session = null;
-    _loginState = state;
+    _signedOutState = state;
   }
 
   void _checkSessionCurrent(int generation, CancellationToken token) {
@@ -272,7 +269,7 @@ class DualisAuthentication {
     final credentials = _credentials;
     if (credentials == null || !credentials.allFieldsFilled()) {
       _clearSession(LoginResult.LoginFailed);
-      return _loginState;
+      return LoginResult.LoginFailed;
     }
 
     return login(credentials.username, credentials.password, cancellationToken);

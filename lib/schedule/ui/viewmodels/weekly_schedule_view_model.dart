@@ -30,7 +30,6 @@ void _debugScheduleError(String message, Object error, StackTrace trace) {
 
 class WeeklyScheduleViewModel extends BaseViewModel {
   static const visibleWeekNoticeProperty = 'visibleWeekNotice';
-  static const Duration weekDuration = Duration(days: 7);
   static const Duration _initialRefreshDelay = Duration(seconds: 8);
   static const Duration _visibleInitialRefreshDelay = Duration(
     milliseconds: 80,
@@ -62,8 +61,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
   DateTime? clippedDateStart;
   DateTime? clippedDateEnd;
-
-  bool didUpdateScheduleIntoFuture = true;
 
   int displayStartHour = 7;
   int displayEndHour = 17;
@@ -149,7 +146,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
   bool _initialized = false;
   bool _initializationComplete = false;
-  DateTime? _lastWarmedWeekStart;
 
   WeeklyScheduleViewModel(
     this.scheduleProvider,
@@ -372,7 +368,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _prefetchInFlight.clear();
     final previousFailure = _visibleWindow?.failure;
     _windows.clear();
-    _lastWarmedWeekStart = null;
     _cancelVisibleRetry(resetAttempts: true);
     _queryFailureAnnounced = false;
     if (previousFailure != null) notifyIfMounted(visibleWeekNoticeProperty);
@@ -431,14 +426,8 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       initializeFailed = false;
       notifyIfMounted("initializeFailed");
     }
-    final previousScheduleStart = _weekScheduleStart;
-    final shouldWarmAdjacent =
-        previousScheduleStart != null &&
-        !isAtSameDay(previousScheduleStart, start);
     weekSchedule = schedule;
     _window(start, end).schedule = schedule;
-    didUpdateScheduleIntoFuture =
-        previousScheduleStart != null && previousScheduleStart.isBefore(start);
     _hasCurrentDateRange = true;
     _weekScheduleStart = start;
     _weekScheduleEnd = end;
@@ -446,30 +435,14 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     currentDateEnd = end;
     _evictDistantWindowData(start);
 
-    late final WeeklyDisplayRange displayRange;
-    var nextDisplayStartHour = displayStartHour;
-    var nextDisplayEndHour = displayEndHour;
-
-    final visibleSchedule = weekSchedule;
-    if (visibleSchedule != null) {
-      displayRange = resolveWeeklyDisplayRange(
-        currentDateStart,
-        visibleSchedule,
-      );
-
-      nextDisplayStartHour = visibleSchedule.getStartTime()?.hour ?? 23;
-      nextDisplayStartHour = min(7, nextDisplayStartHour);
-
-      nextDisplayEndHour = visibleSchedule.getEndTime()?.hour ?? 0;
-      nextDisplayEndHour = max(nextDisplayEndHour + 1, 17);
-    } else {
-      displayRange = resolveWeeklyDisplayRange(currentDateStart, null);
+    final displayRange = resolveWeeklyDisplayRange(start, schedule);
+    if (schedule != null) {
+      displayStartHour = min(7, schedule.getStartTime()?.hour ?? 7);
+      displayEndHour = max(17, (schedule.getEndTime()?.hour ?? 0) + 1);
     }
 
     clippedDateStart = displayRange.start;
     clippedDateEnd = displayRange.end;
-    displayStartHour = nextDisplayStartHour;
-    displayEndHour = nextDisplayEndHour;
 
     final previousSnapshot = _visibleScheduleSnapshot;
     final nextSnapshot = VisibleWeeklyScheduleSnapshot.fromSchedule(
@@ -485,22 +458,11 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     final visibleSnapshotChanged =
         previousSnapshot == null ||
         !previousSnapshot.hasSameVisibleContent(nextSnapshot);
-    if (visibleSnapshotChanged) {
-      _visibleScheduleVersion += 1;
-      _visibleScheduleSnapshot = nextSnapshot.withVersion(
-        _visibleScheduleVersion,
-      );
-      notifyIfMounted("weekSchedule");
-    } else {
-      _visibleScheduleSnapshot = nextSnapshot.withVersion(
-        _visibleScheduleVersion,
-      );
-    }
-
-    if (shouldWarmAdjacent && _lastWarmedWeekStart != start) {
-      _lastWarmedWeekStart = start;
-      unawaited(_warmAdjacentWeeks(start));
-    }
+    if (visibleSnapshotChanged) _visibleScheduleVersion++;
+    _visibleScheduleSnapshot = nextSnapshot.withVersion(
+      _visibleScheduleVersion,
+    );
+    if (visibleSnapshotChanged) notifyIfMounted("weekSchedule");
   }
 
   void _applyVisibleSchedule(
@@ -541,7 +503,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _setSchedule(schedule, start, end);
   }
 
-  Future openWeekContaining(
+  Future<void> openWeekContaining(
     DateTime date, {
     bool Function()? isCurrentRequest,
   }) async {
@@ -560,6 +522,10 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       requestId: requestId,
       isCurrentRequest: isCurrentRequest,
     );
+    if (requestId == _visibleStateRequestId &&
+        isCurrentRequest?.call() != false) {
+      unawaited(prefetchAdjacentWeeks(weekStart));
+    }
   }
 
   Future<void> refreshVisibleWeek() {
@@ -571,7 +537,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     );
   }
 
-  Future openWeekContainingFromWidget(DateTime date) async {
+  Future<void> openWeekContainingFromWidget(DateTime date) async {
     final weekStart = toStartOfDay(toDayOfWeek(date, DateTime.monday));
     final weekEnd = toNextWeek(weekStart);
     _lockWidgetWeek(weekStart, weekEnd);
@@ -580,9 +546,8 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _visibleRefreshTimer?.cancel();
 
     final requestId = await _openWeekFromCache(weekStart, weekEnd);
-    if (requestId == _visibleStateRequestId) {
-      await updateSchedule(weekStart, weekEnd, force: true);
-    }
+    if (requestId != _visibleStateRequestId) return;
+    await updateSchedule(weekStart, weekEnd, force: true);
   }
 
   Future<int> _openWeekFromCache(
@@ -1206,7 +1171,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     int sourceGeneration,
   ) => (generation: sourceGeneration, window: _windowKey(start, end));
 
-  Future<void> _warmAdjacentWeeks(DateTime weekStart) async {
+  Future<void> prefetchAdjacentWeeks(DateTime weekStart) async {
     if (_isDisposed) return;
     final sourceGeneration = _scheduleSourceGeneration;
     final previousStart = toPreviousWeek(weekStart);

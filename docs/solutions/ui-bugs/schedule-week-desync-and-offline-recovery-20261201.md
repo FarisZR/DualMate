@@ -39,6 +39,7 @@ timetable when an additional timetable failed.
 - Incomplete results never mark a window fresh or get persisted.
 - Each week keeps its cached entries, latest failure and refresh time
   together. Reopening an incomplete week restores its warning and retry.
+  Opening a week warms its neighbors through the view model's cache.
   The hour axis and pager share a layout profile at compact breakpoints.
 - `CombinedScheduleSource` queries usable sources independently with a 45 s
   deadline when at least two can query. Results track incomplete source
@@ -46,7 +47,8 @@ timetable when an additional timetable failed.
   entries from healthy sources and cached entries from incomplete ones.
   A bounded in-memory cache retains each source's last complete result
   through rotating outages, including a complete empty result. An overlapping
-  successful refresh replaces only the part it covers.
+  successful refresh replaces only the part it covers. When memory covers
+  every failed source, the fallback skips the database read.
 - Rapla can infer dates for a yearless response if all headers match the
   requested week. HTTP failures leave coverage incomplete without producing
   parser reports.

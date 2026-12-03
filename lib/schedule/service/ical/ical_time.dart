@@ -1,9 +1,12 @@
 part of 'ical_parser.dart';
 
+final _durationPattern = RegExp(
+  r'^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$',
+);
+
 _IcalDuration? _parseDuration(String value) {
-  final match = RegExp(
-    r'^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$',
-  ).firstMatch(value.trim().toUpperCase());
+  final normalized = value.trim().toUpperCase();
+  final match = _durationPattern.firstMatch(normalized);
   if (match == null) return null;
   final parts = [
     for (var group = 2; group <= 6; group++)
@@ -11,7 +14,7 @@ _IcalDuration? _parseDuration(String value) {
   ];
   if (parts.any((part) => part == null)) return null;
   final [weeks, days, hours, minutes, seconds] = parts.cast<int>();
-  if (weeks > 0 && (days > 0 || value.contains(RegExp('[Tt]')))) return null;
+  if (weeks > 0 && (days > 0 || normalized.contains('T'))) return null;
   final sign = match.group(1) == '-' ? -1 : 1;
   return _IcalDuration(
     days: sign * (weeks * 7 + days),
@@ -108,7 +111,7 @@ class _IcalTime {
   int get month => wall.month;
   int get day => wall.day;
 
-  DateTime get wallDate => DateTime.utc(wall.year, wall.month, wall.day);
+  late final wallDate = DateTime.utc(wall.year, wall.month, wall.day);
 
   _IcalTime withWall(DateTime nextWall) => _IcalTime(
     nextWall,
@@ -220,7 +223,11 @@ class _IcalTime {
     'UTC': 'UTC',
   };
 
-  DateTime toLocal() {
+  late final _local = _resolveLocalTime();
+
+  DateTime toLocal() => _local;
+
+  DateTime _resolveLocalTime() {
     switch (zone) {
       case _ZoneKind.utc:
         return wall.toLocal();
@@ -263,7 +270,7 @@ class _IcalTime {
 
   (bool, int) get recurrenceKey => (isDate, instantMillis);
 
-  int get instantMillis => isDate
+  late final instantMillis = isDate
       ? DateTime(year, month, day).millisecondsSinceEpoch
-      : toLocal().millisecondsSinceEpoch;
+      : _local.millisecondsSinceEpoch;
 }

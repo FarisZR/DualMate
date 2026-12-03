@@ -17,6 +17,7 @@ class MealCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasNotes = meal.notes.isNotEmpty;
+    final theme = Theme.of(context);
     final locale = L.of(context).locale.toString();
     final priceFormatter = _priceFormatters.putIfAbsent(
       locale,
@@ -24,7 +25,7 @@ class MealCard extends StatelessWidget {
           NumberFormat.currency(locale: locale, symbol: "€", decimalDigits: 2),
     );
 
-    var cardColor = Theme.of(context).brightness == Brightness.light
+    final cardColor = theme.brightness == Brightness.light
         ? const Color(0xFFE6E6E8)
         : const Color(0xFF2A2A2A);
 
@@ -50,14 +51,11 @@ class MealCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            meal.name,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
+                          Text(meal.name, style: theme.textTheme.titleMedium),
                           const SizedBox(height: 4),
                           Text(
                             _localizedMealCategory(context, meal.category),
-                            style: Theme.of(context).textTheme.bodySmall,
+                            style: theme.textTheme.bodySmall,
                           ),
                         ],
                       ),
@@ -66,7 +64,7 @@ class MealCard extends StatelessWidget {
                       padding: const EdgeInsets.only(left: 12, right: 4),
                       child: Text(
                         priceFormatter.format(meal.price),
-                        style: Theme.of(context).textTheme.titleSmall,
+                        style: theme.textTheme.titleSmall,
                       ),
                     ),
                   ],
@@ -77,7 +75,7 @@ class MealCard extends StatelessWidget {
                     _notesText(),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: theme.textTheme.bodySmall,
                   ),
                 ],
               ],

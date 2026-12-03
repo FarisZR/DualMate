@@ -695,36 +695,12 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     _isPagerScrolling = value;
   }
 
-  Future<void> _openVisibleWeek(DateTime weekStart) async {
+  Future<void> _openVisibleWeek(DateTime weekStart) {
     final requestId = ++_weekOpenRequestId;
-    await viewModel.openWeekContaining(
+    return viewModel.openWeekContaining(
       weekStart,
       isCurrentRequest: () => requestId == _weekOpenRequestId,
     );
-    if (!mounted || requestId != _weekOpenRequestId) return;
-
-    unawaited(
-      _prefetchAdjacentWeeks(_normalizeWeekStart(viewModel.currentDateStart)),
-    );
-  }
-
-  Future<void> _prefetchAdjacentWeeks(DateTime centerWeekStart) async {
-    final previousStart = toPreviousWeek(centerWeekStart);
-    final nextStart = toNextWeek(centerWeekStart);
-
-    try {
-      await Future.wait([
-        viewModel.prefetchWeek(previousStart, toNextWeek(previousStart)),
-        viewModel.prefetchWeek(nextStart, toNextWeek(nextStart)),
-      ]);
-    } catch (error, trace) {
-      developer.log(
-        'Weekly prefetch failed',
-        name: 'weekly_schedule_page',
-        error: error,
-        stackTrace: trace,
-      );
-    }
   }
 
   _WeekPageData _buildPageData(
@@ -882,8 +858,8 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       if (_weekPageController.hasClients) {
         _weekPageController.jumpToPage(targetPage);
       }
-      await _prefetchAdjacentWeeks(targetWeekStart);
-
+      await viewModel.prefetchAdjacentWeeks(targetWeekStart);
+      if (!mounted) return;
       if (payload.hasEntry) {
         final entry = viewModel.resolveEntryFromPayload(payload);
         if (entry != null) {

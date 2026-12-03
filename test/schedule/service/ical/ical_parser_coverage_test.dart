@@ -70,6 +70,8 @@ void main() {
     'FREQ=MONTHLY;BYDAY=0WE',
     'FREQ=MONTHLY;BYDAY=WE;BYSETPOS=367',
     'FREQ=DAILY;COUNT=3;INTERVAL',
+    'FREQ=DAILY;INTERVAL=oops',
+    'FREQ=YEARLY;BYWEEKNO=20',
   ]) {
     test('$rule does not produce authoritative occurrences', () {
       final result = _parse([
@@ -82,7 +84,10 @@ void main() {
       ]);
 
       expect(result.isComplete, isFalse);
-      expect(result.schedule.entries, hasLength(1));
+      expect(
+        result.schedule.entries.single.start.toUtc(),
+        DateTime.utc(2026, 12, 2, 9),
+      );
     });
   }
 
