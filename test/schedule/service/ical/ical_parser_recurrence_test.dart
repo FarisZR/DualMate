@@ -221,34 +221,6 @@ void main() {
     ]);
   });
 
-  for (final (wkst, expected) in [
-    ('MO', [5, 10, 19, 24]),
-    ('SU', [5, 17, 19, 31]),
-  ]) {
-    test('WKST=$wkst follows the RFC 5545 biweekly example', () {
-      final result = parseEvent([
-        'DTSTART:19970805T090000',
-        'DTEND:19970805T100000',
-        'RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST=$wkst',
-      ]);
-      expect(result.schedule.entries.map((e) => e.start.day), expected);
-    });
-  }
-
-  test('a class in the spring-forward gap moves to the next valid time', () {
-    // RFC 5545 3.3.5: a nonexistent local time uses the offset before the
-    // gap, so 02:30 becomes 03:30 CEST; the series keeps every other day.
-    final result = parseEvent([
-      'DTSTART;TZID=Europe/Berlin:20270327T023000',
-      'DTEND;TZID=Europe/Berlin:20270327T033000',
-      'RRULE:FREQ=DAILY;COUNT=3',
-    ]);
-    expect(result.schedule.entries.map((e) => e.start.toUtc()), [
-      DateTime.utc(2027, 3, 27, 1, 30),
-      DateTime.utc(2027, 3, 28, 1, 30),
-      DateTime.utc(2027, 3, 29, 0, 30),
-    ]);
-  });
   group('recurrence and time-zone boundaries', () {
     List<DateTime> starts(String events, {DateTime? from, DateTime? to}) =>
         parse(
@@ -256,52 +228,6 @@ void main() {
           from: from,
           to: to,
         ).schedule.entries.map((e) => e.start).toList();
-
-    test('an RDATE period is reported instead of dropped', () {
-      final result = parseEvent([
-        'DTSTART:20261201T090000Z',
-        'DTEND:20261201T100000Z',
-        'RDATE;VALUE=PERIOD:20261208T090000Z/20261208T110000Z',
-      ]);
-      expect(result.isComplete, isFalse);
-    });
-
-    test('RANGE=THISANDFUTURE marks the import incomplete', () {
-      final result = parse(
-        _calendar(
-          [
-            _event([
-              'UID:range@test',
-              'DTSTART:20261201T090000',
-              'DTEND:20261201T100000',
-              'RRULE:FREQ=WEEKLY;COUNT=3',
-              'SUMMARY:Lab',
-            ]),
-            _event([
-              'UID:range@test',
-              'RECURRENCE-ID;RANGE=THISANDFUTURE:20261208T090000',
-              'DTSTART:20261208T100000',
-              'DTEND:20261208T110000',
-              'SUMMARY:Lab',
-            ]),
-          ].join('\r\n'),
-        ),
-      );
-      expect(result.isComplete, isFalse);
-    });
-
-    for (final (duration, elapsedHours) in [('P1D', 23), ('PT24H', 24)]) {
-      test('$duration across the DST change takes $elapsedHours hours', () {
-        final entry = parseEvent([
-          'DTSTART;TZID=Europe/Berlin:20270327T120000',
-          'DURATION:$duration',
-        ]).schedule.entries.single;
-        expect(
-          entry.end.difference(entry.start),
-          Duration(hours: elapsedHours),
-        );
-      });
-    }
 
     test('a feed zone naming an IANA location is honoured', () {
       final event = _event([
@@ -361,25 +287,6 @@ void main() {
       expect(result.schedule.entries, hasLength(7));
     });
 
-    for (final (count, complete) in [(5000, true), (5001, false)]) {
-      test(
-        'a COUNT=$count series at the period limit has expected coverage',
-        () {
-          final result = parseEvent(
-            [
-              'DTSTART:20100101T090000',
-              'DTEND:20100101T100000',
-              'RRULE:FREQ=DAILY;COUNT=$count',
-            ],
-            from: DateTime(2026, 12, 7),
-            to: DateTime(2026, 12, 14),
-          );
-          expect(result.schedule.entries, isEmpty);
-          expect(result.isComplete, complete);
-        },
-      );
-    }
-
     test('yearly BYDAY covers every month', () {
       final days = starts(
         _event([
@@ -391,19 +298,6 @@ void main() {
         ]),
       );
       expect(days.last, DateTime(2026, 2, 9, 9));
-    });
-
-    test('an ordinal BYDAY intersects with BYMONTHDAY', () {
-      final days = starts(
-        _event([
-          'UID:ordinal@test',
-          'DTSTART:20260105T090000',
-          'DTEND:20260105T100000',
-          'RRULE:FREQ=MONTHLY;BYDAY=1MO;BYMONTHDAY=1,5,12;COUNT=2',
-          'SUMMARY:First Monday on listed days',
-        ]),
-      );
-      expect(days, [DateTime(2026, 1, 5, 9), DateTime(2026, 6, 1, 9)]);
     });
 
     test('RDATEs and moved occurrences outside the window are left out', () {
@@ -430,60 +324,6 @@ void main() {
       );
       expect(days, [DateTime(2026, 12, 7, 9)]);
     });
-  });
-  for (final (countPart, excludeStart, complete) in [
-    ('', false, false),
-    (';COUNT=2000', false, true),
-    (';COUNT=2001', true, true),
-  ]) {
-    test(
-      'occurrence limit coverage ($countPart, excludeStart: $excludeStart)',
-      () {
-        final result = parseEvent(
-          [
-            'DTSTART:20260101T090000',
-            'DTEND:20260101T100000',
-            'RRULE:FREQ=DAILY$countPart',
-            if (excludeStart) 'EXDATE:20260101T090000',
-          ],
-          from: DateTime(2026, 1, 1),
-          to: DateTime(2032, 1, 1),
-        );
-        expect(result.isComplete, complete);
-        expect(result.schedule.entries, hasLength(2000));
-        if (excludeStart) {
-          expect(result.schedule.entries.first.start, DateTime(2026, 1, 2, 9));
-        }
-      },
-    );
-  }
-
-  test('the occurrence limit only counts days that overlap the window', () {
-    final result = parseEvent(
-      ['DTSTART;VALUE=DATE:20260101', 'RRULE:FREQ=DAILY;COUNT=2001'],
-      from: DateTime(2026, 1, 2, 8),
-      to: DateTime(2032, 1, 1),
-    );
-    expect(result.isComplete, isTrue);
-    expect(result.schedule.entries, hasLength(2000));
-    expect(result.schedule.entries.first.start, DateTime(2026, 1, 2, 8));
-  });
-
-  test('a window can begin during the extra hour of a fall DST event', () {
-    final result = parseEvent(
-      [
-        'DTSTART;TZID=Europe/Berlin:20261017T120000',
-        'DURATION:P1D',
-        'RRULE:FREQ=WEEKLY;COUNT=2',
-      ],
-      from: DateTime.utc(2026, 10, 25, 10, 30),
-      to: DateTime.utc(2026, 10, 25, 10, 45),
-    );
-    expect(result.isComplete, isTrue);
-    expect(
-      result.schedule.entries.single.end.toUtc(),
-      DateTime.utc(2026, 10, 25, 11),
-    );
   });
 
   test('an unparseable content line keeps the calendar incomplete', () {

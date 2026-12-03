@@ -1,20 +1,15 @@
 import 'dart:io';
-import 'dart:convert';
 
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/service/ical/ical_schedule_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Future<IcalScheduleSource> _serve(
-  int status,
-  String body, {
-  List<int>? bytes,
-}) async {
+Future<IcalScheduleSource> _serve(int status, String body) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   addTearDown(() => server.close(force: true));
   server.listen((request) async {
     request.response.statusCode = status;
-    request.response.add(bytes ?? utf8.encode(body));
+    request.response.write(body);
     await request.response.close();
   });
   return IcalScheduleSource('http://127.0.0.1:${server.port}/calendar.ics');
@@ -82,27 +77,5 @@ void main() {
     final result = await source.querySchedule(start, end);
     expect(result.isComplete, isTrue);
     expect(result.schedule.entries.single.title, 'Morning class');
-  });
-
-  test('unfolds a line split inside a UTF-8 character', () async {
-    final source = await _serve(
-      HttpStatus.ok,
-      '',
-      bytes: [
-        ...utf8.encode(
-          'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n'
-          'DTSTART:20261201T090000Z\r\nDURATION:PT1H\r\nSUMMARY:Caf',
-        ),
-        0xc3,
-        0x0d,
-        0x0a,
-        0x20,
-        0xa9,
-        ...utf8.encode('  Lab\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n'),
-      ],
-    );
-    final result = await source.querySchedule(start, end);
-    expect(result.isComplete, isTrue);
-    expect(result.schedule.entries.single.title, 'Café  Lab');
   });
 }

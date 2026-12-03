@@ -12,25 +12,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
-WeeklyScheduleViewModel weeklyModel(
-  ScheduleProvider provider, {
-  bool useMemoryCache = true,
-}) => (useMemoryCache ? WeeklyScheduleViewModel.new : _UncachedWeeklyModel.new)(
-  provider,
-  _TestSources(),
-  nowProvider: () => DateTime(2026, 12, 1, 10),
-);
-
-class _UncachedWeeklyModel extends WeeklyScheduleViewModel {
-  _UncachedWeeklyModel(
-    super.scheduleProvider,
-    super.scheduleSourceProvider, {
-    super.nowProvider,
-  });
-
-  @override
-  Schedule? getCachedWeek(DateTime start, DateTime end) => null;
-}
+WeeklyScheduleViewModel weeklyModel(ScheduleProvider provider) =>
+    WeeklyScheduleViewModel(
+      provider,
+      _TestSources(),
+      nowProvider: () => DateTime(2026, 12, 1, 10),
+    );
 
 Widget weeklyTestApp(
   WeeklyScheduleViewModel viewModel, {

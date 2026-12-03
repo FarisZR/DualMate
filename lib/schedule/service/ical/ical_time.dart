@@ -15,20 +15,11 @@ _IcalDuration? _parseDuration(String value) {
   if (parts.any((part) => part == null)) return null;
   final [weeks, days, hours, minutes, seconds] = parts.cast<int>();
   if (weeks > 0 && (days > 0 || normalized.contains('T'))) return null;
-  // Bound arithmetic to the span representable by iCalendar's four-digit years.
-  const maxDays = 366 * 10000;
-  if (weeks > maxDays ~/ 7 ||
-      days > maxDays ||
-      hours > maxDays * Duration.hoursPerDay ||
-      minutes > maxDays * Duration.minutesPerDay ||
-      seconds > maxDays * Duration.secondsPerDay) {
-    return null;
-  }
-  final calendarDays = weeks * 7 + days;
-  final time = Duration(hours: hours, minutes: minutes, seconds: seconds);
-  if (calendarDays + time.inDays > maxDays) return null;
   final sign = match.group(1) == '-' ? -1 : 1;
-  return _IcalDuration(days: sign * calendarDays, time: time * sign);
+  return _IcalDuration(
+    days: sign * (weeks * 7 + days),
+    time: Duration(hours: hours, minutes: minutes, seconds: seconds) * sign,
+  );
 }
 
 /// RFC 5545 durations: days and weeks are calendar days in the event's zone
@@ -46,53 +37,15 @@ class _IcalDuration {
       start.withWall(start.wall.add(Duration(days: days))).toLocal().add(time);
 }
 
-enum _ZoneKind { floating, utc, named, fixed }
+enum _ZoneKind { floating, utc, named }
 
-Map<String, _FeedZone> _readFeedZones(_IcalComponent calendar) => {
+Map<String, String> _readFeedZones(_IcalComponent calendar) => {
   for (final component in calendar.components('VTIMEZONE'))
     if (component.property('TZID')?.value.trim() case final id?)
-      id: _FeedZone.from(component),
+      if (component.property('X-LIC-LOCATION')?.value.trim()
+          case final location? when location.isNotEmpty)
+        id: location,
 };
-
-/// A feed-defined zone: an IANA location it names (`X-LIC-LOCATION`), or a
-/// fixed offset when the zone has no daylight saving rules.
-class _FeedZone {
-  final String? location;
-  final Duration? fixedOffset;
-
-  const _FeedZone({this.location, this.fixedOffset});
-
-  static _FeedZone from(_IcalComponent component) {
-    final fixedOffset = _fixedOffsetOf(component);
-    return _FeedZone(
-      fixedOffset: fixedOffset,
-      location: component.property('X-LIC-LOCATION')?.value.trim(),
-    );
-  }
-
-  static Duration? _fixedOffsetOf(_IcalComponent component) {
-    if (component.components('DAYLIGHT').isNotEmpty) return null;
-    final offsets = {
-      for (final standard in component.components('STANDARD')) ...[
-        _parseOffset(standard.property('TZOFFSETFROM')?.value.trim()),
-        _parseOffset(standard.property('TZOFFSETTO')?.value.trim()),
-      ],
-    };
-    return offsets.length == 1 ? offsets.single : null;
-  }
-
-  static Duration? _parseOffset(String? value) {
-    final match = RegExp(r'^([+-])(\d{2})(\d{2})(\d{2})?$')
-        .firstMatch(value ?? '');
-    if (match == null) return null;
-    final offset = Duration(
-      hours: int.parse(match.group(2)!),
-      minutes: int.parse(match.group(3)!),
-      seconds: int.tryParse(match.group(4) ?? '') ?? 0,
-    );
-    return match.group(1) == '-' ? -offset : offset;
-  }
-}
 
 /// A DATE or DATE-TIME value with its wall-clock fields and zone.
 ///
@@ -104,8 +57,6 @@ class _IcalTime {
   final bool isDate;
   final _ZoneKind zone;
   final tz.Location? location;
-  final Duration? fixedOffset;
-
   final bool hasUnresolvedZone;
 
   _IcalTime(
@@ -113,7 +64,6 @@ class _IcalTime {
     required this.isDate,
     required this.zone,
     this.location,
-    this.fixedOffset,
     this.hasUnresolvedZone = false,
   });
 
@@ -128,7 +78,6 @@ class _IcalTime {
     isDate: isDate,
     zone: zone,
     location: location,
-    fixedOffset: fixedOffset,
     hasUnresolvedZone: hasUnresolvedZone,
   );
 
@@ -139,7 +88,7 @@ class _IcalTime {
   static _IcalTime? parse(
     String value,
     Map<String, String> params, {
-    Map<String, _FeedZone> zones = const {},
+    Map<String, String> zones = const {},
   }) {
     final match = _pattern.firstMatch(value.trim().toUpperCase());
     if (match == null) return null;
@@ -167,7 +116,6 @@ class _IcalTime {
     final day = part(3);
     final hour = part(4);
     final minute = part(5);
-    // Dart has no leap seconds. RFC 5545 permits reading 60 as 59.
     final second = part(6) == 60 ? 59 : part(6);
     final wall = DateTime.utc(year, month, day, hour, minute, second);
     if (wall.year != year ||
@@ -184,29 +132,18 @@ class _IcalTime {
   static _IcalTime _zoned(
     DateTime wall,
     String? tzid,
-    Map<String, _FeedZone> zones,
+    Map<String, String> zones,
   ) {
     if (tzid == null) {
       return _IcalTime(wall, isDate: false, zone: _ZoneKind.floating);
     }
-    final feedZone = zones[tzid];
-    if (feedZone?.fixedOffset case final offset?) {
-      return _IcalTime(
-        wall,
-        isDate: false,
-        zone: _ZoneKind.fixed,
-        fixedOffset: offset,
-      );
-    }
-    final feedLocation = _resolveLocation(feedZone?.location);
-    final location = feedLocation ?? _resolveLocation(tzid);
+    final location = _resolveLocation(zones[tzid]) ?? _resolveLocation(tzid);
     if (location != null) {
       return _IcalTime(
         wall,
         isDate: false,
         zone: _ZoneKind.named,
         location: location,
-        hasUnresolvedZone: feedZone != null && feedLocation == null,
       );
     }
     return _IcalTime(
@@ -243,9 +180,17 @@ class _IcalTime {
       case _ZoneKind.utc:
         return wall.toLocal();
       case _ZoneKind.named:
-        return DateTime.fromMillisecondsSinceEpoch(_namedInstant(location!));
-      case _ZoneKind.fixed:
-        return wall.subtract(fixedOffset!).toLocal();
+        return DateTime.fromMillisecondsSinceEpoch(
+          tz.TZDateTime(
+            location!,
+            year,
+            month,
+            day,
+            wall.hour,
+            wall.minute,
+            wall.second,
+          ).millisecondsSinceEpoch,
+        );
       case _ZoneKind.floating:
         return DateTime(
           wall.year,
@@ -256,27 +201,6 @@ class _IcalTime {
           wall.second,
         );
     }
-  }
-
-  int _namedInstant(tz.Location location) {
-    final zoned = tz.TZDateTime(
-      location,
-      year,
-      month,
-      day,
-      wall.hour,
-      wall.minute,
-      wall.second,
-    );
-    final instant = zoned.millisecondsSinceEpoch;
-    final zone = location.lookupTimeZone(instant);
-    final previous = location.lookupTimeZone(zone.start - 1);
-    final earlier =
-        wall.millisecondsSinceEpoch - previous.timeZone.offset.inMilliseconds;
-    // RFC 5545 selects the first occurrence of a repeated local time.
-    return earlier >= previous.start && earlier < zone.start
-        ? earlier
-        : instant;
   }
 
   (bool, int) get recurrenceKey => (isDate, instantMillis);

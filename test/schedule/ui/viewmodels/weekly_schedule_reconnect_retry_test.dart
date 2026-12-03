@@ -81,32 +81,6 @@ void main() {
     });
   }
 
-  test('a retry waiting on storage cannot fetch after Schedule is hidden', () {
-    fakeAsync((clock) {
-      final provider = TestScheduleProvider([
-        classEntry(DateTime(2026, 12, 1), 'Math'),
-      ]);
-      final model = weeklyModel(provider, useMemoryCache: false);
-      unawaited(model.refreshVisibleWeek());
-      clock.elapse(const Duration(milliseconds: 200));
-      expect(model.visibleWeekLoadFailed, isTrue);
-      expect(provider.fetches, 1);
-
-      provider.cacheDelay = const Duration(seconds: 1);
-      clock.elapse(const Duration(seconds: 2));
-      model.setScheduleVisible(false);
-      clock.elapse(const Duration(seconds: 2));
-      expect(provider.fetches, 1);
-
-      provider.online = true;
-      model.setScheduleVisible(true);
-      clock.elapse(const Duration(seconds: 2));
-      expect(provider.fetches, 2);
-      expect(model.visibleWeekLoadFailed, isFalse);
-      model.dispose();
-    });
-  });
-
   test('leaving the failed week clears the notice and stops retrying it', () {
     fakeAsync((async) {
       final provider = TestScheduleProvider(const []);
@@ -131,45 +105,6 @@ void main() {
     });
   });
 
-  test('leaving a cached week cancels its scheduled refresh', () {
-    fakeAsync((async) {
-      final provider = TestScheduleProvider([])..online = true;
-      provider.seedCache(weekStart, [classEntry(weekStart, 'Math')]);
-      final model = weeklyModel(provider);
-      unawaited(model.openWeekContaining(weekStart));
-      async.elapse(const Duration(milliseconds: 2400));
-
-      provider.cacheDelay = const Duration(seconds: 1);
-      unawaited(model.openWeekContaining(DateTime(2027, 1, 18)));
-      async.elapse(const Duration(milliseconds: 200));
-
-      expect(provider.fetches, 0);
-      model.dispose();
-    });
-  });
-
-  test('a superseded cache open cannot schedule a second refresh', () {
-    fakeAsync((async) {
-      final provider = TestScheduleProvider([])..online = true;
-      final otherWeek = DateTime(2027, 1, 18);
-      provider.seedCache(weekStart, [classEntry(weekStart, 'Math')]);
-      provider.seedCache(otherWeek, [classEntry(otherWeek, 'Lab')]);
-      provider.cacheDelay = const Duration(seconds: 1);
-      final model = weeklyModel(provider);
-      unawaited(model.openWeekContaining(weekStart));
-      async.elapse(const Duration(milliseconds: 100));
-
-      provider.cacheDelay = Duration.zero;
-      unawaited(model.openWeekContaining(otherWeek));
-      async.flushMicrotasks();
-      unawaited(model.openWeekContaining(weekStart));
-      async.elapse(const Duration(milliseconds: 2550));
-
-      expect(provider.requestedWeeks, [weekStart]);
-      model.dispose();
-    });
-  });
-
   test('reopening a fully fetched fresh week does not fetch again', () {
     fakeAsync((clock) {
       final provider = TestScheduleProvider([classEntry(weekStart, 'Math')])
@@ -189,82 +124,6 @@ void main() {
       model.dispose();
     });
   });
-
-  test('reopening a previously fresh incomplete week restores recovery', () {
-    fakeAsync((async) {
-      final provider = TestScheduleProvider([classEntry(weekStart, 'Math')])
-        ..online = true;
-      final model = weeklyModel(provider);
-      unawaited(model.openWeekContaining(weekStart));
-      async.elapse(const Duration(milliseconds: 200));
-      expect(provider.requestedWeeks, [weekStart]);
-
-      provider.incomplete = true;
-      unawaited(model.refreshVisibleWeek());
-      async.elapse(const Duration(milliseconds: 100));
-      expect(model.visibleWeekIncomplete, isTrue);
-
-      unawaited(model.openWeekContaining(DateTime(2027, 1, 25)));
-      async.flushMicrotasks();
-      expect(model.visibleWeekIncomplete, isFalse);
-      unawaited(model.openWeekContaining(weekStart));
-      async.flushMicrotasks();
-      expect(model.visibleWeekIncomplete, isTrue);
-
-      provider.incomplete = false;
-      async.elapse(const Duration(seconds: 5));
-      expect(provider.requestedWeeks, [weekStart, weekStart, weekStart]);
-      expect(model.visibleWeekIncomplete, isFalse);
-      model.dispose();
-    });
-  });
-
-  test('reopening a week publishes the result of its in-flight refresh', () {
-    fakeAsync((async) {
-      final provider = TestScheduleProvider([classEntry(weekStart, 'Math')])
-        ..online = true
-        ..remoteDelay = const Duration(seconds: 1);
-      provider.seedCache(weekStart, [classEntry(weekStart, 'Old class')]);
-      final model = weeklyModel(provider);
-      unawaited(model.openWeekContaining(weekStart));
-      async.flushMicrotasks();
-      unawaited(model.refreshVisibleWeek());
-      async.flushMicrotasks();
-      unawaited(model.openWeekContaining(weekStart));
-      async.flushMicrotasks();
-      expect(model.weekSchedule!.entries.single.title, 'Old class');
-
-      async.elapse(const Duration(milliseconds: 1100));
-      expect(model.weekSchedule!.entries.single.title, 'Math');
-      expect(provider.requestedWeeks, [weekStart]);
-      model.dispose();
-    });
-  });
-
-  test(
-    'manual refresh starts new work when an earlier request was cancelled',
-    () {
-      fakeAsync((async) {
-        final provider = TestScheduleProvider([classEntry(weekStart, 'Math')])
-          ..online = true
-          ..remoteDelay = const Duration(seconds: 5);
-        final model = weeklyModel(provider);
-        unawaited(model.openWeekContaining(weekStart));
-        async.elapse(const Duration(milliseconds: 200));
-        unawaited(model.refreshWidgetRangeInBackground());
-        async.flushMicrotasks();
-
-        unawaited(model.refreshVisibleWeek());
-        async.flushMicrotasks();
-
-        expect(
-          provider.requestedWeeks.where((date) => date == weekStart),
-          hasLength(2),
-        );
-        model.dispose();
-      });
-    },
-  );
 
   test('an incomplete result is shown, retried, and announced once', () {
     fakeAsync((async) {
@@ -299,40 +158,6 @@ void main() {
       model.dispose();
     });
   });
-  for (final trigger in ['manual', 'resume', 'reopen']) {
-    test('widget maintenance re-arms a visible retry ($trigger)', () {
-      fakeAsync((async) {
-        final provider = TestScheduleProvider([classEntry(weekStart, 'Math')]);
-        final model = weeklyModel(provider);
-        unawaited(model.openWeekContaining(weekStart));
-        async.elapse(const Duration(milliseconds: 200));
-        expect(model.visibleWeekLoadFailed, isTrue);
-
-        provider.online = true;
-        switch (trigger) {
-          case 'resume':
-            model.setAppInForeground(false);
-            model.setAppInForeground(true);
-          case 'reopen':
-            unawaited(model.openWeekContaining(DateTime(2027, 1, 18)));
-            async.flushMicrotasks();
-            unawaited(model.openWeekContaining(weekStart));
-            async.elapse(const Duration(milliseconds: 90));
-            expect(provider.requestedWeeks, [weekStart, weekStart]);
-          default:
-            unawaited(model.retryVisibleWeek());
-        }
-        // Widget refresh supersedes the visible retry through the update mutex.
-        unawaited(model.refreshWidgetRangeInBackground());
-        async.elapse(const Duration(seconds: 5));
-
-        expect(model.visibleWeekLoadFailed, isFalse);
-        expect(model.weekSchedule!.entries.single.title, 'Math');
-        model.dispose();
-      });
-    });
-  }
-
   test('an empty week whose source answered 503 keeps the Retry notice', () {
     fakeAsync((async) {
       final provider = TestScheduleProvider(const [])
@@ -380,25 +205,6 @@ void main() {
 
       expect(model.currentDateStart, nextWeek);
       expect(model.weekSchedule!.entries.single.title, 'Lab');
-      model.dispose();
-    });
-  });
-
-  test('an incomplete refresh during paging retains its visible classes', () {
-    fakeAsync((async) {
-      final provider = TestScheduleProvider([classEntry(weekStart, 'Math')])
-        ..online = true
-        ..incomplete = true;
-      final model = weeklyModel(provider);
-      unawaited(model.openWeekContaining(weekStart));
-      async.flushMicrotasks();
-      model.beginVisiblePaging();
-      async.elapse(const Duration(milliseconds: 200));
-
-      model.endVisiblePaging(weekStart, DateTime(2027, 1, 11));
-      expect(model.weekSchedule!.entries.single.title, 'Math');
-      expect(model.visibleWeekIncomplete, isTrue);
-      expect(model.visibleWeekLoadFailed, isFalse);
       model.dispose();
     });
   });

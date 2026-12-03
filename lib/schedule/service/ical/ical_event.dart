@@ -34,7 +34,7 @@ class _IcalEvent {
 
   static _IcalEvent? read(
     _IcalComponent component,
-    Map<String, _FeedZone> zones,
+    Map<String, String> zones,
     List<ParseError> errors,
   ) {
     final props = _EventProperties(component, zones, errors);
@@ -171,7 +171,7 @@ class _IcalEvent {
 
 class _EventProperties {
   final _IcalComponent component;
-  final Map<String, _FeedZone> zones;
+  final Map<String, String> zones;
   final List<ParseError> errors;
   final _reportedProblems = <String>{};
 

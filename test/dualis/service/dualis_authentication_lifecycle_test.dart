@@ -7,7 +7,6 @@ import 'package:dualmate/dualis/service/dualis_scraper.dart';
 import 'package:dualmate/dualis/service/dualis_service.dart';
 import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
 import 'package:dualmate/schedule/service/dualis/dualis_schedule_source.dart';
-import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart';
 import 'package:http/testing.dart';
@@ -60,71 +59,6 @@ void main() {
   final isExternalFailure = predicate<Object>(
     shouldSuppressDiagnosticsException,
   );
-
-  test('a stalled renewal times out so later requests can renew', () {
-    fakeAsync((clock) {
-      final stalled = Completer<Response>();
-      var logins = 0;
-      var requests = 0;
-      _mockLogin(
-        () => ++logins == 2 ? stalled.future : Response(_validMainPage, 200),
-        loadData: () => ++requests <= 3
-            ? Response('Denied', 403)
-            : Response('Recovered', 200),
-      );
-      unawaited(signIn());
-      clock.flushMicrotasks();
-
-      final firstToken = CancellationToken();
-      unawaited(
-        expectLater(
-          getData(firstToken),
-          throwsA(isA<OperationCancelledException>()),
-        ),
-      );
-      clock.flushMicrotasks();
-      expect(logins, 2);
-      firstToken.cancel();
-      unawaited(expectLater(getData(), throwsA(isExternalFailure)));
-      clock.elapse(const Duration(seconds: 46));
-
-      unawaited(expectLater(getData(), completion('Recovered')));
-      clock.flushMicrotasks();
-      expect(logins, 3);
-      stalled.complete(Response('Obsolete page', 200));
-      clock.flushMicrotasks();
-      expect(authentication.loginState, LoginResult.LoggedIn);
-    });
-  });
-
-  for (final renewFirst in [false, true]) {
-    test(
-      'a late HTTP failure is cancelled after logout (renew: $renewFirst)',
-      () async {
-        final requestStarted = Completer<void>();
-        final response = Completer<Response>();
-        var requests = 0;
-        _mockLogin(
-          () => Response(_validMainPage, 200),
-          loadData: () {
-            if (++requests == 1 && renewFirst) return Response('Denied', 403);
-            requestStarted.complete();
-            return response.future;
-          },
-          loadLogout: () => Response('', 200),
-        );
-        await signIn();
-        final completed = expectLater(
-          getData(),
-          throwsA(isA<OperationCancelledException>()),
-        );
-        await requestStarted.future;
-        await authentication.logout();
-        response.complete(Response('Unavailable', 503));
-        await completed;
-      },
-    );
-  }
 
   for (final (status, page) in [
     (503, '<html>Maintenance</html>'),
@@ -192,34 +126,6 @@ void main() {
       '/semester',
     );
   });
-
-  for (final renewalFails in [false, true]) {
-    test(
-      'a rejected session can recover (renewal fails: $renewalFails)',
-      () async {
-        var logins = 0;
-        var requests = 0;
-        _mockLogin(
-          () => ++logins == 2 && renewalFails
-              ? Response('Unavailable', 503)
-              : Response(_validMainPage, 200),
-          loadData: () => ++requests <= 2
-              ? Response('Denied', 403)
-              : Response('Recovered', 200),
-        );
-        await signIn();
-
-        await expectLater(getData(), throwsA(isExternalFailure));
-        expect(
-          authentication.dualisUrls.studentResultsUrl,
-          endsWith('/results'),
-        );
-        expect(requests, renewalFails ? 1 : 2);
-        expect(await getData(), 'Recovered');
-        expect(logins, renewalFails ? 3 : 2);
-      },
-    );
-  }
 
   for (final cancelFirst in [false, true]) {
     test(

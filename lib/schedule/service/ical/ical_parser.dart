@@ -37,7 +37,6 @@ class IcalParser {
             .components('VEVENT')
             .map((event) => _IcalEvent.read(event, zones, errors))
             .whereType<_IcalEvent>(),
-        errors,
       );
       _addCalendarEntries(entries, groups, from, to, errors);
     }
@@ -69,7 +68,7 @@ class IcalParser {
           override.recurrenceId!.recurrenceKey,
       };
       final starts = {
-        for (final start in _ruleStarts(master, from, to, errors, excluded))
+        for (final start in _ruleStarts(master, from, to, errors))
           start.recurrenceKey: start,
       };
       for (final date in master.rdates) {
@@ -92,21 +91,12 @@ class _EventGroups {
   final masters = <_IcalEvent>[];
   final overrides = <String, List<_IcalEvent>>{};
 
-  _EventGroups.of(Iterable<_IcalEvent> events, List<ParseError> errors) {
-    final recurringUids = <String>{};
+  _EventGroups.of(Iterable<_IcalEvent> events) {
     for (final event in events) {
       final uid = event.uid;
       if (event.recurrenceId != null && uid != null && uid.isNotEmpty) {
         overrides.putIfAbsent(uid, () => []).add(event);
       } else if (event.hasRecurrenceSet) {
-        final problem = uid == null || uid.isEmpty
-            ? 'Missing UID for recurring event'
-            : recurringUids.add(uid)
-            ? null
-            : 'Duplicate recurring event UID';
-        if (problem != null) {
-          errors.add(ParseError.missingRange(problem, StackTrace.current));
-        }
         masters.add(event);
       } else {
         singles.add(event);

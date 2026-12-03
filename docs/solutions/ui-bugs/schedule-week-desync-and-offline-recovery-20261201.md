@@ -47,12 +47,7 @@ timetable when an additional timetable failed.
 - `CombinedScheduleSource` queries usable sources independently with a 45 s
   deadline when at least two can query. Results track incomplete source
   coverage alongside parser diagnostics. `ScheduleProvider` shows fresh
-  entries from healthy sources and cached entries from incomplete ones.
-  A bounded in-memory cache retains each source's last complete result
-  through rotating outages, including a complete empty result. An overlapping
-  successful refresh replaces only the part it covers, including overnight
-  events that cross into an adjacent window. When memory covers every failed
-  source, the fallback skips the database read.
+  entries from healthy sources and cached entries from failed ones.
 - Rapla can infer dates for a yearless response if all headers match the
   requested week. HTTP failures leave coverage incomplete without producing
   parser reports.

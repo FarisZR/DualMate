@@ -5,32 +5,24 @@ List<_IcalTime> _ruleStarts(
   DateTime from,
   DateTime to,
   List<ParseError> errors,
-  Set<(bool, int)> excluded,
 ) {
   final start = event.start;
   final rule = event.rrule;
   if (rule == null) return [start];
-  final rangeStart = from.subtract(event.recurrenceLookback);
-  final (rule: parsed, :until) = _RecurrenceRule.parse(rule, start);
+  final parsed = _RecurrenceRule.parse(rule, start);
   if (parsed == null) {
-    final outsideWindow =
-        start.instantMillis >= to.millisecondsSinceEpoch ||
-        (until != null &&
-            until.instantMillis <= rangeStart.millisecondsSinceEpoch);
-    final problem = ParseError.missingRange(
-      'Unsupported recurrence rule',
-      StackTrace.current,
+    errors.add(
+      ParseError.missingRange(
+        'Unsupported recurrence rule',
+        StackTrace.current,
+      ),
     );
-    errors.add(outsideWindow ? problem.outsideRequestedRange() : problem);
     return [start];
   }
   final expansion = parsed.expand(
     start,
-    rangeStart: rangeStart,
+    rangeStart: from.subtract(event.recurrenceLookback),
     rangeEnd: to,
-    overlapsWindow: (instance) =>
-        !excluded.contains(instance.recurrenceKey) &&
-        event.spansAt(instance, from: from, to: to).isNotEmpty,
   );
   if (!expansion.covered) {
     errors.add(
@@ -106,21 +98,19 @@ class _RecurrenceRule {
     required this.weekStart,
   });
 
-  /// An independently validated UNTIL bounds coverage even when some
-  /// recurrence parts cannot be expanded.
-  static ({_RecurrenceRule? rule, _IcalTime? until}) parse(
-    String rule,
-    _IcalTime start,
-  ) {
-    _IcalTime? until;
+  static _RecurrenceRule? parse(String rule, _IcalTime start) {
     try {
       final parts = _splitParts(rule);
-      if (parts['UNTIL'] case final raw?) {
-        until = _until(raw, start, hasCount: parts.containsKey('COUNT'));
-      }
-      return (rule: _fromParts(parts, until), until: until);
+      final until = parts['UNTIL'] == null
+          ? null
+          : _until(
+              parts['UNTIL']!,
+              start,
+              hasCount: parts.containsKey('COUNT'),
+            );
+      return _fromParts(parts, until);
     } on FormatException {
-      return (rule: null, until: until);
+      return null;
     }
   }
 
@@ -251,7 +241,6 @@ class _RecurrenceRule {
     _IcalTime start, {
     required DateTime rangeStart,
     required DateTime rangeEnd,
-    required bool Function(_IcalTime) overlapsWindow,
   }) {
     final instances = <_IcalTime>[];
     final firstInstant = rangeStart.millisecondsSinceEpoch;
@@ -269,9 +258,7 @@ class _RecurrenceRule {
 
     bool append(_IcalTime instance) {
       produced++;
-      if (instance.instantMillis < firstInstant || !overlapsWindow(instance)) {
-        return true;
-      }
+      if (instance.instantMillis < firstInstant) return true;
       if (instances.length == _maxOccurrences) return false;
       instances.add(instance);
       return true;

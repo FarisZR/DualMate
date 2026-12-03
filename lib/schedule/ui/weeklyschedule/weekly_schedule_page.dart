@@ -44,7 +44,8 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   late final PageController _weekPageController;
   late WeeklyScheduleViewModel viewModel;
   ClassReminderController? _reminderController;
-  VoidCallback? _dismissQueryFailure;
+  ScaffoldMessengerState? _queryFailureMessenger;
+  bool _hasQueryFailureSnackBar = false;
 
   bool _isApplyingWidgetPayload = false;
   bool _pagerInitialized = false;
@@ -78,8 +79,15 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     WidgetsBinding.instance.removeObserver(this);
     WidgetNavigationPayloadStore.instance.removeListener(_handleWidgetPayload);
     if (_didBindViewModel) viewModel.setQueryFailureCallback(null);
-    if (_dismissQueryFailure case final dismiss?) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => dismiss());
+    if (_hasQueryFailureSnackBar) {
+      final messenger = _queryFailureMessenger;
+      _hasQueryFailureSnackBar = false;
+      _queryFailureMessenger = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (messenger != null && messenger.mounted) {
+          messenger.removeCurrentSnackBar();
+        }
+      });
     }
     _weekPageController.dispose();
     super.dispose();
@@ -103,33 +111,18 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   }
 
   void _onQueryFailureChanged(DateTime? weekStart, String? url) {
-    _dismissQueryFailure?.call();
-    _dismissQueryFailure = null;
+    if (_hasQueryFailureSnackBar &&
+        (_queryFailureMessenger?.mounted ?? false)) {
+      _queryFailureMessenger!.removeCurrentSnackBar();
+    }
+    _hasQueryFailureSnackBar = false;
+    _queryFailureMessenger = null;
     if (!mounted || weekStart == null) return;
     final strings = L.of(context);
     final browserUrl = _browserUrlFor(url);
     final messenger = ScaffoldMessenger.of(context);
-    final key = GlobalKey();
-    var dismissed = false;
-    bool isCurrent() =>
-        !dismissed && mounted && viewModel.currentDateStart == weekStart;
-
-    void dismiss() {
-      dismissed = true;
-      if (messenger.mounted && key.currentContext != null) {
-        messenger.removeCurrentSnackBar();
-      }
-    }
-
     final controller = messenger.showSnackBar(
       SnackBar(
-        key: key,
-        // A queued snackbar can only be closed once it reaches the front.
-        onVisible: () {
-          if (dismissed) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => dismiss());
-          }
-        },
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -145,7 +138,9 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                 child: TextButton(
                   child: Text(strings.scheduleQueryFailedOpenInBrowser),
                   onPressed: () {
-                    if (!isCurrent()) return;
+                    if (!mounted || viewModel.currentDateStart != weekStart) {
+                      return;
+                    }
                     unawaited(
                       launchUrl(
                         browserUrl,
@@ -160,7 +155,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
         action: SnackBarAction(
           label: strings.scheduleRetry,
           onPressed: () {
-            if (isCurrent()) {
+            if (mounted && viewModel.currentDateStart == weekStart) {
               unawaited(viewModel.retryVisibleWeek());
             }
           },
@@ -169,10 +164,14 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
         persist: false,
       ),
     );
-    _dismissQueryFailure = dismiss;
+    _queryFailureMessenger = messenger;
+    _hasQueryFailureSnackBar = true;
     unawaited(
       controller.closed.then((_) {
-        if (_dismissQueryFailure == dismiss) _dismissQueryFailure = null;
+        if (_queryFailureMessenger == messenger) {
+          _hasQueryFailureSnackBar = false;
+          _queryFailureMessenger = null;
+        }
       }),
     );
   }
