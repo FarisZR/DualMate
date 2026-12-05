@@ -1,6 +1,7 @@
 ---
 title: 'dart format on a directory reformats many untouched files'
 severity: 'minor'
+issue: 'FarisZR/DualMate#157'
 ---
 
 ### Expected Behavior
