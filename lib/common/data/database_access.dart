@@ -32,6 +32,8 @@ class DatabaseAccess {
         path,
         options: OpenDatabaseOptions(
           version: SqlScripts.databaseMigrationScripts.length,
+          rollbackActiveTransactionOnOpen: false,
+          onConfigure: (db) => db.rawQuery('PRAGMA busy_timeout = 5000'),
           onCreate: (db, version) => _migrate(db, 0, version),
           onUpgrade: _migrate,
         ),

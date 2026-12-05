@@ -10,9 +10,11 @@ features: [dualis, android-background, sentry]
   requests can retry. A response from a superseded session is treated as
   cancelled. Logout clears local authentication even when the server refuses
   to revoke the session.
-- SQLite open and transaction entry retry transient busy errors with four
-  delays totalling 750 ms. A failed transaction callback rolls back without
-  replaying its work.
+- SQLite enables Android WAL mode (`com.tekartik.sqflite.wal_enabled`), sets
+  `PRAGMA busy_timeout = 5000` on both Flutter and Android widget connections,
+  disables `rollbackActiveTransactionOnOpen` for multi-engine opens, and still
+  retries transient busy errors on open and transaction entry without replaying
+  a failed transaction body.
 - The Android SharedPreferences dependency supports registration from multiple
   Flutter engines, including the engine that runs background workers.
 - Local release builds report to the Sentry QA environment by default.

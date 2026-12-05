@@ -1,8 +1,53 @@
+import 'dart:io';
+
 import 'package:dualmate/common/data/database_access.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
+  test(
+    'open configures busy_timeout and preserves active transactions',
+    () async {
+      sqfliteFfiInit();
+      final dir = await Directory.systemTemp.createTemp('dualmate_db_test_');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = '${dir.path}/Database.db';
+
+      final db = await DatabaseAccess.open(path, factory: databaseFactoryFfi);
+      addTearDown(db.close);
+
+      final timeout = await db.rawQuery('PRAGMA busy_timeout');
+      expect(timeout.single.values.single, 5000);
+      expect((db as dynamic).options?.rollbackActiveTransactionOnOpen, isFalse);
+    },
+  );
+
+  test(
+    'transaction waits for another SQLite connection to release its lock',
+    () async {
+      sqfliteFfiInit();
+      final dir = await Directory.systemTemp.createTemp('dualmate_db_lock_');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = '${dir.path}/Database.db';
+
+      final db = await DatabaseAccess.open(path, factory: databaseFactoryFfi);
+      addTearDown(db.close);
+      final holder = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(singleInstance: false),
+      );
+      addTearDown(holder.close);
+
+      await holder.execute('BEGIN IMMEDIATE');
+      final access = DatabaseAccess(database: db);
+      final pending = access.transaction((tx) => tx.query('TimetableSources'));
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      await holder.execute('COMMIT');
+
+      expect(await pending, isEmpty);
+    },
+  );
+
   test('a busy database open can be retried', () async {
     final db = _BusyDatabase();
     final factory = _BusyFactory(db);
