@@ -7,6 +7,7 @@ import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/combined_schedule_source.dart';
 import 'package:dualmate/schedule/service/invalid_schedule_source.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
+import 'package:dualmate/common/logging/diagnostic_exception_filter.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -140,6 +141,34 @@ void main() {
       throwsA(isA<ScheduleQueryFailedException>()),
     );
   });
+
+  test(
+    'all sources timing out fails as an expected external schedule failure',
+    () {
+      fakeAsync((async) {
+        final first = _WaitingSource();
+        final second = _WaitingSource();
+        final combined = CombinedScheduleSource({'b4': first, 'b6': second});
+        Object? error;
+        unawaited(
+          combined
+              .querySchedule(
+                DateTime(2026),
+                DateTime(2027),
+                CancellationToken(),
+              )
+              .then<void>((_) {}, onError: (Object e) => error = e),
+        );
+
+        async.elapse(const Duration(seconds: 46));
+
+        expect(error, isA<ScheduleQueryFailedException>());
+        expect(shouldSuppressDiagnosticsException(error!), isTrue);
+        expect(first.cancelled, isTrue);
+        expect(second.cancelled, isTrue);
+      });
+    },
+  );
 }
 
 class _WaitingSource implements ScheduleSource {

@@ -17,5 +17,12 @@ features: [dualis, android-background, sentry]
   a failed transaction body.
 - The Android SharedPreferences dependency supports registration from multiple
   Flutter engines, including the engine that runs background workers.
+- `ScheduleNowWidget.onUpdate` updates `RemoteViews` immediately on the main
+  thread and offloads the SQLite read for alarm scheduling via `goAsync()` to a
+  background thread to avoid background ANRs (`DUALMATE-1V`).
+- `CombinedScheduleSource` wraps per-source 45 s timeouts in
+  `ScheduleQueryFailedException(ServiceRequestFailed(...))` so all-source
+  timeouts follow offline recovery instead of reporting unhandled timeouts to
+  Sentry (`DUALMATE-25`).
 - Local release builds report to the Sentry QA environment by default.
   An explicit `SENTRY_ENVIRONMENT` takes precedence.

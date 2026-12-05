@@ -21,6 +21,8 @@ import com.fariszr.dualmate.widget.WidgetHelper
 import org.threeten.bp.LocalDate
 import org.threeten.bp.Instant
 import com.fariszr.dualmate.widget.startOfDayMillis
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 class ScheduleNowWidget : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(
@@ -34,13 +36,20 @@ class ScheduleNowWidget : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        val entriesForDay = ScheduleProvider(context).queryScheduleEntriesForDay(LocalDate.now())
-
         for (appWidgetId in appWidgetIds) {
             updateAppWidget(context, appWidgetManager, appWidgetId)
         }
 
-        scheduleWidgetUpdate(context, entriesForDay)
+        val appContext = context.applicationContext
+        val pendingResult = goAsync()
+        runAsyncUpdate(
+            executor = backgroundExecutor,
+            work = {
+                val entriesForDay = ScheduleProvider(appContext).queryScheduleEntriesForDay(LocalDate.now())
+                scheduleWidgetUpdate(appContext, entriesForDay)
+            },
+            onFinished = { pendingResult?.finish() }
+        )
     }
 
     override fun onDisabled(context: Context) {
@@ -94,6 +103,34 @@ class ScheduleNowWidget : AppWidgetProvider() {
 
 
     companion object {
+        private val backgroundExecutor: Executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "dualmate-schedule-widget").apply { isDaemon = true }
+        }
+
+        internal fun runAsyncUpdate(
+            executor: Executor,
+            work: () -> Unit,
+            onFinished: () -> Unit,
+            onError: (Exception) -> Unit = { error ->
+                Log.w("ScheduleNowWidget", "Async widget alarm scheduling failed", error)
+            }
+        ) {
+            try {
+                executor.execute {
+                    try {
+                        work()
+                    } catch (error: Exception) {
+                        onError(error)
+                    } finally {
+                        onFinished()
+                    }
+                }
+            } catch (error: RuntimeException) {
+                onFinished()
+                throw error
+            }
+        }
+
         private fun pendingIntentFlags(): Int {
             var flags = PendingIntent.FLAG_UPDATE_CURRENT
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

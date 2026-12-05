@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -106,9 +104,8 @@ class CombinedScheduleSource implements ScheduleSource {
           _perSourceTimeout,
           onTimeout: () {
             if (!token.isCancelled()) token.cancel();
-            throw TimeoutException(
-              'Timetable did not respond',
-              _perSourceTimeout,
+            throw ScheduleQueryFailedException(
+              ServiceRequestFailed('Timetable did not respond'),
             );
           },
         );
