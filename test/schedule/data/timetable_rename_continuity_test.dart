@@ -191,7 +191,9 @@ void main() {
     final diffs = <ScheduleDiff>[];
     final autoKeptEvents = <List<AutoAppliedTimetableRename>>[];
     provider.addScheduleEntryChangedCallback((diff, _) async => diffs.add(diff));
-    provider.addAutoKeptRenamesCallback(autoKeptEvents.add);
+    provider.addRenamesCallback((kept) {
+      if (kept.isNotEmpty) autoKeptEvents.add(kept);
+    });
 
     final first = await sync([entry('Klausur Netztechnik  KA-TINF25B6')]);
     expect(first.schedule.entries.map((e) => e.title), ['Klausur Netztechnik  KA-TINF25B6']);
@@ -303,7 +305,7 @@ void main() {
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
     var notified = 0;
-    provider.addPendingRenamesChangedCallback(() => notified++);
+    provider.addRenamesCallback((_) => notified++);
     await sync(const []);
     expect(notified, 1);
     expect(await provider.loadPendingRenames(), isEmpty);
@@ -324,7 +326,7 @@ void main() {
     ]);
 
     final autoKept = <AutoAppliedTimetableRename>[];
-    provider.addAutoKeptRenamesCallback(autoKept.addAll);
+    provider.addRenamesCallback(autoKept.addAll);
     await sync([
       entry('Klausur Netztechnik', start: monStart),
       entry('Klausur Netztechnik  KA-TINF25B6', start: wedStart),
@@ -337,7 +339,7 @@ void main() {
     );
 
     final secondAutoKept = <AutoAppliedTimetableRename>[];
-    provider.addAutoKeptRenamesCallback(secondAutoKept.addAll);
+    provider.addRenamesCallback(secondAutoKept.addAll);
     await sync([
       entry('Klausur Netztechnik', start: monStart),
       entry('Klausur Netztechnik', start: wedStart),

@@ -2,6 +2,7 @@ import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
+import 'package:dualmate/schedule/business/schedule_rename_reconciler.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
@@ -139,9 +140,13 @@ class _Timetables implements TimetableRepository {
     DateTime a,
     DateTime b,
     int r,
-  ) async => PreviousScheduleWindow(
+  ) async => (
     schedule: Schedule(),
     coverage: <ScheduleQueryInformation>[],
+    previousSources: const <TimetableConfiguration>[],
+    currentSources: const <TimetableConfiguration>[],
+    reconciliation: const ScheduleRenameReconciliationResult(),
+    pendingRenamesChanged: false,
   );
   @override
   Future<List<PendingTimetableRename>> loadPendingRenames() async => const [];

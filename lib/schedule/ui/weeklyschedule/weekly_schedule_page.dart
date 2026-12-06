@@ -335,7 +335,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       () => unawaited(
         _runRenameAction(
           'undo auto-kept rename',
-          () => viewModel.revertAutoKeptRenames(renames),
+          () => viewModel.scheduleProvider.revertAutoKeptRenames(renames),
           sync: true,
         ),
       ),
@@ -518,13 +518,14 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                                   now: model.now,
                                   onAccept: (rename) => _runRenameAction(
                                     'accept pending rename',
-                                    () => viewModel.acceptPendingRename(rename),
+                                    () => viewModel.scheduleProvider
+                                        .acceptPendingRename(rename),
                                     sync: true,
                                   ),
                                   onDismiss: (rename) => _runRenameAction(
                                     'dismiss pending rename',
-                                    () =>
-                                        viewModel.dismissPendingRename(rename),
+                                    () => viewModel.scheduleProvider
+                                        .dismissPendingRename(rename),
                                   ),
                                 );
                               },

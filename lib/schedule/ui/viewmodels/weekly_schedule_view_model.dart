@@ -63,7 +63,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   bool get hasQueryErrors => _hasQueryErrors;
 
   VoidCallback? _queryFailedCallback;
-  AutoKeptRenamesCallback? _autoKeptRenamesCallback;
+  ScheduleRenamesCallback? _autoKeptRenamesCallback;
   List<PendingTimetableRename> pendingRenames = const [];
   int _pendingRenamesRequestId = 0;
 
@@ -171,10 +171,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     scheduleSourceProvider.addDidChangeScheduleSourceCallback(
       _onDidChangeScheduleSource,
     );
-    scheduleProvider.addPendingRenamesChangedCallback(
-      _handlePendingRenamesChanged,
-    );
-    scheduleProvider.addAutoKeptRenamesCallback(_handleAutoKeptRenames);
+    scheduleProvider.addRenamesCallback(_handleRenamesEvent);
     try {
       await _initViewModel();
     } catch (error, trace) {
@@ -1362,10 +1359,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       scheduleSourceProvider.removeDidChangeScheduleSourceCallback(
         _onDidChangeScheduleSource,
       );
-      scheduleProvider.removePendingRenamesChangedCallback(
-        _handlePendingRenamesChanged,
-      );
-      scheduleProvider.removeAutoKeptRenamesCallback(_handleAutoKeptRenames);
+      scheduleProvider.removeRenamesCallback(_handleRenamesEvent);
     }
 
     _updateMutex.cancel();
@@ -1387,28 +1381,14 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _queryFailedCallback = callback;
   }
 
-  void setAutoKeptRenamesCallback(AutoKeptRenamesCallback? callback) =>
+  void setAutoKeptRenamesCallback(ScheduleRenamesCallback? callback) =>
       _autoKeptRenamesCallback = callback;
 
-  Future<void> acceptPendingRename(PendingTimetableRename rename) =>
-      scheduleProvider.acceptPendingRename(rename);
-
-  Future<void> dismissPendingRename(PendingTimetableRename rename) =>
-      scheduleProvider.dismissPendingRename(rename);
-
-  Future<void> revertAutoKeptRenames(
-    List<AutoAppliedTimetableRename> renames,
-  ) => scheduleProvider.revertAutoKeptRenames(renames);
-
-  void _handlePendingRenamesChanged() {
+  void _handleRenamesEvent(List<AutoAppliedTimetableRename> autoKept) {
+    if (_isDisposed) return;
     _memoryWeekCache.clear();
+    if (autoKept.isNotEmpty) _autoKeptRenamesCallback?.call(autoKept);
     unawaited(_reloadPendingRenames());
-  }
-
-  void _handleAutoKeptRenames(List<AutoAppliedTimetableRename> renames) {
-    if (_isDisposed || renames.isEmpty) return;
-    _memoryWeekCache.clear();
-    _autoKeptRenamesCallback?.call(renames);
   }
 
   Future<void> _reloadPendingRenames() async {

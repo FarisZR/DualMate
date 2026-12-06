@@ -17,23 +17,14 @@ import 'package:dualmate/schedule/data/schedule_entry_entity.dart';
 import 'package:dualmate/schedule/reminders/canonical_class_name.dart';
 import 'package:dualmate/schedule/reminders/class_reminder.dart';
 
-class PreviousScheduleWindow {
-  final Schedule schedule;
-  final List<ScheduleQueryInformation> coverage;
-  final List<TimetableConfiguration> previousSources;
-  final List<TimetableConfiguration> currentSources;
-  final ScheduleRenameReconciliationResult reconciliation;
-  final bool pendingRenamesChanged;
-
-  const PreviousScheduleWindow({
-    required this.schedule,
-    required this.coverage,
-    this.previousSources = const [],
-    this.currentSources = const [],
-    this.reconciliation = const ScheduleRenameReconciliationResult(),
-    this.pendingRenamesChanged = false,
-  });
-}
+typedef PreviousScheduleWindow = ({
+  Schedule schedule,
+  List<ScheduleQueryInformation> coverage,
+  List<TimetableConfiguration> previousSources,
+  List<TimetableConfiguration> currentSources,
+  ScheduleRenameReconciliationResult reconciliation,
+  bool pendingRenamesChanged,
+});
 
 class TimetableSnapshot {
   final List<TimetableConfiguration> sources;
@@ -153,12 +144,14 @@ class TimetableRepository {
           : await _loadSourcesTx(tx);
 
       return (
-        schedule: previousSchedule,
-        coverage: coverage.map(ScheduleQueryInformationEntity.decode).toList(),
-        previousSources: previousSources,
-        currentSources: currentSources,
-        reconciliation: reconciliation,
-        pendingRenamesChanged: !reconciliation.isEmpty || prunedCount > 0,
+        window: (
+          schedule: previousSchedule,
+          coverage: coverage.map(ScheduleQueryInformationEntity.decode).toList(),
+          previousSources: previousSources,
+          currentSources: currentSources,
+          reconciliation: reconciliation,
+          pendingRenamesChanged: !reconciliation.isEmpty || prunedCount > 0,
+        ),
         insertedIds: changes
             .skip(1)
             .take(schedule.entries.length)
@@ -169,14 +162,7 @@ class TimetableRepository {
     for (var index = 0; index < schedule.entries.length; index++) {
       schedule.entries[index].id = result.insertedIds[index];
     }
-    return PreviousScheduleWindow(
-      schedule: result.schedule,
-      coverage: result.coverage,
-      previousSources: result.previousSources,
-      currentSources: result.currentSources,
-      reconciliation: result.reconciliation,
-      pendingRenamesChanged: result.pendingRenamesChanged,
-    );
+    return result.window;
   }
 
   Future<int> clearSchedule() async {
@@ -331,13 +317,15 @@ class TimetableRepository {
     );
     if (existing.isEmpty) return const [];
     return database.transaction((tx) async {
-      await _prunePendingRenamesTx(tx);
-      final rows = await tx.query(
-        'PendingTimetableRenames',
-        where: 'status=?',
-        whereArgs: [PendingTimetableRename.statusPending],
-        orderBy: 'candidateStart ASC, createdAt ASC',
-      );
+      final pruned = await _prunePendingRenamesTx(tx);
+      final rows = pruned == 0
+          ? existing
+          : await tx.query(
+              'PendingTimetableRenames',
+              where: 'status=?',
+              whereArgs: [PendingTimetableRename.statusPending],
+              orderBy: 'candidateStart ASC, createdAt ASC',
+            );
       return rows.map(PendingTimetableRename.fromRow).toList();
     });
   }
@@ -360,7 +348,8 @@ class TimetableRepository {
         whereArgs: pendingArgs,
         limit: 1,
       )).isNotEmpty;
-      final candidateExists = pendingExists &&
+      final candidateExists =
+          pendingExists &&
           (await tx.query(
             ScheduleEntryEntity.tableName(),
             columns: ['id'],
@@ -401,23 +390,15 @@ class TimetableRepository {
   ) async {
     if (renames.isEmpty) return;
     await _ensureMigrated();
-    final now = DateTime.now();
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     await database.transaction((tx) async {
       for (final rename in renames) {
         if (!rename.included ||
             !await _isWhitelistSourceTx(tx, rename.sourceIdentity)) {
           continue;
         }
-        await tx.delete(
-          'TimetableModuleSelections',
-          where: 'sourceIdentity=? AND title=?',
-          whereArgs: [rename.sourceIdentity, rename.newTitle],
-        );
-        await tx.insert('TimetableModuleSelections', {
-          'sourceIdentity': rename.sourceIdentity,
-          'title': rename.oldTitle,
-          'selected': 1,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        await _setSelectionTx(tx, rename.sourceIdentity, rename.oldTitle, 1);
+        await _deleteSelectionTx(tx, rename.sourceIdentity, rename.newTitle);
         await _migrateReminderRulesTx(
           tx,
           sourceIdentity: rename.sourceIdentity,
@@ -425,22 +406,40 @@ class TimetableRepository {
           newTitle: rename.oldTitle,
           removeOldRule: true,
         );
-        await tx.insert(
-          'PendingTimetableRenames',
-          PendingTimetableRename(
-            sourceIdentity: rename.sourceIdentity,
-            oldTitle: rename.oldTitle,
-            newTitle: rename.newTitle,
-            candidateStart: now,
-            candidateEnd: now,
-            createdAt: now,
-          ).toRow(status: PendingTimetableRename.statusDismissed),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        await tx.insert('PendingTimetableRenames', {
+          'sourceIdentity': rename.sourceIdentity,
+          'oldTitle': rename.oldTitle,
+          'newTitle': rename.newTitle,
+          'candidateStart': nowMs,
+          'candidateEnd': nowMs,
+          'status': PendingTimetableRename.statusDismissed,
+          'createdAt': nowMs,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       await _incrementRevision(tx);
     });
   }
+
+  Future<void> _setSelectionTx(
+    DatabaseExecutor tx,
+    String sourceId,
+    String title,
+    int selected,
+  ) => tx.insert('TimetableModuleSelections', {
+    'sourceIdentity': sourceId,
+    'title': title,
+    'selected': selected,
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+  Future<int> _deleteSelectionTx(
+    DatabaseExecutor tx,
+    String sourceId,
+    String title,
+  ) => tx.delete(
+    'TimetableModuleSelections',
+    where: 'sourceIdentity=? AND title=?',
+    whereArgs: [sourceId, title],
+  );
 
   Future<bool> _isWhitelistSourceTx(DatabaseExecutor tx, String id) async =>
       (await tx.query(
@@ -458,11 +457,7 @@ class TimetableRepository {
     required String newTitle,
     required int selected,
   }) async {
-    await tx.insert('TimetableModuleSelections', {
-      'sourceIdentity': sourceIdentity,
-      'title': newTitle,
-      'selected': selected,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await _setSelectionTx(tx, sourceIdentity, newTitle, selected);
     final hasOldEntries = (await tx.query(
       ScheduleEntryEntity.tableName(),
       columns: ['id'],
@@ -470,23 +465,20 @@ class TimetableRepository {
       whereArgs: [sourceIdentity, oldTitle],
       limit: 1,
     )).isNotEmpty;
-    if (!hasOldEntries) {
-      await tx.delete(
-        'TimetableModuleSelections',
-        where: 'sourceIdentity=? AND title=?',
-        whereArgs: [sourceIdentity, oldTitle],
-      );
-    }
+    if (!hasOldEntries) await _deleteSelectionTx(tx, sourceIdentity, oldTitle);
     if (selected == 1) {
       final oldCanonical = CanonicalClassName.fromTitle(oldTitle);
-      final keepOldRule = hasOldEntries ||
+      final keepOldRule =
+          hasOldEntries ||
           (await tx.query(
             'TimetableModuleSelections',
             columns: ['title'],
             where: 'sourceIdentity=? AND selected=1 AND title!=?',
             whereArgs: [sourceIdentity, newTitle],
           )).any(
-            (r) => CanonicalClassName.fromTitle(r['title'] as String) == oldCanonical,
+            (r) =>
+                CanonicalClassName.fromTitle(r['title'] as String) ==
+                oldCanonical,
           );
       await _migrateReminderRulesTx(
         tx,

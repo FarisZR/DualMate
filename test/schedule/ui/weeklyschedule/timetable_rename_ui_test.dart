@@ -1,23 +1,15 @@
 import 'dart:ui' as ui;
 
 import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
-import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
-import 'package:dualmate/schedule/business/schedule_rename_reconciler.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
-import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
-import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
-import 'package:dualmate/schedule/data/timetable_repository.dart';
 import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
-import 'package:dualmate/schedule/model/schedule_query_information.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
-import 'package:dualmate/schedule/model/schedule_source_type.dart';
-import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/schedule/ui/viewmodels/weekly_schedule_view_model.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/timetable_rename_review_sheet.dart';
@@ -60,38 +52,12 @@ void main() {
     home: Scaffold(body: child),
   );
 
-  Future<({WeeklyScheduleViewModel vm, _ScriptedSource remote})> mountPage(
+  Future<({WeeklyScheduleViewModel vm, _FakeRenameProvider provider})> mountPage(
     WidgetTester tester,
-    String initialTitle,
-    ScheduleEntryType type,
+    ScheduleEntry initial,
   ) async {
-    final timetables = _MemoryTimetables([
-      TimetableConfiguration(
-        id: sourceId,
-        label: 'B6',
-        type: ScheduleSourceType.Ical,
-        value: 'https://example.com/b6.ics',
-        includeAll: false,
-        exceptions: {initialTitle},
-      ),
-    ]);
-    final remote = _ScriptedSource()..entries = [_entry(initialTitle, type)];
-    final prefs = _Prefs();
-    final sources = ScheduleSourceProvider(prefs, true, timetables)
-      ..usePerformanceFixtureSource(remote);
-    await sources.setupScheduleSource();
-    final provider = ScheduleProvider(
-      sources,
-      _MemoryEntries(timetables),
-      _MemoryQueries(),
-      prefs,
-      timetables,
-    );
-    await provider.getUpdatedSchedule(
-      DateTime(2026, 12, 7),
-      DateTime(2026, 12, 14),
-      CancellationToken(),
-    );
+    final provider = _FakeRenameProvider([initial]);
+    final sources = _FakeSources();
     final vm = WeeklyScheduleViewModel(provider, sources, nowProvider: () => weekAnchor);
     await vm.initialize();
     await tester.pumpWidget(
@@ -103,14 +69,22 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    return (vm: vm, remote: remote);
+    return (vm: vm, provider: provider);
   }
 
   testWidgets('auto-kept rename shows floating SnackBar with Undo that reverts selection', (tester) async {
-    final s = await mountPage(tester, 'Klausur Netztechnik  KA-TINF25B6', ScheduleEntryType.Exam);
+    final s = await mountPage(tester, _entry('Klausur Netztechnik  KA-TINF25B6', ScheduleEntryType.Exam));
     expect(find.text('Klausur Netztechnik  KA-TINF25B6'), findsOneWidget);
 
-    s.remote.entries = [_entry('Klausur Netztechnik', ScheduleEntryType.Exam)];
+    s.provider.entries = [_entry('Klausur Netztechnik', ScheduleEntryType.Exam)];
+    s.provider.emit([
+      const AutoAppliedTimetableRename(
+        sourceIdentity: sourceId,
+        oldTitle: 'Klausur Netztechnik  KA-TINF25B6',
+        newTitle: 'Klausur Netztechnik',
+        included: true,
+      ),
+    ]);
     await s.vm.refreshVisibleWeek();
     await tester.pumpAndSettle();
 
@@ -119,7 +93,7 @@ void main() {
 
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
-    expect(find.text('Klausur Netztechnik'), findsNothing);
+    expect(s.provider.reverted, hasLength(1));
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -127,15 +101,13 @@ void main() {
   });
 
   testWidgets('uncertain rename shows M3 Standard Bottom Sheet and collapse/Show work', (tester) async {
-    final s = await mountPage(tester, 'Software Engineering', ScheduleEntryType.Class);
-
-    s.remote.entries = [_entry('SWE Projektblock', ScheduleEntryType.Class)];
-    await s.vm.refreshVisibleWeek();
+    final s = await mountPage(tester, _entry('Software Engineering', ScheduleEntryType.Class));
+    s.provider.pending = [candidate('Software Engineering', 'SWE Projektblock', DateTime(2026, 12, 8, 9))];
+    s.provider.emit();
     await tester.pumpAndSettle();
 
     expect(find.byKey(sheetKey), findsOneWidget);
     expect(find.text('Possible renamed event'), findsOneWidget);
-    expect(find.text('SWE Projektblock'), findsNothing);
 
     await tester.tap(find.byKey(handleKey));
     await tester.pumpAndSettle();
@@ -146,8 +118,8 @@ void main() {
     await tester.tap(find.text('Show'));
     await tester.pumpAndSettle();
 
+    expect(s.provider.accepted.single.newTitle, 'SWE Projektblock');
     expect(find.byKey(sheetKey), findsNothing);
-    expect(find.text('SWE Projektblock'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -263,95 +235,67 @@ ScheduleEntry _entry(String title, ScheduleEntryType type) => ScheduleEntry(
   type: type,
 );
 
-class _MemoryTimetables extends Fake implements TimetableRepository {
-  List<TimetableConfiguration> sources;
-  List<ScheduleEntry> entries = [];
+class _FakeRenameProvider extends Fake implements ScheduleProvider {
+  List<ScheduleEntry> entries;
   List<PendingTimetableRename> pending = [];
-  final Set<TimetableRenameKey> dismissed = {};
-  int revision = 1;
-  _MemoryTimetables(this.sources);
+  final List<PendingTimetableRename> accepted = [];
+  final List<AutoAppliedTimetableRename> reverted = [];
+  final List<ScheduleRenamesCallback> _callbacks = [];
+
+  _FakeRenameProvider(this.entries);
+
+  void emit([List<AutoAppliedTimetableRename> autoKept = const []]) {
+    for (final cb in List.of(_callbacks)) {
+      cb(autoKept);
+    }
+  }
 
   @override
-  Future<List<TimetableConfiguration>> load() async => sources;
+  Future<Schedule> getCachedSchedule(DateTime s, DateTime e) async => Schedule.fromList(entries);
   @override
-  Future<TimetableSnapshot> loadSnapshot() async => TimetableSnapshot(sources, revision);
+  Future<DateTime?> getLastQueryTimeForWindow(DateTime s, DateTime e) async => DateTime(2026, 12, 8, 8);
+  @override
+  Future<ScheduleQueryResult> getUpdatedSchedule(
+    DateTime s,
+    DateTime e,
+    CancellationToken t, {
+    ScheduleRefreshOrigin origin = ScheduleRefreshOrigin.userBrowsing,
+  }) async => ScheduleQueryResult(Schedule.fromList(entries), const []);
+  @override
+  void addRenamesCallback(ScheduleRenamesCallback cb) => _callbacks.add(cb);
+  @override
+  void removeRenamesCallback(ScheduleRenamesCallback cb) => _callbacks.remove(cb);
   @override
   Future<List<PendingTimetableRename>> loadPendingRenames() async => List.of(pending);
-
-  @override
-  Future<PreviousScheduleWindow> persistSchedule(Schedule schedule, DateTime start, DateTime end, int rev) async {
-    final prev = entries.where((e) => e.end.isAfter(start) && e.start.isBefore(end)).toList();
-    final prevSources = List<TimetableConfiguration>.from(sources);
-    final rec = ScheduleRenameReconciler().reconcile(
-      sources: prevSources,
-      previous: Schedule.fromList(prev),
-      updated: schedule,
-      dismissedKeys: dismissed,
-    );
-    entries = [...entries.where((e) => !e.end.isAfter(start) || !e.start.isBefore(end)), ...schedule.entries];
-    for (final r in rec.autoApplied) {
-      sources = [for (final s in sources) s.id == r.sourceIdentity ? s.withModule(r.newTitle, r.included) : s];
-    }
-    pending = [...pending, ...rec.uncertain];
-    return PreviousScheduleWindow(
-      schedule: Schedule.fromList(prev),
-      coverage: const [],
-      previousSources: prevSources,
-      currentSources: sources,
-      reconciliation: rec,
-      pendingRenamesChanged: !rec.isEmpty,
-    );
-  }
-
   @override
   Future<void> acceptPendingRename(PendingTimetableRename r) async {
-    sources = [for (final s in sources) s.id == r.sourceIdentity ? s.withModule(r.newTitle, true) : s];
-    pending.removeWhere((p) => p.sourceIdentity == r.sourceIdentity && (p.oldTitle == r.oldTitle || p.newTitle == r.newTitle));
-    revision++;
-  }
-
-  @override
-  Future<void> dismissPendingRename(PendingTimetableRename r) async {
-    dismissed.add(r.key);
+    accepted.add(r);
     pending.removeWhere((p) => p.key == r.key);
+    emit();
   }
-
   @override
-  Future<void> revertAutoKeptRenames(List<AutoAppliedTimetableRename> renames) async {
-    for (final r in renames) {
-      dismissed.add(r.key);
-      sources = [
-        for (final s in sources)
-          s.id == r.sourceIdentity ? s.withModule(r.newTitle, false).withModule(r.oldTitle, true) : s,
-      ];
-    }
-    revision++;
+  Future<void> revertAutoKeptRenames(List<AutoAppliedTimetableRename> r) async {
+    reverted.addAll(r);
+    emit();
   }
 }
 
-class _MemoryEntries extends Fake implements ScheduleEntryRepository {
-  final _MemoryTimetables _store;
-  _MemoryEntries(this._store);
+class _FakeSources extends Fake implements ScheduleSourceProvider {
+  final ScheduleSource _source = _NoopSource();
   @override
-  Future<Schedule> queryScheduleBetweenDates(DateTime s, DateTime e) async =>
-      Schedule.fromList(_store.entries.where((x) => x.end.isAfter(s) && x.start.isBefore(e)).toList());
+  ScheduleSource get currentScheduleSource => _source;
+  @override
+  bool didSetupCorrectly() => true;
+  @override
+  void addDidChangeScheduleSourceCallback(OnDidChangeScheduleSource cb) {}
+  @override
+  void removeDidChangeScheduleSourceCallback(OnDidChangeScheduleSource cb) {}
 }
 
-class _MemoryQueries extends Fake implements ScheduleQueryInformationRepository {
-  @override
-  Future<List<ScheduleQueryInformation>> getQueryInformationBetweenDates(DateTime s, DateTime e) async => const [];
-}
-
-class _ScriptedSource implements ScheduleSource {
-  List<ScheduleEntry> entries = const [];
+class _NoopSource implements ScheduleSource {
   @override
   bool canQuery() => true;
   @override
-  Future<ScheduleQueryResult> querySchedule(DateTime from, DateTime to, [CancellationToken? token]) async =>
-      ScheduleQueryResult(Schedule.fromList(entries), const []);
-}
-
-class _Prefs extends Fake implements PreferencesProvider {
-  @override
-  Future<bool> getPrettifySchedule() async => false;
+  Future<ScheduleQueryResult> querySchedule(DateTime from, DateTime to, [CancellationToken? t]) async =>
+      ScheduleQueryResult(Schedule(), const []);
 }

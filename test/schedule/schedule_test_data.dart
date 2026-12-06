@@ -71,13 +71,9 @@ class TestTimetables extends Fake implements TimetableRepository {
 
 mixin StubRenameScheduleProvider implements ScheduleProvider {
   @override
-  void addAutoKeptRenamesCallback(AutoKeptRenamesCallback callback) {}
+  void addRenamesCallback(ScheduleRenamesCallback cb) {}
   @override
-  void removeAutoKeptRenamesCallback(AutoKeptRenamesCallback callback) {}
-  @override
-  void addPendingRenamesChangedCallback(PendingRenamesChangedCallback cb) {}
-  @override
-  void removePendingRenamesChangedCallback(PendingRenamesChangedCallback cb) {}
+  void removeRenamesCallback(ScheduleRenamesCallback cb) {}
   @override
   Future<List<PendingTimetableRename>> loadPendingRenames() async => const [];
 }

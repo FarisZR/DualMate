@@ -36,11 +36,9 @@ typedef ScheduleEntryChangedCallback = Future<void> Function(
   ScheduleRefreshOrigin origin,
 );
 
-typedef AutoKeptRenamesCallback = void Function(
-  List<AutoAppliedTimetableRename> renames,
+typedef ScheduleRenamesCallback = void Function(
+  List<AutoAppliedTimetableRename> autoKept,
 );
-
-typedef PendingRenamesChangedCallback = void Function();
 
 enum ScheduleRefreshOrigin {
   userBrowsing,
@@ -68,10 +66,8 @@ class ScheduleProvider {
 
   final List<ScheduleEntryChangedCallback> _scheduleEntryChangedCallbacks =
       <ScheduleEntryChangedCallback>[];
-  final List<AutoKeptRenamesCallback> _autoKeptRenamesCallbacks =
-      <AutoKeptRenamesCallback>[];
-  final List<PendingRenamesChangedCallback> _pendingRenamesChangedCallbacks =
-      <PendingRenamesChangedCallback>[];
+  final List<ScheduleRenamesCallback> _renamesCallbacks =
+      <ScheduleRenamesCallback>[];
 
   final _cachedSchedulesByWindow =
       LinkedHashMap<({int start, int end}), Schedule>();
@@ -294,20 +290,13 @@ class ScheduleProvider {
         await c(schedule, start, end);
       }
 
-      if (reconciliation.autoKept.isNotEmpty &&
-          origin != ScheduleRefreshOrigin.backgroundPeriodic) {
-        final autoKept = List<AutoAppliedTimetableRename>.unmodifiable(
-          reconciliation.autoKept,
-        );
-        for (final callback in List<AutoKeptRenamesCallback>.from(
-          _autoKeptRenamesCallbacks,
-        )) {
-          callback(autoKept);
-        }
-      }
-
-      if (pendingRenamesChanged) {
-        _notifyPendingRenamesChanged();
+      final autoKept = origin == ScheduleRefreshOrigin.backgroundPeriodic
+          ? const <AutoAppliedTimetableRename>[]
+          : List<AutoAppliedTimetableRename>.unmodifiable(
+              reconciliation.autoKept,
+            );
+      if (autoKept.isNotEmpty || pendingRenamesChanged) {
+        _notifyRenames(autoKept);
       }
 
       updatedSchedule = ScheduleQueryResult(schedule, updatedSchedule.errors);
@@ -380,43 +369,42 @@ class ScheduleProvider {
     _scheduleEntryChangedCallbacks.add(callback);
   }
 
-  void addAutoKeptRenamesCallback(AutoKeptRenamesCallback cb) =>
-      _autoKeptRenamesCallbacks.add(cb);
+  void addRenamesCallback(ScheduleRenamesCallback cb) =>
+      _renamesCallbacks.add(cb);
 
-  void removeAutoKeptRenamesCallback(AutoKeptRenamesCallback cb) =>
-      _autoKeptRenamesCallbacks.remove(cb);
-
-  void addPendingRenamesChangedCallback(PendingRenamesChangedCallback cb) =>
-      _pendingRenamesChangedCallbacks.add(cb);
-
-  void removePendingRenamesChangedCallback(PendingRenamesChangedCallback cb) =>
-      _pendingRenamesChangedCallbacks.remove(cb);
+  void removeRenamesCallback(ScheduleRenamesCallback cb) =>
+      _renamesCallbacks.remove(cb);
 
   Future<List<PendingTimetableRename>> loadPendingRenames() =>
       _timetables.loadPendingRenames();
 
   Future<void> acceptPendingRename(PendingTimetableRename rename) async {
-    await _scheduleSource.acceptPendingRename(rename);
-    _notifyPendingRenamesChanged();
+    await _scheduleSource.applyRenameMutation(
+      () => _timetables.acceptPendingRename(rename),
+    );
+    _notifyRenames();
   }
 
   Future<void> dismissPendingRename(PendingTimetableRename rename) async {
-    await _scheduleSource.dismissPendingRename(rename);
-    _notifyPendingRenamesChanged();
+    await _timetables.dismissPendingRename(rename);
+    _notifyRenames();
   }
 
   Future<void> revertAutoKeptRenames(
     List<AutoAppliedTimetableRename> renames,
   ) async {
-    await _scheduleSource.revertAutoKeptRenames(renames);
-    _notifyPendingRenamesChanged();
+    if (renames.isEmpty) return;
+    await _scheduleSource.applyRenameMutation(
+      () => _timetables.revertAutoKeptRenames(renames),
+    );
+    _notifyRenames();
   }
 
-  void _notifyPendingRenamesChanged() {
-    for (final cb in List<PendingRenamesChangedCallback>.from(
-      _pendingRenamesChangedCallbacks,
-    )) {
-      cb();
+  void _notifyRenames([
+    List<AutoAppliedTimetableRename> autoKept = const [],
+  ]) {
+    for (final cb in List<ScheduleRenamesCallback>.from(_renamesCallbacks)) {
+      cb(autoKept);
     }
   }
 
