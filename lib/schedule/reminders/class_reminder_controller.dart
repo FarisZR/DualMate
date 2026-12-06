@@ -379,11 +379,18 @@ class ClassReminderController extends ChangeNotifier {
         'coalescedRequestCount': request.coalescedRequestCount,
       },
       action: (task) async {
+        final pending = await _scheduleProvider.loadPendingRenames();
+        final protectedTitles = {
+          for (final rename in pending)
+            if (rename.sourceIdentity == request.sourceIdentity)
+              CanonicalClassName.fromTitle(rename.oldTitle),
+        };
         final result = await _coordinator.reconcile(
           schedule: request.schedule,
           start: request.start,
           end: request.end,
           sourceIdentity: request.sourceIdentity,
+          protectedCanonicalTitles: protectedTitles,
         );
         task.setData('scheduleEntriesExamined', result.scheduleEntriesExamined);
         task.setData('reminderRulesLoaded', result.reminderRulesLoaded);

@@ -6,6 +6,7 @@ import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
+import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_information.dart';
@@ -138,7 +139,12 @@ class _Timetables implements TimetableRepository {
     DateTime a,
     DateTime b,
     int r,
-  ) async => (schedule: Schedule(), coverage: <ScheduleQueryInformation>[]);
+  ) async => PreviousScheduleWindow(
+    schedule: Schedule(),
+    coverage: <ScheduleQueryInformation>[],
+  );
+  @override
+  Future<List<PendingTimetableRename>> loadPendingRenames() async => const [];
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }

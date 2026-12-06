@@ -19,6 +19,7 @@ class TimetableCustomizationViewModel extends ChangeNotifier {
   final NotificationApi? notifications;
   List<TimetableConfiguration> sources = [];
   Map<String, List<String>> modules = {};
+  Map<String, Set<String>> activeModules = {};
   final Map<String, Schedule> _previews = {};
   final CancellationToken _token = CancellationToken();
   Credentials _savedDualisCredentials = Credentials('', '');
@@ -52,6 +53,10 @@ class TimetableCustomizationViewModel extends ChangeNotifier {
     try {
       sources = await repository.load();
       modules = await repository.moduleNames();
+      activeModules = {
+        for (final source in sources)
+          source.id: Set<String>.from(modules[source.id] ?? const []),
+      };
       _savedDualisCredentials = await repository.preferences
           .loadDualisCredentials();
       for (final source in sources) {
@@ -65,6 +70,12 @@ class TimetableCustomizationViewModel extends ChangeNotifier {
     }
     loading = false;
     _notify();
+  }
+
+  bool isModuleInSchedule(String sourceId, String title) {
+    final active = activeModules[sourceId];
+    if (active == null) return true;
+    return active.contains(title);
   }
 
   void toggle(TimetableConfiguration source, String title, bool selected) {
@@ -110,9 +121,9 @@ class TimetableCustomizationViewModel extends ChangeNotifier {
     );
     _token.throwIfCancelled();
     _previews[source.id] = result;
+    activeModules[source.id] = result.entries.map((e) => e.title).toSet();
     modules[source.id] = {
-      ...?modules[source.id],
-      ...result.entries.map((e) => e.title),
+      ...activeModules[source.id]!,
       ...source.exceptions,
     }.toList()..sort();
     _notify();

@@ -11,6 +11,7 @@ import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
+import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -62,6 +63,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   bool get hasQueryErrors => _hasQueryErrors;
 
   VoidCallback? _queryFailedCallback;
+  AutoKeptRenamesCallback? _autoKeptRenamesCallback;
+  List<PendingTimetableRename> pendingRenames = const [];
+  int _pendingRenamesRequestId = 0;
 
   bool updateFailed = false;
   bool initializeFailed = false;
@@ -167,6 +171,10 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     scheduleSourceProvider.addDidChangeScheduleSourceCallback(
       _onDidChangeScheduleSource,
     );
+    scheduleProvider.addPendingRenamesChangedCallback(
+      _handlePendingRenamesChanged,
+    );
+    scheduleProvider.addAutoKeptRenamesCallback(_handleAutoKeptRenames);
     try {
       await _initViewModel();
     } catch (error, trace) {
@@ -233,6 +241,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
             currentDateEnd,
           );
           _lastCachedSchedule = cachedSchedule;
+          unawaited(_reloadPendingRenames());
           _scheduleInitialRefresh();
           ensureUpdateNowTimerRunning();
           _ensureWindowRefreshTimer();
@@ -319,9 +328,12 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       _hasQueryErrors = false;
       isUpdating = false;
       updateFailed = false;
+      pendingRenames = const [];
+      notifyIfMounted('pendingRenames');
       _setSchedule(null, currentDateStart, currentDateEnd);
       return;
     }
+    unawaited(_reloadPendingRenames());
     try {
       await _openWeekFromCache(currentDateStart, currentDateEnd, reload: true);
       if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
@@ -1345,9 +1357,15 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   void dispose() {
     _isDisposed = true;
 
-    scheduleSourceProvider.removeDidChangeScheduleSourceCallback(
-      _onDidChangeScheduleSource,
-    );
+    if (_initialized) {
+      scheduleSourceProvider.removeDidChangeScheduleSourceCallback(
+        _onDidChangeScheduleSource,
+      );
+      scheduleProvider.removePendingRenamesChangedCallback(
+        _handlePendingRenamesChanged,
+      );
+      scheduleProvider.removeAutoKeptRenamesCallback(_handleAutoKeptRenames);
+    }
 
     _updateMutex.cancel();
 
@@ -1366,6 +1384,64 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
   void setQueryFailedCallback(VoidCallback callback) {
     _queryFailedCallback = callback;
+  }
+
+  void setAutoKeptRenamesCallback(AutoKeptRenamesCallback? callback) {
+    _autoKeptRenamesCallback = callback;
+  }
+
+  Future<void> acceptPendingRename(PendingTimetableRename rename) async {
+    await scheduleProvider.acceptPendingRename(rename);
+  }
+
+  Future<void> dismissPendingRename(PendingTimetableRename rename) async {
+    await scheduleProvider.dismissPendingRename(rename);
+  }
+
+  Future<void> revertAutoKeptRenames(
+    List<AutoAppliedTimetableRename> renames,
+  ) async {
+    await scheduleProvider.revertAutoKeptRenames(renames);
+  }
+
+  void _handlePendingRenamesChanged() {
+    unawaited(_reloadPendingRenames());
+  }
+
+  void _handleAutoKeptRenames(List<AutoAppliedTimetableRename> renames) {
+    if (_isDisposed || renames.isEmpty) return;
+    final currentKey = _windowKey(currentDateStart, currentDateEnd);
+    _memoryWeekCache.removeWhere((key, _) => key != currentKey);
+    _autoKeptRenamesCallback?.call(renames);
+  }
+
+  Future<void> _reloadPendingRenames() async {
+    if (_isDisposed) return;
+    final requestId = ++_pendingRenamesRequestId;
+    try {
+      final loaded = await scheduleProvider.loadPendingRenames();
+      if (_isDisposed || requestId != _pendingRenamesRequestId) return;
+      if (_samePendingRenames(pendingRenames, loaded)) return;
+      pendingRenames = List<PendingTimetableRename>.unmodifiable(loaded);
+      notifyIfMounted('pendingRenames');
+    } catch (error, trace) {
+      _debugScheduleError('Failed to load pending renames', error, trace);
+    }
+  }
+
+  bool _samePendingRenames(
+    List<PendingTimetableRename> a,
+    List<PendingTimetableRename> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].key != b[i].key ||
+          a[i].candidateStart != b[i].candidateStart ||
+          a[i].candidateEnd != b[i].candidateEnd) {
+        return false;
+      }
+    }
+    return true;
   }
 
   ScheduleEntry? resolveEntryFromPayload(WidgetScheduleEntryPayload payload) {

@@ -266,4 +266,14 @@ final de = {
   "settingsCanteenTitle": "Mensa",
   "settingsSetupCanteenLocation": "Mensa auswählen",
   "canteenPoweredByDhbwApp": "bereitgestellt von dhbw.app",
+  "timetableRenameKeptSingle": "„{title}“ behalten (umbenannt)",
+  "timetableRenameKeptMultiple": "{count} umbenannte Termine behalten",
+  "timetableRenameReviewTitle": "Möglicherweise umbenannter Termin",
+  "timetableRenameReviewTitleMultiple":
+      "{count} möglicherweise umbenannte Termine",
+  "timetableRenameReviewMessage": "„{oldTitle}“ ist nicht mehr im Plan. Stattdessen „{newTitle}“ ({time}) anzeigen?",
+  "timetableRenameReviewShow": "Anzeigen",
+  "timetableRenameReviewIgnore": "Ignorieren",
+  "timetableRenameReviewToggleHandle": "Umbenennungsvorschläge umschalten",
+  "timetableModuleNotInSchedule": "Nicht im aktuellen Plan",
 };

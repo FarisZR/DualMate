@@ -44,6 +44,7 @@ class ClassReminderCoordinator {
     required DateTime start,
     required DateTime end,
     required String sourceIdentity,
+    Set<String> protectedCanonicalTitles = const {},
   }) async {
     final now = _now();
     var expiredRowsDeleted = 0;
@@ -76,8 +77,16 @@ class ClassReminderCoordinator {
     final movedOneTimeRules = <ClassReminderRule>[];
     final removedOneTimeRuleIds = <String>[];
     for (final rule in rules) {
+      final isProtected = protectedCanonicalTitles.contains(
+        rule.canonicalTitle,
+      );
       final oneTimeMatch = rule.isOneTime
-          ? _matchOneTime(rule, entries, canonicalByEntry)
+          ? _matchOneTime(
+              rule,
+              entries,
+              canonicalByEntry,
+              protected: isProtected,
+            )
           : null;
       final matches = rule.scope == ClassReminderScope.recurring
           ? entries
@@ -249,8 +258,9 @@ class ClassReminderCoordinator {
   _OneTimeMatchResult _matchOneTime(
     ClassReminderRule rule,
     List<ScheduleEntry> entries,
-    Map<ScheduleEntry, String> canonicalByEntry,
-  ) {
+    Map<ScheduleEntry, String> canonicalByEntry, {
+    bool protected = false,
+  }) {
     final candidates = entries
         .where((entry) => canonicalByEntry[entry] == rule.canonicalTitle)
         .toList(growable: false);
@@ -261,6 +271,9 @@ class ClassReminderCoordinator {
     final sameTime = candidates.where((entry) => entry.start == originalStart);
     if (sameTime.isNotEmpty) {
       return _OneTimeMatchResult(entries: [sameTime.first]);
+    }
+    if (protected) {
+      return const _OneTimeMatchResult();
     }
 
     final renamedAtSameTime = entries

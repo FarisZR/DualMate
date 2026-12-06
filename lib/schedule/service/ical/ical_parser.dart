@@ -66,6 +66,7 @@ class IcalParser {
     var end = _parseDate(properties["DTEND"]);
     if (start == null || end == null) return null;
 
+    final uid = properties['UID']?.trim();
     return ScheduleEntry(
       start: start,
       end: end,
@@ -74,6 +75,7 @@ class IcalParser {
       type: ScheduleEntryType.Class,
       details: properties["DESCRIPTION"] ?? "",
       professor: "",
+      externalId: uid != null && uid.isNotEmpty ? uid : null,
     );
   }
 

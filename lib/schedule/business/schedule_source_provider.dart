@@ -10,6 +10,7 @@ import 'package:dualmate/schedule/service/isolate_schedule_source_decorator.dart
 import 'package:dualmate/schedule/service/rapla/rapla_schedule_source.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
+import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/service/combined_schedule_source.dart';
@@ -206,6 +207,31 @@ class ScheduleSourceProvider {
       return true;
     });
     return changed;
+  }
+
+  Future<void> acceptPendingRename(PendingTimetableRename rename) =>
+      _configurationMutex.protect(() async {
+        _sourceGeneration++;
+        await _timetableRepository.acceptPendingRename(rename);
+        await _setupScheduleSourceLocked();
+      });
+
+  Future<void> dismissPendingRename(PendingTimetableRename rename) =>
+      _timetableRepository.dismissPendingRename(rename);
+
+  Future<void> revertAutoKeptRenames(
+    List<AutoAppliedTimetableRename> renames,
+  ) => _configurationMutex.protect(() async {
+    if (renames.isEmpty) return;
+    _sourceGeneration++;
+    await _timetableRepository.revertAutoKeptRenames(renames);
+    await _setupScheduleSourceLocked();
+  });
+
+  /// Refreshes the in-memory timetable snapshot while the caller already holds
+  /// [_configurationMutex] via [withConfiguration].
+  Future<void> reloadTimetablesInsideConfiguration() async {
+    timetables = await _timetableRepository.load();
   }
 
   TimetableConfiguration? _sourceForEntry(

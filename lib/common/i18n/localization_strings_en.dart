@@ -259,4 +259,14 @@ final en = {
   "settingsCanteenTitle": "Canteen",
   "settingsSetupCanteenLocation": "Select canteen",
   "canteenPoweredByDhbwApp": "powered by dhbw.app",
+  "timetableRenameKeptSingle": "Kept \"{title}\" (renamed)",
+  "timetableRenameKeptMultiple": "Kept {count} renamed events",
+  "timetableRenameReviewTitle": "Possible renamed event",
+  "timetableRenameReviewTitleMultiple": "{count} possible renamed events",
+  "timetableRenameReviewMessage":
+      "\"{oldTitle}\" disappeared. Show \"{newTitle}\" ({time}) instead?",
+  "timetableRenameReviewShow": "Show",
+  "timetableRenameReviewIgnore": "Ignore",
+  "timetableRenameReviewToggleHandle": "Toggle rename suggestions",
+  "timetableModuleNotInSchedule": "Not in current schedule",
 };

@@ -155,6 +155,103 @@ void main() {
     expect(diff.updatedEntries[1].properties[0], "start");
     expect(diff.updatedEntries[1].entry, updatedEntry2);
   });
+
+  test('Diff connects auto-followed renames as updated entries', () {
+    final calculator = ScheduleDiffCalculator();
+    final oldEntry = ScheduleEntry(
+      sourceIdentity: 'rapla:b6',
+      room: 'E001',
+      type: ScheduleEntryType.Exam,
+      title: 'Klausur Netztechnik  KA-TINF25B6',
+      professor: 'Prof. A',
+      details: '',
+      start: DateTime(2026, 12, 8, 9, 0),
+      end: DateTime(2026, 12, 8, 11, 0),
+    );
+    final newEntry = oldEntry.copyWith(title: 'Klausur Netztechnik');
+
+    final diff = calculator.calculateDiff(
+      Schedule.fromList([oldEntry]),
+      Schedule.fromList([newEntry]),
+      renamedTitles: {
+        'rapla:b6|Klausur Netztechnik  KA-TINF25B6': 'Klausur Netztechnik',
+      },
+    );
+
+    expect(diff.removedEntries, isEmpty);
+    expect(diff.addedEntries, isEmpty);
+    expect(diff.updatedEntries, hasLength(1));
+    expect(diff.updatedEntries.single.entry.title, 'Klausur Netztechnik');
+    expect(diff.updatedEntries.single.properties, ['title']);
+  });
+
+  test(
+    'Diff pairs renamed occurrence even when an extra occurrence is added',
+    () {
+      final calculator = ScheduleDiffCalculator();
+      final oldEntry = ScheduleEntry(
+        sourceIdentity: 'rapla:b6',
+        room: 'E001',
+        type: ScheduleEntryType.Exam,
+        title: 'Klausur Netztechnik  KA-TINF25B6',
+        professor: 'Prof. A',
+        details: '',
+        start: DateTime(2026, 12, 8, 9, 0),
+        end: DateTime(2026, 12, 8, 11, 0),
+      );
+      final renamed = oldEntry.copyWith(title: 'Klausur Netztechnik');
+      final extra = renamed.copyWith(
+        start: DateTime(2026, 12, 10, 9, 0),
+        end: DateTime(2026, 12, 10, 11, 0),
+      );
+
+      final diff = calculator.calculateDiff(
+        Schedule.fromList([oldEntry]),
+        Schedule.fromList([renamed, extra]),
+        renamedTitles: {
+          'rapla:b6|Klausur Netztechnik  KA-TINF25B6': 'Klausur Netztechnik',
+        },
+      );
+
+      expect(diff.removedEntries, isEmpty);
+      expect(diff.updatedEntries, hasLength(1));
+      expect(diff.addedEntries, hasLength(1));
+      expect(diff.addedEntries.single.start, extra.start);
+    },
+  );
+
+  test(
+    'Diff pairs closest renamed occurrence when another occurrence is canceled',
+    () {
+      final calculator = ScheduleDiffCalculator();
+      final monday = ScheduleEntry(
+        sourceIdentity: 'rapla:b6',
+        room: 'E001',
+        type: ScheduleEntryType.Class,
+        title: 'Netztechnik B6',
+        professor: '',
+        details: '',
+        start: DateTime(2026, 12, 7, 9, 0),
+        end: DateTime(2026, 12, 7, 11, 0),
+      );
+      final wednesday = monday.copyWith(
+        start: DateTime(2026, 12, 9, 9, 0),
+        end: DateTime(2026, 12, 9, 11, 0),
+      );
+      final wednesdayRenamed = wednesday.copyWith(title: 'Netztechnik');
+
+      final diff = calculator.calculateDiff(
+        Schedule.fromList([monday, wednesday]),
+        Schedule.fromList([wednesdayRenamed]),
+        renamedTitles: {'rapla:b6|Netztechnik B6': 'Netztechnik'},
+      );
+
+      expect(diff.updatedEntries, hasLength(1));
+      expect(diff.updatedEntries.single.entry.start, wednesday.start);
+      expect(diff.removedEntries, hasLength(1));
+      expect(diff.removedEntries.single.start, monday.start);
+    },
+  );
 }
 
 Schedule generateSchedule() {

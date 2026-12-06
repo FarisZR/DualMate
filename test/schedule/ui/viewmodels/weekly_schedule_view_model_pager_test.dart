@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
+import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -489,6 +490,25 @@ class _FakeScheduleProvider implements ScheduleProvider {
   String _windowKey(DateTime start, DateTime end) {
     return '${start.toIso8601String()}_${end.toIso8601String()}';
   }
+
+  @override
+  void addAutoKeptRenamesCallback(AutoKeptRenamesCallback callback) {}
+
+  @override
+  void removeAutoKeptRenamesCallback(AutoKeptRenamesCallback callback) {}
+
+  @override
+  void addPendingRenamesChangedCallback(
+    PendingRenamesChangedCallback callback,
+  ) {}
+
+  @override
+  void removePendingRenamesChangedCallback(
+    PendingRenamesChangedCallback callback,
+  ) {}
+
+  @override
+  Future<List<PendingTimetableRename>> loadPendingRenames() async => const [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
