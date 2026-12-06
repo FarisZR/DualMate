@@ -1387,23 +1387,18 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _queryFailedCallback = callback;
   }
 
-  void setAutoKeptRenamesCallback(AutoKeptRenamesCallback? callback) {
-    _autoKeptRenamesCallback = callback;
-  }
+  void setAutoKeptRenamesCallback(AutoKeptRenamesCallback? callback) =>
+      _autoKeptRenamesCallback = callback;
 
-  Future<void> acceptPendingRename(PendingTimetableRename rename) async {
-    await scheduleProvider.acceptPendingRename(rename);
-  }
+  Future<void> acceptPendingRename(PendingTimetableRename rename) =>
+      scheduleProvider.acceptPendingRename(rename);
 
-  Future<void> dismissPendingRename(PendingTimetableRename rename) async {
-    await scheduleProvider.dismissPendingRename(rename);
-  }
+  Future<void> dismissPendingRename(PendingTimetableRename rename) =>
+      scheduleProvider.dismissPendingRename(rename);
 
   Future<void> revertAutoKeptRenames(
     List<AutoAppliedTimetableRename> renames,
-  ) async {
-    await scheduleProvider.revertAutoKeptRenames(renames);
-  }
+  ) => scheduleProvider.revertAutoKeptRenames(renames);
 
   void _handlePendingRenamesChanged() {
     _memoryWeekCache.clear();
@@ -1422,27 +1417,20 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     try {
       final loaded = await scheduleProvider.loadPendingRenames();
       if (_isDisposed || requestId != _pendingRenamesRequestId) return;
-      if (_samePendingRenames(pendingRenames, loaded)) return;
+      if (loaded.length == pendingRenames.length &&
+          loaded.indexed.every(
+            (e) =>
+                e.$2.key == pendingRenames[e.$1].key &&
+                e.$2.candidateStart == pendingRenames[e.$1].candidateStart &&
+                e.$2.candidateEnd == pendingRenames[e.$1].candidateEnd,
+          )) {
+        return;
+      }
       pendingRenames = List<PendingTimetableRename>.unmodifiable(loaded);
       notifyIfMounted('pendingRenames');
     } catch (error, trace) {
       _debugScheduleError('Failed to load pending renames', error, trace);
     }
-  }
-
-  bool _samePendingRenames(
-    List<PendingTimetableRename> a,
-    List<PendingTimetableRename> b,
-  ) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i].key != b[i].key ||
-          a[i].candidateStart != b[i].candidateStart ||
-          a[i].candidateEnd != b[i].candidateEnd) {
-        return false;
-      }
-    }
-    return true;
   }
 
   ScheduleEntry? resolveEntryFromPayload(WidgetScheduleEntryPayload payload) {

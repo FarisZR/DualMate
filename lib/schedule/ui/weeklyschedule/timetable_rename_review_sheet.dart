@@ -56,41 +56,24 @@ class _TimetableRenameReviewSheetState
     try {
       await action(rename);
     } finally {
-      if (mounted) {
-        setState(() => _busyKey = null);
-      }
+      if (mounted) setState(() => _busyKey = null);
     }
   }
 
-  void _toggleCollapsed() {
-    setState(() => _collapsed = !_collapsed);
-  }
-
-  String _formatCandidateTime(BuildContext context, DateTime start) {
-    final locale = L.of(context).locale.toString();
-    final reference = widget.now ?? DateTime.now();
-    final dayDelta = start.difference(reference).inDays.abs();
+  String _formatTime(BuildContext context, DateTime start) {
+    final dayDelta = start.difference(widget.now ?? DateTime.now()).inDays.abs();
     final pattern = dayDelta > 6 ? 'E, d MMM, HH:mm' : 'E, HH:mm';
-    return DateFormat(pattern, locale).format(start);
+    return DateFormat(pattern, L.of(context).locale.toString()).format(start);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.renames.isEmpty) {
-      return const SizedBox.shrink();
-    }
+    if (widget.renames.isEmpty) return const SizedBox.shrink();
 
     final l = L.of(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final sheetColor = isDark
-        ? Color.alphaBlend(
-            colors.onSurface.withValues(alpha: 0.06),
-            colors.surface,
-          )
-        : colors.surfaceContainerLow;
-
     final headerText = widget.renames.length == 1
         ? l.timetableRenameReviewTitle
         : l.timetableRenameReviewTitleMultiple.replaceAll(
@@ -104,10 +87,9 @@ class _TimetableRenameReviewSheetState
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
         final pane = _resolveSheetPane(
-          viewportWidth: viewportWidth,
-          displayFeatures: MediaQuery.displayFeaturesOf(context),
+          viewportWidth,
+          MediaQuery.displayFeaturesOf(context),
         );
-
         final hostHeight =
             widget.availableHeight ?? MediaQuery.sizeOf(context).height;
         final maxBodyHeight = (hostHeight * 0.34).clamp(112.0, 260.0);
@@ -118,7 +100,7 @@ class _TimetableRenameReviewSheetState
             width: pane.width,
             child: Material(
               key: const ValueKey<String>('timetable_rename_review_sheet'),
-              color: sheetColor,
+              color: colors.surfaceContainerLow,
               surfaceTintColor: Colors.transparent,
               elevation: 3,
               shadowColor: Colors.black.withValues(alpha: isDark ? 0.55 : 0.18),
@@ -139,18 +121,7 @@ class _TimetableRenameReviewSheetState
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _SheetHeader(
-                      title: headerText,
-                      collapsed: _collapsed,
-                      toggleLabel: l.timetableRenameReviewToggleHandle,
-                      onTap: _toggleCollapsed,
-                      onCollapse: () {
-                        if (!_collapsed) setState(() => _collapsed = true);
-                      },
-                      onExpand: () {
-                        if (_collapsed) setState(() => _collapsed = false);
-                      },
-                    ),
+                    _buildHeader(theme, l, headerText),
                     AnimatedSize(
                       duration: const Duration(milliseconds: 180),
                       curve: Curves.easeOutCubic,
@@ -173,54 +144,20 @@ class _TimetableRenameReviewSheetState
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    for (
-                                      var i = 0;
-                                      i < widget.renames.length;
-                                      i++
-                                    ) ...[
+                                    for (var i = 0;
+                                        i < widget.renames.length;
+                                        i++) ...[
                                       if (i > 0)
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 8,
-                                          ),
-                                          child: Divider(
-                                            height: 1,
-                                            color: theme.dividerColor
-                                                .withValues(alpha: 0.4),
-                                          ),
+                                        Divider(
+                                          height: 17,
+                                          color: theme.dividerColor
+                                              .withValues(alpha: 0.4),
                                         ),
-                                      _RenameCandidateRow(
-                                        rename: widget.renames[i],
-                                        message: l.timetableRenameReviewMessage
-                                            .replaceAll(
-                                              '{oldTitle}',
-                                              widget.renames[i].oldTitle,
-                                            )
-                                            .replaceAll(
-                                              '{newTitle}',
-                                              widget.renames[i].newTitle,
-                                            )
-                                            .replaceAll(
-                                              '{time}',
-                                              _formatCandidateTime(
-                                                context,
-                                                widget
-                                                    .renames[i]
-                                                    .candidateStart,
-                                              ),
-                                            ),
-                                        showLabel: l.timetableRenameReviewShow,
-                                        ignoreLabel:
-                                            l.timetableRenameReviewIgnore,
-                                        busy: _busyKey != null,
-                                        onAccept: () => _handleAction(
-                                          widget.renames[i],
-                                          widget.onAccept,
-                                        ),
-                                        onDismiss: () => _handleAction(
-                                          widget.renames[i],
-                                          widget.onDismiss,
-                                        ),
+                                      _buildCandidate(
+                                        context,
+                                        theme,
+                                        l,
+                                        widget.renames[i],
                                       ),
                                     ],
                                   ],
@@ -238,167 +175,73 @@ class _TimetableRenameReviewSheetState
     );
   }
 
-  ({double left, double right, double width}) _resolveSheetPane({
-    required double viewportWidth,
-    required List<DisplayFeature> displayFeatures,
-  }) {
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final paneOffset = math.max(0.0, screenWidth - viewportWidth);
-    for (final feature in displayFeatures) {
-      final isVerticalSeparator =
-          feature.bounds.height > feature.bounds.width &&
-          (feature.type == DisplayFeatureType.hinge ||
-              feature.state == DisplayFeatureState.postureHalfOpened);
-      if (!isVerticalSeparator) continue;
-      final localLeft = feature.bounds.left - paneOffset;
-      final localRight = feature.bounds.right - paneOffset;
-      if (localLeft <= 0 || localRight >= viewportWidth) continue;
-      final leftWidth = localLeft;
-      final rightWidth = viewportWidth - localRight;
-      if (rightWidth >= leftWidth) {
-        final width = math.min(
-          TimetableRenameReviewSheet.maxWideWidth,
-          rightWidth,
-        );
-        final extra = (rightWidth - width) / 2;
-        return (left: localRight + extra, right: extra, width: width);
-      }
-      final width = math.min(
-        TimetableRenameReviewSheet.maxWideWidth,
-        leftWidth,
-      );
-      final extra = (leftWidth - width) / 2;
-      return (
-        left: extra,
-        right: (viewportWidth - localLeft) + extra,
-        width: width,
-      );
-    }
-
-    final isWide = viewportWidth >= TimetableRenameReviewSheet.wideBreakpoint;
-    if (!isWide) {
-      return (left: 0, right: 0, width: viewportWidth);
-    }
-    final inset = math.max(
-      TimetableRenameReviewSheet.wideHorizontalMargin,
-      (viewportWidth - TimetableRenameReviewSheet.maxWideWidth) / 2,
-    );
-    return (
-      left: inset,
-      right: inset,
-      width: math.max(0, viewportWidth - inset * 2),
-    );
-  }
-}
-
-class _SheetHeader extends StatelessWidget {
-  final String title;
-  final bool collapsed;
-  final String toggleLabel;
-  final VoidCallback onTap;
-  final VoidCallback onCollapse;
-  final VoidCallback onExpand;
-
-  const _SheetHeader({
-    required this.title,
-    required this.collapsed,
-    required this.toggleLabel,
-    required this.onTap,
-    required this.onCollapse,
-    required this.onExpand,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final handleColor = theme.colorScheme.onSurfaceVariant.withValues(
-      alpha: 0.4,
-    );
-    return Semantics(
-      button: true,
-      expanded: !collapsed,
-      label: toggleLabel,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onVerticalDragEnd: (details) {
-          final velocity = details.primaryVelocity ?? 0;
-          if (velocity > 120) {
-            onCollapse();
-          } else if (velocity < -120) {
-            onExpand();
-          }
-        },
-        child: InkWell(
-          key: const ValueKey<String>('timetable_rename_drag_handle'),
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(20, 10, 16, collapsed ? 12 : 6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 32,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: handleColor,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
+  Widget _buildHeader(ThemeData theme, L l, String title) => Semantics(
+    button: true,
+    expanded: !_collapsed,
+    label: l.timetableRenameReviewToggleHandle,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragEnd: (details) {
+        final v = details.primaryVelocity ?? 0;
+        if (v > 120 && !_collapsed) setState(() => _collapsed = true);
+        if (v < -120 && _collapsed) setState(() => _collapsed = false);
+      },
+      child: InkWell(
+        key: const ValueKey<String>('timetable_rename_drag_handle'),
+        onTap: () => setState(() => _collapsed = !_collapsed),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(20, 10, 16, _collapsed ? 12 : 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 32,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.onSurfaceVariant
+                        .withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(2),
                   ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      Icon(
-                        collapsed ? Icons.expand_less : Icons.expand_more,
-                        size: 20,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                    Icon(
+                      _collapsed ? Icons.expand_less : Icons.expand_more,
+                      size: 20,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
       ),
-    );
-  }
-}
+    ),
+  );
 
-class _RenameCandidateRow extends StatelessWidget {
-  final PendingTimetableRename rename;
-  final String message;
-  final String showLabel;
-  final String ignoreLabel;
-  final bool busy;
-  final VoidCallback onAccept;
-  final VoidCallback onDismiss;
-
-  const _RenameCandidateRow({
-    required this.rename,
-    required this.message,
-    required this.showLabel,
-    required this.ignoreLabel,
-    required this.busy,
-    required this.onAccept,
-    required this.onDismiss,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+  Widget _buildCandidate(
+    BuildContext context,
+    ThemeData theme,
+    L l,
+    PendingTimetableRename rename,
+  ) {
+    final busy = _busyKey != null;
+    final message = l.timetableRenameReviewMessage
+        .replaceAll('{oldTitle}', rename.oldTitle)
+        .replaceAll('{newTitle}', rename.newTitle)
+        .replaceAll('{time}', _formatTime(context, rename.candidateStart));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -417,17 +260,48 @@ class _RenameCandidateRow extends StatelessWidget {
           children: [
             TextButton(
               key: ValueKey<String>('timetable_rename_ignore_${rename.key}'),
-              onPressed: busy ? null : onDismiss,
-              child: Text(ignoreLabel),
+              onPressed: busy ? null : () => _handleAction(rename, widget.onDismiss),
+              child: Text(l.timetableRenameReviewIgnore),
             ),
             FilledButton(
               key: ValueKey<String>('timetable_rename_show_${rename.key}'),
-              onPressed: busy ? null : onAccept,
-              child: Text(showLabel),
+              onPressed: busy ? null : () => _handleAction(rename, widget.onAccept),
+              child: Text(l.timetableRenameReviewShow),
             ),
           ],
         ),
       ],
     );
+  }
+
+  ({double left, double right, double width}) _resolveSheetPane(
+    double viewportWidth,
+    List<DisplayFeature> displayFeatures,
+  ) {
+    final paneOffset = math.max(0.0, MediaQuery.sizeOf(context).width - viewportWidth);
+    for (final f in displayFeatures) {
+      final isVertical = f.bounds.height > f.bounds.width &&
+          (f.type == DisplayFeatureType.hinge ||
+              f.state == DisplayFeatureState.postureHalfOpened);
+      final localLeft = f.bounds.left - paneOffset;
+      final localRight = f.bounds.right - paneOffset;
+      if (!isVertical || localLeft <= 0 || localRight >= viewportWidth) continue;
+      final rightWidth = viewportWidth - localRight;
+      final useRight = rightWidth >= localLeft;
+      final paneWidth = useRight ? rightWidth : localLeft;
+      final width = math.min(TimetableRenameReviewSheet.maxWideWidth, paneWidth);
+      final extra = (paneWidth - width) / 2;
+      return useRight
+          ? (left: localRight + extra, right: extra, width: width)
+          : (left: extra, right: (viewportWidth - localLeft) + extra, width: width);
+    }
+    if (viewportWidth < TimetableRenameReviewSheet.wideBreakpoint) {
+      return (left: 0, right: 0, width: viewportWidth);
+    }
+    final inset = math.max(
+      TimetableRenameReviewSheet.wideHorizontalMargin,
+      (viewportWidth - TimetableRenameReviewSheet.maxWideWidth) / 2,
+    );
+    return (left: inset, right: inset, width: math.max(0, viewportWidth - inset * 2));
   }
 }

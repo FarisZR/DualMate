@@ -29,54 +29,22 @@ import 'package:provider/provider.dart';
 
 void main() {
   const sourceId = 'rapla:b6';
-  final weekAnchor = DateTime(2026, 12, 8, 8, 0);
+  final weekAnchor = DateTime(2026, 12, 8, 8);
+  const sheetKey = ValueKey<String>('timetable_rename_review_sheet');
+  const handleKey = ValueKey<String>('timetable_rename_drag_handle');
 
-  Future<
-    ({
-      WeeklyScheduleViewModel viewModel,
-      ScheduleProvider provider,
-      _MemoryTimetables timetables,
-      _ScriptedSource remote,
-    })
-  >
-  buildStack(Set<String> selected) async {
-    final timetables = _MemoryTimetables([
-      TimetableConfiguration(
-        id: sourceId,
-        label: 'B6',
-        type: ScheduleSourceType.Ical,
-        value: 'https://example.com/b6.ics',
-        includeAll: false,
-        exceptions: selected,
-      ),
-    ]);
-    final remote = _ScriptedSource();
-    final prefs = _Prefs();
-    final sources = ScheduleSourceProvider(prefs, true, timetables)
-      ..usePerformanceFixtureSource(remote);
-    await sources.setupScheduleSource();
-    final provider = ScheduleProvider(
-      sources,
-      _MemoryEntries(timetables),
-      _MemoryQueries(),
-      prefs,
-      timetables,
-    );
-    final viewModel = WeeklyScheduleViewModel(
-      provider,
-      sources,
-      nowProvider: () => weekAnchor,
-    );
-    return (
-      viewModel: viewModel,
-      provider: provider,
-      timetables: timetables,
-      remote: remote,
-    );
-  }
+  PendingTimetableRename candidate(String oldTitle, String newTitle, DateTime start) =>
+      PendingTimetableRename(
+        sourceIdentity: sourceId,
+        oldTitle: oldTitle,
+        newTitle: newTitle,
+        candidateStart: start,
+        candidateEnd: start.add(const Duration(hours: 2)),
+        createdAt: weekAnchor,
+      );
 
-  Widget wrapApp({
-    required Widget child,
+  Widget wrapApp(
+    Widget child, {
     Locale locale = const Locale('en'),
     AppTheme theme = AppTheme.Dark,
   }) => MaterialApp(
@@ -92,114 +60,99 @@ void main() {
     home: Scaffold(body: child),
   );
 
-  testWidgets(
-    'auto-kept rename shows floating SnackBar with Undo that reverts selection',
-    (tester) async {
-      final stack = await buildStack({'Klausur Netztechnik  KA-TINF25B6'});
-      stack.remote.entries = [
-        _entry('Klausur Netztechnik  KA-TINF25B6', ScheduleEntryType.Exam),
-      ];
-      await stack.provider.getUpdatedSchedule(
-        DateTime(2026, 12, 7),
-        DateTime(2026, 12, 14),
-        CancellationToken(),
-      );
-      await stack.viewModel.initialize();
-
-      await tester.pumpWidget(
-        wrapApp(
-          child: ChangeNotifierProvider<WeeklyScheduleViewModel>.value(
-            value: stack.viewModel,
-            child: const WeeklySchedulePage(),
-          ),
+  Future<({WeeklyScheduleViewModel vm, _ScriptedSource remote})> mountPage(
+    WidgetTester tester,
+    String initialTitle,
+    ScheduleEntryType type,
+  ) async {
+    final timetables = _MemoryTimetables([
+      TimetableConfiguration(
+        id: sourceId,
+        label: 'B6',
+        type: ScheduleSourceType.Ical,
+        value: 'https://example.com/b6.ics',
+        includeAll: false,
+        exceptions: {initialTitle},
+      ),
+    ]);
+    final remote = _ScriptedSource()..entries = [_entry(initialTitle, type)];
+    final prefs = _Prefs();
+    final sources = ScheduleSourceProvider(prefs, true, timetables)
+      ..usePerformanceFixtureSource(remote);
+    await sources.setupScheduleSource();
+    final provider = ScheduleProvider(
+      sources,
+      _MemoryEntries(timetables),
+      _MemoryQueries(),
+      prefs,
+      timetables,
+    );
+    await provider.getUpdatedSchedule(
+      DateTime(2026, 12, 7),
+      DateTime(2026, 12, 14),
+      CancellationToken(),
+    );
+    final vm = WeeklyScheduleViewModel(provider, sources, nowProvider: () => weekAnchor);
+    await vm.initialize();
+    await tester.pumpWidget(
+      wrapApp(
+        ChangeNotifierProvider<WeeklyScheduleViewModel>.value(
+          value: vm,
+          child: const WeeklySchedulePage(),
         ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Klausur Netztechnik  KA-TINF25B6'), findsOneWidget);
+      ),
+    );
+    await tester.pumpAndSettle();
+    return (vm: vm, remote: remote);
+  }
 
-      stack.remote.entries = [
-        _entry('Klausur Netztechnik', ScheduleEntryType.Exam),
-      ];
-      await stack.viewModel.refreshVisibleWeek();
-      await tester.pumpAndSettle();
+  testWidgets('auto-kept rename shows floating SnackBar with Undo that reverts selection', (tester) async {
+    final s = await mountPage(tester, 'Klausur Netztechnik  KA-TINF25B6', ScheduleEntryType.Exam);
+    expect(find.text('Klausur Netztechnik  KA-TINF25B6'), findsOneWidget);
 
-      expect(find.text('Klausur Netztechnik'), findsOneWidget);
-      expect(find.text('Kept "Klausur Netztechnik" (renamed)'), findsOneWidget);
+    s.remote.entries = [_entry('Klausur Netztechnik', ScheduleEntryType.Exam)];
+    await s.vm.refreshVisibleWeek();
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Undo'));
-      await tester.pumpAndSettle();
+    expect(find.text('Klausur Netztechnik'), findsOneWidget);
+    expect(find.text('Kept "Klausur Netztechnik" (renamed)'), findsOneWidget);
 
-      expect(find.text('Klausur Netztechnik'), findsNothing);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Klausur Netztechnik'), findsNothing);
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-      stack.viewModel.dispose();
-    },
-  );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    s.vm.dispose();
+  });
 
-  testWidgets(
-    'uncertain rename shows M3 Standard Bottom Sheet and Show/collapse work',
-    (tester) async {
-      final stack = await buildStack({'Software Engineering'});
-      stack.remote.entries = [
-        _entry('Software Engineering', ScheduleEntryType.Class),
-      ];
-      await stack.provider.getUpdatedSchedule(
-        DateTime(2026, 12, 7),
-        DateTime(2026, 12, 14),
-        CancellationToken(),
-      );
-      await stack.viewModel.initialize();
+  testWidgets('uncertain rename shows M3 Standard Bottom Sheet and collapse/Show work', (tester) async {
+    final s = await mountPage(tester, 'Software Engineering', ScheduleEntryType.Class);
 
-      await tester.pumpWidget(
-        wrapApp(
-          child: ChangeNotifierProvider<WeeklyScheduleViewModel>.value(
-            value: stack.viewModel,
-            child: const WeeklySchedulePage(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+    s.remote.entries = [_entry('SWE Projektblock', ScheduleEntryType.Class)];
+    await s.vm.refreshVisibleWeek();
+    await tester.pumpAndSettle();
 
-      stack.remote.entries = [
-        _entry('SWE Projektblock', ScheduleEntryType.Class),
-      ];
-      await stack.viewModel.refreshVisibleWeek();
-      await tester.pumpAndSettle();
+    expect(find.byKey(sheetKey), findsOneWidget);
+    expect(find.text('Possible renamed event'), findsOneWidget);
+    expect(find.text('SWE Projektblock'), findsNothing);
 
-      expect(
-        find.byKey(const ValueKey<String>('timetable_rename_review_sheet')),
-        findsOneWidget,
-      );
-      expect(find.text('Possible renamed event'), findsOneWidget);
-      expect(find.text('SWE Projektblock'), findsNothing);
+    await tester.tap(find.byKey(handleKey));
+    await tester.pumpAndSettle();
+    expect(find.text('Show'), findsNothing);
 
-      await tester.tap(
-        find.byKey(const ValueKey<String>('timetable_rename_drag_handle')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Show'), findsNothing);
+    await tester.tap(find.byKey(handleKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show'));
+    await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.byKey(const ValueKey<String>('timetable_rename_drag_handle')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Show'), findsOneWidget);
+    expect(find.byKey(sheetKey), findsNothing);
+    expect(find.text('SWE Projektblock'), findsOneWidget);
 
-      await tester.tap(find.text('Show'));
-      await tester.pumpAndSettle();
-
-      expect(
-        find.byKey(const ValueKey<String>('timetable_rename_review_sheet')),
-        findsNothing,
-      );
-      expect(find.text('SWE Projektblock'), findsOneWidget);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-      stack.viewModel.dispose();
-    },
-  );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    s.vm.dispose();
+  });
 
   for (final scenario in [
     (name: 'phone portrait', size: const Size(390, 844), wide: false),
@@ -208,105 +161,64 @@ void main() {
     (name: 'tablet landscape', size: const Size(1024, 768), wide: true),
     (name: 'compact landscape', size: const Size(780, 360), wide: true),
   ]) {
-    testWidgets(
-      'TimetableRenameReviewSheet adapts cleanly on ${scenario.name} (de & en)',
-      (tester) async {
-        tester.view.physicalSize = scenario.size;
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(() {
-          tester.view.resetPhysicalSize();
-          tester.view.resetDevicePixelRatio();
-        });
+    testWidgets('TimetableRenameReviewSheet adapts cleanly on ${scenario.name} (de & en)', (tester) async {
+      tester.view.physicalSize = scenario.size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
 
-        final renames = [
-          PendingTimetableRename(
-            sourceIdentity: sourceId,
-            oldTitle: 'Klausur Netztechnik  KA-TINF25B6',
-            newTitle: 'Prüfung NT',
-            candidateStart: DateTime(2026, 12, 9, 9),
-            candidateEnd: DateTime(2026, 12, 9, 11),
-            createdAt: weekAnchor,
-          ),
-          PendingTimetableRename(
-            sourceIdentity: sourceId,
-            oldTitle: 'Verteilte Systeme',
-            newTitle: 'Distributed Systems Lab',
-            candidateStart: DateTime(2026, 12, 10, 14),
-            candidateEnd: DateTime(2026, 12, 10, 16),
-            createdAt: weekAnchor,
-          ),
-        ];
+      final renames = [
+        candidate('Klausur Netztechnik  KA-TINF25B6', 'Prüfung NT', DateTime(2026, 12, 9, 9)),
+        candidate('Verteilte Systeme', 'Distributed Systems Lab', DateTime(2026, 12, 10, 14)),
+      ];
 
-        for (final (locale, theme) in [
-          (const Locale('en'), AppTheme.Dark),
-          (const Locale('de'), AppTheme.Light),
-        ]) {
-          await tester.pumpWidget(
-            wrapApp(
-              locale: locale,
-              theme: theme,
-              child: Column(
-                children: [
-                  const Expanded(child: SizedBox.expand()),
-                  TimetableRenameReviewSheet(
-                    renames: renames,
-                    availableHeight: scenario.size.height,
-                    now: weekAnchor,
-                    onAccept: (_) async {},
-                    onDismiss: (_) async {},
-                  ),
-                ],
-              ),
+      for (final (locale, theme) in [
+        (const Locale('en'), AppTheme.Dark),
+        (const Locale('de'), AppTheme.Light),
+      ]) {
+        await tester.pumpWidget(
+          wrapApp(
+            Column(
+              children: [
+                const Expanded(child: SizedBox.expand()),
+                TimetableRenameReviewSheet(
+                  renames: renames,
+                  availableHeight: scenario.size.height,
+                  now: weekAnchor,
+                  onAccept: (_) async {},
+                  onDismiss: (_) async {},
+                ),
+              ],
             ),
-          );
-          await tester.pumpAndSettle();
+            locale: locale,
+            theme: theme,
+          ),
+        );
+        await tester.pumpAndSettle();
 
-          final sheetFinder = find.byKey(
-            const ValueKey<String>('timetable_rename_review_sheet'),
-          );
-          expect(sheetFinder, findsOneWidget);
-          final rect = tester.getRect(sheetFinder);
-          expect(tester.takeException(), isNull);
-          expect(rect.height, lessThan(scenario.size.height * 0.7));
-
-          if (scenario.wide) {
-            expect(
-              rect.width,
-              lessThanOrEqualTo(TimetableRenameReviewSheet.maxWideWidth),
-            );
-            expect(
-              rect.left,
-              greaterThanOrEqualTo(
-                TimetableRenameReviewSheet.wideHorizontalMargin - 0.5,
-              ),
-            );
-            expect(
-              (scenario.size.width - rect.right - rect.left).abs(),
-              lessThanOrEqualTo(1.0),
-            );
-          } else {
-            expect(rect.width, closeTo(scenario.size.width, 0.5));
-          }
+        final rect = tester.getRect(find.byKey(sheetKey));
+        expect(tester.takeException(), isNull);
+        expect(rect.height, lessThan(scenario.size.height * 0.7));
+        if (scenario.wide) {
+          expect(rect.width, lessThanOrEqualTo(TimetableRenameReviewSheet.maxWideWidth));
+          expect(rect.left, greaterThanOrEqualTo(TimetableRenameReviewSheet.wideHorizontalMargin - 0.5));
+          expect((scenario.size.width - rect.right - rect.left).abs(), lessThanOrEqualTo(1.0));
+        } else {
+          expect(rect.width, closeTo(scenario.size.width, 0.5));
         }
-      },
-    );
+      }
+    });
   }
 
-  testWidgets('TimetableRenameReviewSheet avoids straddling a foldable hinge', (
-    tester,
-  ) async {
+  testWidgets('TimetableRenameReviewSheet avoids straddling a foldable hinge', (tester) async {
     const size = Size(824, 840);
     const hingeRect = Rect.fromLTWH(400, 0, 24, 840);
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
+    addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
       wrapApp(
-        child: MediaQuery(
+        MediaQuery(
           data: const MediaQueryData(
             size: size,
             displayFeatures: [
@@ -321,16 +233,7 @@ void main() {
             children: [
               const Expanded(child: SizedBox.expand()),
               TimetableRenameReviewSheet(
-                renames: [
-                  PendingTimetableRename(
-                    sourceIdentity: sourceId,
-                    oldTitle: 'Software Engineering',
-                    newTitle: 'SWE Projektblock',
-                    candidateStart: DateTime(2026, 12, 9, 9),
-                    candidateEnd: DateTime(2026, 12, 9, 11),
-                    createdAt: weekAnchor,
-                  ),
-                ],
+                renames: [candidate('Software Engineering', 'SWE Projektblock', DateTime(2026, 12, 9, 9))],
                 availableHeight: size.height,
                 now: weekAnchor,
                 onAccept: (_) async {},
@@ -343,9 +246,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final rect = tester.getRect(
-      find.byKey(const ValueKey<String>('timetable_rename_review_sheet')),
-    );
+    final rect = tester.getRect(find.byKey(sheetKey));
     expect(rect.overlaps(hingeRect), isFalse);
     expect(rect.left, greaterThanOrEqualTo(hingeRect.right));
   });
@@ -362,132 +263,82 @@ ScheduleEntry _entry(String title, ScheduleEntryType type) => ScheduleEntry(
   type: type,
 );
 
-class _MemoryTimetables implements TimetableRepository {
+class _MemoryTimetables extends Fake implements TimetableRepository {
   List<TimetableConfiguration> sources;
   List<ScheduleEntry> entries = [];
   List<PendingTimetableRename> pending = [];
   final Set<TimetableRenameKey> dismissed = {};
   int revision = 1;
-
   _MemoryTimetables(this.sources);
 
   @override
   Future<List<TimetableConfiguration>> load() async => sources;
+  @override
+  Future<TimetableSnapshot> loadSnapshot() async => TimetableSnapshot(sources, revision);
+  @override
+  Future<List<PendingTimetableRename>> loadPendingRenames() async => List.of(pending);
 
   @override
-  Future<TimetableSnapshot> loadSnapshot() async =>
-      TimetableSnapshot(sources, revision);
-
-  @override
-  Future<PreviousScheduleWindow> persistSchedule(
-    Schedule schedule,
-    DateTime start,
-    DateTime end,
-    int rev,
-  ) async {
-    final previousEntries = entries
-        .where((e) => e.end.isAfter(start) && e.start.isBefore(end))
-        .toList();
-    final previousSources = List<TimetableConfiguration>.from(sources);
-    final reconciliation = ScheduleRenameReconciler().reconcile(
-      sources: previousSources,
-      previous: Schedule.fromList(previousEntries),
+  Future<PreviousScheduleWindow> persistSchedule(Schedule schedule, DateTime start, DateTime end, int rev) async {
+    final prev = entries.where((e) => e.end.isAfter(start) && e.start.isBefore(end)).toList();
+    final prevSources = List<TimetableConfiguration>.from(sources);
+    final rec = ScheduleRenameReconciler().reconcile(
+      sources: prevSources,
+      previous: Schedule.fromList(prev),
       updated: schedule,
       dismissedKeys: dismissed,
     );
-    entries = [
-      ...entries.where((e) => !e.end.isAfter(start) || !e.start.isBefore(end)),
-      ...schedule.entries,
-    ];
-    for (final rename in reconciliation.autoApplied) {
-      sources = [
-        for (final s in sources)
-          if (s.id == rename.sourceIdentity)
-            s.withModule(rename.newTitle, rename.included)
-          else
-            s,
-      ];
+    entries = [...entries.where((e) => !e.end.isAfter(start) || !e.start.isBefore(end)), ...schedule.entries];
+    for (final r in rec.autoApplied) {
+      sources = [for (final s in sources) s.id == r.sourceIdentity ? s.withModule(r.newTitle, r.included) : s];
     }
-    pending = [...pending, ...reconciliation.uncertain];
+    pending = [...pending, ...rec.uncertain];
     return PreviousScheduleWindow(
-      schedule: Schedule.fromList(previousEntries),
+      schedule: Schedule.fromList(prev),
       coverage: const [],
-      previousSources: previousSources,
-      reconciliation: reconciliation,
-      pendingRenamesChanged: !reconciliation.isEmpty,
+      previousSources: prevSources,
+      reconciliation: rec,
+      pendingRenamesChanged: !rec.isEmpty,
     );
   }
 
   @override
-  Future<List<PendingTimetableRename>> loadPendingRenames() async =>
-      List<PendingTimetableRename>.from(pending);
-
-  @override
-  Future<void> acceptPendingRename(PendingTimetableRename rename) async {
-    sources = [
-      for (final s in sources)
-        if (s.id == rename.sourceIdentity)
-          s.withModule(rename.newTitle, true)
-        else
-          s,
-    ];
-    pending.removeWhere(
-      (p) =>
-          p.sourceIdentity == rename.sourceIdentity &&
-          (p.oldTitle == rename.oldTitle || p.newTitle == rename.newTitle),
-    );
+  Future<void> acceptPendingRename(PendingTimetableRename r) async {
+    sources = [for (final s in sources) s.id == r.sourceIdentity ? s.withModule(r.newTitle, true) : s];
+    pending.removeWhere((p) => p.sourceIdentity == r.sourceIdentity && (p.oldTitle == r.oldTitle || p.newTitle == r.newTitle));
     revision++;
   }
 
   @override
-  Future<void> dismissPendingRename(PendingTimetableRename rename) async {
-    dismissed.add(rename.key);
-    pending.removeWhere((p) => p.key == rename.key);
+  Future<void> dismissPendingRename(PendingTimetableRename r) async {
+    dismissed.add(r.key);
+    pending.removeWhere((p) => p.key == r.key);
   }
 
   @override
-  Future<void> revertAutoKeptRenames(
-    List<AutoAppliedTimetableRename> renames,
-  ) async {
+  Future<void> revertAutoKeptRenames(List<AutoAppliedTimetableRename> renames) async {
     for (final r in renames) {
       dismissed.add(r.key);
       sources = [
         for (final s in sources)
-          if (s.id == r.sourceIdentity)
-            s.withModule(r.newTitle, false).withModule(r.oldTitle, true)
-          else
-            s,
+          s.id == r.sourceIdentity ? s.withModule(r.newTitle, false).withModule(r.oldTitle, true) : s,
       ];
     }
     revision++;
   }
-
-  @override
-  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
-class _MemoryEntries implements ScheduleEntryRepository {
+class _MemoryEntries extends Fake implements ScheduleEntryRepository {
   final _MemoryTimetables _store;
   _MemoryEntries(this._store);
   @override
   Future<Schedule> queryScheduleBetweenDates(DateTime s, DateTime e) async =>
-      Schedule.fromList(
-        _store.entries
-            .where((x) => x.end.isAfter(s) && x.start.isBefore(e))
-            .toList(),
-      );
-  @override
-  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+      Schedule.fromList(_store.entries.where((x) => x.end.isAfter(s) && x.start.isBefore(e)).toList());
 }
 
-class _MemoryQueries implements ScheduleQueryInformationRepository {
+class _MemoryQueries extends Fake implements ScheduleQueryInformationRepository {
   @override
-  Future<List<ScheduleQueryInformation>> getQueryInformationBetweenDates(
-    DateTime s,
-    DateTime e,
-  ) async => const [];
-  @override
-  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+  Future<List<ScheduleQueryInformation>> getQueryInformationBetweenDates(DateTime s, DateTime e) async => const [];
 }
 
 class _ScriptedSource implements ScheduleSource {
@@ -495,16 +346,11 @@ class _ScriptedSource implements ScheduleSource {
   @override
   bool canQuery() => true;
   @override
-  Future<ScheduleQueryResult> querySchedule(
-    DateTime from,
-    DateTime to, [
-    CancellationToken? token,
-  ]) async => ScheduleQueryResult(Schedule.fromList(entries), const []);
+  Future<ScheduleQueryResult> querySchedule(DateTime from, DateTime to, [CancellationToken? token]) async =>
+      ScheduleQueryResult(Schedule.fromList(entries), const []);
 }
 
-class _Prefs implements PreferencesProvider {
+class _Prefs extends Fake implements PreferencesProvider {
   @override
   Future<bool> getPrettifySchedule() async => false;
-  @override
-  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }

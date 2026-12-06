@@ -369,25 +369,17 @@ class ScheduleProvider {
     _scheduleEntryChangedCallbacks.add(callback);
   }
 
-  void addAutoKeptRenamesCallback(AutoKeptRenamesCallback callback) {
-    _autoKeptRenamesCallbacks.add(callback);
-  }
+  void addAutoKeptRenamesCallback(AutoKeptRenamesCallback cb) =>
+      _autoKeptRenamesCallbacks.add(cb);
 
-  void removeAutoKeptRenamesCallback(AutoKeptRenamesCallback callback) {
-    _autoKeptRenamesCallbacks.remove(callback);
-  }
+  void removeAutoKeptRenamesCallback(AutoKeptRenamesCallback cb) =>
+      _autoKeptRenamesCallbacks.remove(cb);
 
-  void addPendingRenamesChangedCallback(
-    PendingRenamesChangedCallback callback,
-  ) {
-    _pendingRenamesChangedCallbacks.add(callback);
-  }
+  void addPendingRenamesChangedCallback(PendingRenamesChangedCallback cb) =>
+      _pendingRenamesChangedCallbacks.add(cb);
 
-  void removePendingRenamesChangedCallback(
-    PendingRenamesChangedCallback callback,
-  ) {
-    _pendingRenamesChangedCallbacks.remove(callback);
-  }
+  void removePendingRenamesChangedCallback(PendingRenamesChangedCallback cb) =>
+      _pendingRenamesChangedCallbacks.remove(cb);
 
   Future<List<PendingTimetableRename>> loadPendingRenames() =>
       _timetables.loadPendingRenames();
@@ -410,10 +402,10 @@ class ScheduleProvider {
   }
 
   void _notifyPendingRenamesChanged() {
-    for (final callback in List<PendingRenamesChangedCallback>.from(
+    for (final cb in List<PendingRenamesChangedCallback>.from(
       _pendingRenamesChangedCallbacks,
     )) {
-      callback();
+      cb();
     }
   }
 

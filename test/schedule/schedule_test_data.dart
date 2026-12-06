@@ -69,6 +69,19 @@ class TestTimetables extends Fake implements TimetableRepository {
   Future<List<PendingTimetableRename>> loadPendingRenames() async => const [];
 }
 
+mixin StubRenameScheduleProvider implements ScheduleProvider {
+  @override
+  void addAutoKeptRenamesCallback(AutoKeptRenamesCallback callback) {}
+  @override
+  void removeAutoKeptRenamesCallback(AutoKeptRenamesCallback callback) {}
+  @override
+  void addPendingRenamesChangedCallback(PendingRenamesChangedCallback cb) {}
+  @override
+  void removePendingRenamesChangedCallback(PendingRenamesChangedCallback cb) {}
+  @override
+  Future<List<PendingTimetableRename>> loadPendingRenames() async => const [];
+}
+
 /// The production schedule stack on an in-memory database, with one Rapla
 /// timetable whose remote responses come from [remote].
 class ScheduleTestStack {

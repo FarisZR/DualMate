@@ -228,18 +228,22 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       return false;
     }
 
-    unawaited(_runVisibilitySync('widgets', () async {
-      final container = KiwiContainer();
-      if (container.isRegistered<WidgetHelper>()) {
-        await container.resolve<WidgetHelper>().requestWidgetRefresh();
-      }
-    }));
+    _requestWidgetRefresh();
     if (hidden && mounted) {
       _showClassHiddenSnackBar(entry);
     } else {
       unawaited(_reconcileRemindersAfterVisibilityChange());
     }
     return true;
+  }
+
+  void _requestWidgetRefresh() {
+    unawaited(_runVisibilitySync('widgets', () async {
+      final container = KiwiContainer();
+      if (container.isRegistered<WidgetHelper>()) {
+        await container.resolve<WidgetHelper>().requestWidgetRefresh();
+      }
+    }));
   }
 
   Future<void> _reconcileRemindersAfterVisibilityChange() => _runVisibilitySync(
@@ -268,31 +272,40 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     }
   }
 
-  void _showClassHiddenSnackBar(ScheduleEntry entry) {
-    final strings = L.of(context);
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason> _showUndoSnackBar(
+    String message,
+    VoidCallback onUndo, {
+    double? width,
+    Duration duration = const Duration(seconds: 4),
+  }) {
     final theme = Theme.of(context);
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
-    final controller = messenger.showSnackBar(
+    return messenger.showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
+        width: width,
+        duration: duration,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        content: Text(
-          strings.scheduleEntryDetailClassHidden.replaceAll(
-            '{className}',
-            entry.title,
-          ),
-        ),
+        content: Text(message),
         action: SnackBarAction(
-          label: strings.scheduleEntryDetailUndo,
+          label: L.of(context).scheduleEntryDetailUndo,
           textColor: theme.brightness == Brightness.dark
               ? theme.colorScheme.onSurface
               : ColorPalettes.main[700],
-          onPressed: () {
-            unawaited(_setClassHidden(entry, hidden: false));
-          },
+          onPressed: onUndo,
         ),
       ),
+    );
+  }
+
+  void _showClassHiddenSnackBar(ScheduleEntry entry) {
+    final controller = _showUndoSnackBar(
+      L.of(context).scheduleEntryDetailClassHidden.replaceAll(
+        '{className}',
+        entry.title,
+      ),
+      () => unawaited(_setClassHidden(entry, hidden: false)),
     );
     unawaited(
       controller.closed.then((reason) {
@@ -308,8 +321,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       return;
     }
     final strings = L.of(context);
-    final theme = Theme.of(context);
-    final isWide = MediaQuery.sizeOf(context).width >= 600;
     final message = renames.length == 1
         ? strings.timetableRenameKeptSingle.replaceAll(
             '{title}',
@@ -319,31 +330,17 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
             '{count}',
             '${renames.length}',
           );
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        width: isWide ? 480 : null,
-        duration: const Duration(seconds: 6),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        content: Text(message),
-        action: SnackBarAction(
-          label: strings.scheduleEntryDetailUndo,
-          textColor: theme.brightness == Brightness.dark
-              ? theme.colorScheme.onSurface
-              : ColorPalettes.main[700],
-          onPressed: () {
-            unawaited(
-              _runRenameAction(
-                'undo auto-kept rename',
-                () => viewModel.revertAutoKeptRenames(renames),
-                sync: true,
-              ),
-            );
-          },
+    _showUndoSnackBar(
+      message,
+      () => unawaited(
+        _runRenameAction(
+          'undo auto-kept rename',
+          () => viewModel.revertAutoKeptRenames(renames),
+          sync: true,
         ),
       ),
+      width: MediaQuery.sizeOf(context).width >= 600 ? 480 : null,
+      duration: const Duration(seconds: 6),
     );
   }
 
@@ -354,7 +351,10 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   }) async {
     try {
       await action();
-      if (sync) _syncAfterSelectionChange();
+      if (sync) {
+        _requestWidgetRefresh();
+        unawaited(_reconcileRemindersAfterVisibilityChange());
+      }
     } catch (error, trace) {
       developer.log(
         'Failed to $label',
@@ -368,16 +368,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
         );
       }
     }
-  }
-
-  void _syncAfterSelectionChange() {
-    unawaited(_runVisibilitySync('widgets', () async {
-      final container = KiwiContainer();
-      if (container.isRegistered<WidgetHelper>()) {
-        await container.resolve<WidgetHelper>().requestWidgetRefresh();
-      }
-    }));
-    unawaited(_reconcileRemindersAfterVisibilityChange());
   }
 
   @override

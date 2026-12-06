@@ -320,20 +320,22 @@ class TimetableRepository {
   Future<void> acceptPendingRename(PendingTimetableRename rename) async {
     await _ensureMigrated();
     await database.transaction((tx) async {
+      const pendingWhere =
+          'sourceIdentity=? AND oldTitle=? AND newTitle=? AND status=?';
+      final pendingArgs = [
+        rename.sourceIdentity,
+        rename.oldTitle,
+        rename.newTitle,
+        PendingTimetableRename.statusPending,
+      ];
       final pendingExists = (await tx.query(
         'PendingTimetableRenames',
         columns: ['status'],
-        where: 'sourceIdentity=? AND oldTitle=? AND newTitle=? AND status=?',
-        whereArgs: [
-          rename.sourceIdentity,
-          rename.oldTitle,
-          rename.newTitle,
-          PendingTimetableRename.statusPending,
-        ],
+        where: pendingWhere,
+        whereArgs: pendingArgs,
         limit: 1,
       )).isNotEmpty;
-      final candidateExists =
-          pendingExists &&
+      final candidateExists = pendingExists &&
           (await tx.query(
             ScheduleEntryEntity.tableName(),
             columns: ['id'],
@@ -353,14 +355,8 @@ class TimetableRepository {
       } else if (pendingExists) {
         await tx.delete(
           'PendingTimetableRenames',
-          where:
-              'sourceIdentity=? AND oldTitle=? AND newTitle=? AND status=?',
-          whereArgs: [
-            rename.sourceIdentity,
-            rename.oldTitle,
-            rename.newTitle,
-            PendingTimetableRename.statusPending,
-          ],
+          where: pendingWhere,
+          whereArgs: pendingArgs,
         );
       }
       await _incrementRevision(tx);
@@ -369,13 +365,10 @@ class TimetableRepository {
 
   Future<void> dismissPendingRename(PendingTimetableRename rename) async {
     await _ensureMigrated();
-    await database.transaction((tx) async {
-      await tx.insert(
-        'PendingTimetableRenames',
-        rename.toRow(status: PendingTimetableRename.statusDismissed),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    });
+    await database.insertOrReplace(
+      'PendingTimetableRenames',
+      rename.toRow(status: PendingTimetableRename.statusDismissed),
+    );
   }
 
   Future<void> revertAutoKeptRenames(
@@ -424,19 +417,14 @@ class TimetableRepository {
     });
   }
 
-  Future<bool> _isWhitelistSourceTx(
-    DatabaseExecutor tx,
-    String sourceIdentity,
-  ) async {
-    final rows = await tx.query(
-      'TimetableSources',
-      columns: ['includeAll'],
-      where: 'id=?',
-      whereArgs: [sourceIdentity],
-      limit: 1,
-    );
-    return rows.isNotEmpty && rows.single['includeAll'] == 0;
-  }
+  Future<bool> _isWhitelistSourceTx(DatabaseExecutor tx, String id) async =>
+      (await tx.query(
+        'TimetableSources',
+        columns: ['includeAll'],
+        where: 'id=?',
+        whereArgs: [id],
+        limit: 1,
+      )).firstOrNull?['includeAll'] == 0;
 
   Future<void> _applySelectionRenameTx(
     DatabaseExecutor tx, {
@@ -450,14 +438,14 @@ class TimetableRepository {
       'title': newTitle,
       'selected': selected,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
-    final remainingOld = await tx.query(
+    final hasOldEntries = (await tx.query(
       ScheduleEntryEntity.tableName(),
       columns: ['id'],
       where: 'sourceIdentity=? AND title=?',
       whereArgs: [sourceIdentity, oldTitle],
       limit: 1,
-    );
-    if (remainingOld.isEmpty) {
+    )).isNotEmpty;
+    if (!hasOldEntries) {
       await tx.delete(
         'TimetableModuleSelections',
         where: 'sourceIdentity=? AND title=?',
@@ -466,27 +454,33 @@ class TimetableRepository {
     }
     if (selected == 1) {
       final oldCanonical = CanonicalClassName.fromTitle(oldTitle);
-      final otherSelectedUsesCanonical =
-          remainingOld.isNotEmpty ||
+      final keepOldRule = hasOldEntries ||
           (await tx.query(
             'TimetableModuleSelections',
             columns: ['title'],
             where: 'sourceIdentity=? AND selected=1 AND title!=?',
             whereArgs: [sourceIdentity, newTitle],
           )).any(
-            (row) =>
-                CanonicalClassName.fromTitle(row['title'] as String) ==
-                oldCanonical,
+            (r) => CanonicalClassName.fromTitle(r['title'] as String) == oldCanonical,
           );
       await _migrateReminderRulesTx(
         tx,
         sourceIdentity: sourceIdentity,
         oldTitle: oldTitle,
         newTitle: newTitle,
-        removeOldRule: !otherSelectedUsesCanonical,
+        removeOldRule: !keepOldRule,
       );
     }
-    await _clearPendingForTitlesTx(tx, sourceIdentity, oldTitle, newTitle);
+    await tx.delete(
+      'PendingTimetableRenames',
+      where: 'sourceIdentity=? AND status=? AND (oldTitle=? OR newTitle=?)',
+      whereArgs: [
+        sourceIdentity,
+        PendingTimetableRename.statusPending,
+        oldTitle,
+        newTitle,
+      ],
+    );
   }
 
   Future<void> _migrateReminderRulesTx(
@@ -508,17 +502,14 @@ class TimetableRepository {
       final scope = ClassReminderScope.values[row['scope'] as int];
       final occurrenceStartMs = row['occurrenceStart'] as int?;
       if (scope == ClassReminderScope.oneTime && !removeOldRule) {
-        final stillUsesOld =
-            occurrenceStartMs != null &&
+        final stillUsesOld = occurrenceStartMs != null &&
             (await tx.query(
               ScheduleEntryEntity.tableName(),
               columns: ['title'],
               where: 'sourceIdentity=? AND start=?',
               whereArgs: [sourceIdentity, occurrenceStartMs],
             )).any(
-              (entry) =>
-                  CanonicalClassName.fromTitle(entry['title'] as String) ==
-                  oldCanonical,
+              (e) => CanonicalClassName.fromTitle(e['title'] as String) == oldCanonical,
             );
         if (stillUsesOld) continue;
       }
@@ -531,13 +522,9 @@ class TimetableRepository {
             : DateTime.fromMillisecondsSinceEpoch(occurrenceStartMs),
       );
       await tx.insert('ClassReminderRules', {
+        ...row,
         'id': newId,
-        'scope': row['scope'],
         'canonicalTitle': newCanonical,
-        'offsetMinutes': row['offsetMinutes'],
-        'sourceIdentity': sourceIdentity,
-        'occurrenceStart': occurrenceStartMs,
-        'occurrenceEnd': row['occurrenceEnd'],
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
       if (removeOldRule || scope == ClassReminderScope.oneTime) {
         await tx.delete(
@@ -549,52 +536,29 @@ class TimetableRepository {
     }
   }
 
-  Future<void> _clearPendingForTitlesTx(
-    DatabaseExecutor tx,
-    String sourceIdentity,
-    String oldTitle,
-    String newTitle,
-  ) => tx.delete(
-    'PendingTimetableRenames',
-    where: 'sourceIdentity=? AND status=? AND (oldTitle=? OR newTitle=?)',
-    whereArgs: [
-      sourceIdentity,
-      PendingTimetableRename.statusPending,
-      oldTitle,
-      newTitle,
-    ],
+  Future<int> _prunePendingRenamesTx(DatabaseExecutor tx) => tx.rawDelete(
+    '''DELETE FROM PendingTimetableRenames
+       WHERE status = ?
+         AND (
+           sourceIdentity NOT IN (SELECT id FROM TimetableSources WHERE includeAll = 0)
+           OR EXISTS (
+             SELECT 1 FROM TimetableModuleSelections s
+             WHERE s.sourceIdentity = PendingTimetableRenames.sourceIdentity
+               AND s.title = PendingTimetableRenames.newTitle AND s.selected = 1
+           )
+           OR NOT EXISTS (
+             SELECT 1 FROM ScheduleEntries e
+             WHERE e.sourceIdentity = PendingTimetableRenames.sourceIdentity
+               AND e.title = PendingTimetableRenames.newTitle
+           )
+           OR NOT EXISTS (
+             SELECT 1 FROM TimetableModuleSelections s
+             WHERE s.sourceIdentity = PendingTimetableRenames.sourceIdentity
+               AND s.title = PendingTimetableRenames.oldTitle AND s.selected = 1
+           )
+         )''',
+    [PendingTimetableRename.statusPending],
   );
-
-  Future<int> _prunePendingRenamesTx(DatabaseExecutor tx) {
-    final pendingStatus = PendingTimetableRename.statusPending;
-    return tx.rawDelete(
-      '''DELETE FROM PendingTimetableRenames
-         WHERE status = ?
-           AND (
-             sourceIdentity NOT IN (
-               SELECT id FROM TimetableSources WHERE includeAll = 0
-             )
-             OR EXISTS (
-               SELECT 1 FROM TimetableModuleSelections s
-               WHERE s.sourceIdentity = PendingTimetableRenames.sourceIdentity
-                 AND s.title = PendingTimetableRenames.newTitle
-                 AND s.selected = 1
-             )
-             OR NOT EXISTS (
-               SELECT 1 FROM ScheduleEntries e
-               WHERE e.sourceIdentity = PendingTimetableRenames.sourceIdentity
-                 AND e.title = PendingTimetableRenames.newTitle
-             )
-             OR NOT EXISTS (
-               SELECT 1 FROM TimetableModuleSelections s
-               WHERE s.sourceIdentity = PendingTimetableRenames.sourceIdentity
-                 AND s.title = PendingTimetableRenames.oldTitle
-                 AND s.selected = 1
-             )
-           )''',
-      [pendingStatus],
-    );
-  }
 
   Future<void> _seedEntry(DatabaseExecutor tx, ScheduleEntry entry) async {
     final table = ScheduleEntryEntity.tableName();

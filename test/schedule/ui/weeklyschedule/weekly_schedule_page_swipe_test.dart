@@ -2,7 +2,7 @@ import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
-import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
+import '../../schedule_test_data.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -484,7 +484,7 @@ ScheduleEntry _entry(DateTime day, String title) {
   );
 }
 
-class _TrackingScheduleProvider implements ScheduleProvider {
+class _TrackingScheduleProvider with StubRenameScheduleProvider {
   final List<ScheduleEntry> _entries;
 
   _TrackingScheduleProvider(this._entries);
@@ -506,25 +506,6 @@ class _TrackingScheduleProvider implements ScheduleProvider {
   }) async {
     return ScheduleQueryResult(await getCachedSchedule(start, end), const []);
   }
-
-  @override
-  void addPendingRenamesChangedCallback(
-    PendingRenamesChangedCallback callback,
-  ) {}
-
-  @override
-  void removePendingRenamesChangedCallback(
-    PendingRenamesChangedCallback callback,
-  ) {}
-
-  @override
-  void addAutoKeptRenamesCallback(AutoKeptRenamesCallback callback) {}
-
-  @override
-  void removeAutoKeptRenamesCallback(AutoKeptRenamesCallback callback) {}
-
-  @override
-  Future<List<PendingTimetableRename>> loadPendingRenames() async => const [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) {

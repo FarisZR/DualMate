@@ -6,7 +6,7 @@ import 'package:dualmate/common/appstart/performance_fixture_mode.dart';
 import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
-import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
+import '../schedule_test_data.dart';
 import 'package:dualmate/dualis/model/credentials.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
@@ -359,7 +359,7 @@ ScheduleEntry _entry(DateTime day, String title) {
   );
 }
 
-class _FakeScheduleProvider implements ScheduleProvider {
+class _FakeScheduleProvider with StubRenameScheduleProvider {
   final List<ScheduleEntry> _entries;
   int cachedRequests = 0;
 
@@ -383,25 +383,6 @@ class _FakeScheduleProvider implements ScheduleProvider {
   }) async {
     return ScheduleQueryResult(await getCachedSchedule(start, end), const []);
   }
-
-  @override
-  void addPendingRenamesChangedCallback(
-    PendingRenamesChangedCallback callback,
-  ) {}
-
-  @override
-  void removePendingRenamesChangedCallback(
-    PendingRenamesChangedCallback callback,
-  ) {}
-
-  @override
-  void addAutoKeptRenamesCallback(AutoKeptRenamesCallback callback) {}
-
-  @override
-  void removeAutoKeptRenamesCallback(AutoKeptRenamesCallback callback) {}
-
-  @override
-  Future<List<PendingTimetableRename>> loadPendingRenames() async => const [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
