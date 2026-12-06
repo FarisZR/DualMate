@@ -16,13 +16,15 @@ class PlatformUtil {
   static FlutterView _implicitView() =>
       WidgetsBinding.instance.platformDispatcher.implicitView!;
 
-  static bool isPhone() {
-    final data = MediaQueryData.fromView(_implicitView());
-    return data.size.shortestSide < 600;
+  static bool isPhone([BuildContext? context]) {
+    final size = context != null
+        ? MediaQuery.sizeOf(context)
+        : MediaQueryData.fromView(_implicitView()).size;
+    return size.shortestSide < 600;
   }
 
-  static bool isTablet() {
-    return !isPhone();
+  static bool isTablet([BuildContext? context]) {
+    return !isPhone(context);
   }
 
   static bool isPortrait(BuildContext context) {

@@ -100,7 +100,7 @@ class OnboardingPageBackground extends StatelessWidget {
           ),
           angle: toRadian(angleTopBackground.value),
         ),
-        PlatformUtil.isPhone()
+        PlatformUtil.isPhone(context)
             ? Align(
                 alignment: Alignment.bottomCenter,
                 child: SizedBox(
@@ -119,7 +119,7 @@ class OnboardingPageBackground extends StatelessWidget {
                 ),
               )
             : Container(),
-        PlatformUtil.isPhone()
+        PlatformUtil.isPhone(context)
             ? Align(
                 alignment: Alignment.bottomCenter,
                 child: SizedBox(

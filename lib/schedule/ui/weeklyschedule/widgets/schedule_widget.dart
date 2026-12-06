@@ -491,6 +491,9 @@ class ScheduleWidget extends StatelessWidget {
               children: <Widget>[
                 Text(
                   formatters.dayShort.format(columnDate).toUpperCase(),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.clip,
                   style: textStyleScheduleWidgetColumnTitleDay(
                     context,
                   ).copyWith(letterSpacing: 0.6),
