@@ -122,9 +122,13 @@ class TimetableCustomizationViewModel extends ChangeNotifier {
     _token.throwIfCancelled();
     _previews[source.id] = result;
     activeModules[source.id] = result.entries.map((e) => e.title).toSet();
+    final current = sources.firstWhere(
+      (s) => s.id == source.id,
+      orElse: () => source,
+    );
     modules[source.id] = {
       ...activeModules[source.id]!,
-      ...source.exceptions,
+      ...current.exceptions,
     }.toList()..sort();
     _notify();
   }

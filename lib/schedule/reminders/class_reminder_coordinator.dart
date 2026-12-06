@@ -272,19 +272,20 @@ class ClassReminderCoordinator {
     if (sameTime.isNotEmpty) {
       return _OneTimeMatchResult(entries: [sameTime.first]);
     }
-    if (protected) {
-      return const _OneTimeMatchResult();
-    }
 
-    final renamedAtSameTime = entries
-        .where((entry) => entry.start == originalStart)
-        .toList(growable: false);
-    if (renamedAtSameTime.length == 1) {
-      return _OneTimeMatchResult(entries: renamedAtSameTime);
+    if (!protected) {
+      final renamedAtSameTime = entries
+          .where((entry) => entry.start == originalStart)
+          .toList(growable: false);
+      if (renamedAtSameTime.length == 1) {
+        return _OneTimeMatchResult(entries: renamedAtSameTime);
+      }
     }
 
     if (candidates.isEmpty) {
-      return const _OneTimeMatchResult(confirmedMissing: true);
+      return protected
+          ? const _OneTimeMatchResult()
+          : const _OneTimeMatchResult(confirmedMissing: true);
     }
 
     final sorted = List<ScheduleEntry>.from(candidates)

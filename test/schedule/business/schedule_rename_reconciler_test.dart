@@ -293,7 +293,7 @@ void main() {
           ),
         ]),
         dismissedKeys: {
-          'rapla:a|Klausur Netztechnik  KA-TINF25B6|Klausur Netztechnik',
+          ('rapla:a', 'Klausur Netztechnik  KA-TINF25B6', 'Klausur Netztechnik'),
         },
         now: now,
       );
@@ -415,6 +415,52 @@ void main() {
         'Algorithms->Algorithms & Data Structures',
       ]);
       expect(result.uncertain, isEmpty);
+    });
+
+    test('rejects Class-to-Exam replacements and matches repeated UIDs by exact slot first', () {
+      final source = whitelist('ical:b6', {'Netztechnik', 'Mathe I'});
+      final result = reconciler.reconcile(
+        sources: [source],
+        previous: Schedule.fromList([
+          // Lecture replaced by an exam in the same slot -> incompatible type.
+          entry(
+            sourceId: 'ical:b6',
+            title: 'Netztechnik',
+            start: DateTime(2026, 12, 8, 9),
+            type: ScheduleEntryType.Class,
+          ),
+          // Repeated UID: Monday disappeared, Tuesday stayed unchanged.
+          entry(
+            sourceId: 'ical:b6',
+            title: 'Mathe I',
+            start: DateTime(2026, 12, 7, 13),
+            externalId: 'shared-uid',
+          ),
+          entry(
+            sourceId: 'ical:b6',
+            title: 'Mathe II',
+            start: DateTime(2026, 12, 8, 13),
+            externalId: 'shared-uid',
+          ),
+        ]),
+        updated: Schedule.fromList([
+          entry(
+            sourceId: 'ical:b6',
+            title: 'Klausur Netztechnik',
+            start: DateTime(2026, 12, 8, 9),
+            type: ScheduleEntryType.Exam,
+          ),
+          entry(
+            sourceId: 'ical:b6',
+            title: 'Mathe II',
+            start: DateTime(2026, 12, 8, 13),
+            externalId: 'shared-uid',
+          ),
+        ]),
+        now: now,
+      );
+
+      expect(result.isEmpty, isTrue);
     });
   });
 }

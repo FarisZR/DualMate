@@ -1,3 +1,5 @@
+typedef TimetableRenameKey = (String sourceIdentity, String oldTitle, String newTitle);
+
 class PendingTimetableRename {
   static const int statusPending = 0;
   static const int statusDismissed = 1;
@@ -18,7 +20,7 @@ class PendingTimetableRename {
     required this.createdAt,
   });
 
-  String get key => '$sourceIdentity|$oldTitle|$newTitle';
+  TimetableRenameKey get key => (sourceIdentity, oldTitle, newTitle);
 
   Map<String, Object?> toRow({int status = statusPending}) => {
     'sourceIdentity': sourceIdentity,
@@ -60,5 +62,5 @@ class AutoAppliedTimetableRename {
     this.newlyAdded = true,
   });
 
-  String get key => '$sourceIdentity|$oldTitle|$newTitle';
+  TimetableRenameKey get key => (sourceIdentity, oldTitle, newTitle);
 }

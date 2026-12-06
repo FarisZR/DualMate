@@ -328,6 +328,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       _hasQueryErrors = false;
       isUpdating = false;
       updateFailed = false;
+      _pendingRenamesRequestId++;
       pendingRenames = const [];
       notifyIfMounted('pendingRenames');
       _setSchedule(null, currentDateStart, currentDateEnd);
@@ -1405,13 +1406,13 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   }
 
   void _handlePendingRenamesChanged() {
+    _memoryWeekCache.clear();
     unawaited(_reloadPendingRenames());
   }
 
   void _handleAutoKeptRenames(List<AutoAppliedTimetableRename> renames) {
     if (_isDisposed || renames.isEmpty) return;
-    final currentKey = _windowKey(currentDateStart, currentDateEnd);
-    _memoryWeekCache.removeWhere((key, _) => key != currentKey);
+    _memoryWeekCache.clear();
     _autoKeptRenamesCallback?.call(renames);
   }
 

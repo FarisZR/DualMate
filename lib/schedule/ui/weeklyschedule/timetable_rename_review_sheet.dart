@@ -34,7 +34,7 @@ class TimetableRenameReviewSheet extends StatefulWidget {
 class _TimetableRenameReviewSheetState
     extends State<TimetableRenameReviewSheet> {
   bool _collapsed = false;
-  String? _busyKey;
+  TimetableRenameKey? _busyKey;
 
   @override
   void didUpdateWidget(covariant TimetableRenameReviewSheet oldWidget) {

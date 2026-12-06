@@ -245,8 +245,15 @@ void main() {
     final afterUndo = await provider.getCachedSchedule(start, end);
     expect(afterUndo.entries, isEmpty);
 
-    // Re-fetching with the same remote state does not re-auto-add it.
+    // Replaying the old title and renaming it again stays suppressed.
     autoKeptEvents.clear();
+    remote.entries = [
+      remote.entries.single.copyWith(title: 'Klausur Netztechnik  KA-TINF25B6'),
+    ];
+    await provider.getUpdatedSchedule(start, end, CancellationToken());
+    remote.entries = [
+      remote.entries.single.copyWith(title: 'Klausur Netztechnik'),
+    ];
     await provider.getUpdatedSchedule(start, end, CancellationToken());
     expect(autoKeptEvents, isEmpty);
     expect((await provider.getCachedSchedule(start, end)).entries, isEmpty);

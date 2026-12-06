@@ -366,7 +366,7 @@ class _MemoryTimetables implements TimetableRepository {
   List<TimetableConfiguration> sources;
   List<ScheduleEntry> entries = [];
   List<PendingTimetableRename> pending = [];
-  final Set<String> dismissed = {};
+  final Set<TimetableRenameKey> dismissed = {};
   int revision = 1;
 
   _MemoryTimetables(this.sources);

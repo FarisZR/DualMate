@@ -29,7 +29,8 @@ class IcalParser {
       dotAll: true,
     );
 
-    var matches = regex.allMatches(icalData);
+    final unfolded = icalData.replaceAll(RegExp(r'\r?\n[ \t]'), '');
+    var matches = regex.allMatches(unfolded);
 
     List<ScheduleEntry> entries = [];
 
@@ -59,7 +60,7 @@ class IcalParser {
     for (var property in allProperties) {
       var key = property.group(1);
       if (key == null) continue;
-      properties[key] = property.group(3) ?? "";
+      properties[key.toUpperCase()] = property.group(3) ?? "";
     }
 
     var start = _parseDate(properties["DTSTART"]);

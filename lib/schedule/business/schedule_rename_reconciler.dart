@@ -54,7 +54,7 @@ class ScheduleRenameReconciler {
     required List<TimetableConfiguration> sources,
     required Schedule previous,
     required Schedule updated,
-    Set<String> dismissedKeys = const {},
+    Set<TimetableRenameKey> dismissedKeys = const {},
     DateTime? now,
   }) {
     if (sources.isEmpty ||
@@ -68,8 +68,8 @@ class ScheduleRenameReconciler {
     final bySourcePrevious = _groupBySource(previous.entries, primaryId);
     final bySourceUpdated = _groupBySource(updated.entries, primaryId);
 
-    final autoAppliedByKey = <String, AutoAppliedTimetableRename>{};
-    final uncertainByKey = <String, PendingTimetableRename>{};
+    final autoAppliedByKey = <TimetableRenameKey, AutoAppliedTimetableRename>{};
+    final uncertainByKey = <TimetableRenameKey, PendingTimetableRename>{};
 
     for (final source in sources) {
       if (source.exceptions.isEmpty) continue;
@@ -113,10 +113,11 @@ class ScheduleRenameReconciler {
     required TimetableConfiguration source,
     required List<ScheduleEntry> previousEntries,
     required List<ScheduleEntry> updatedEntries,
-    required Set<String> dismissedKeys,
+    required Set<TimetableRenameKey> dismissedKeys,
     required DateTime now,
-    required Map<String, AutoAppliedTimetableRename> autoAppliedByKey,
-    required Map<String, PendingTimetableRename> uncertainByKey,
+    required Map<TimetableRenameKey, AutoAppliedTimetableRename>
+    autoAppliedByKey,
+    required Map<TimetableRenameKey, PendingTimetableRename> uncertainByKey,
   }) {
     final remainingNext = List<ScheduleEntry>.from(updatedEntries);
     final remainingPrev = _matchExternalIds(
@@ -159,38 +160,75 @@ class ScheduleRenameReconciler {
     required TimetableConfiguration source,
     required List<ScheduleEntry> previousEntries,
     required List<ScheduleEntry> remainingNext,
-    required Set<String> dismissedKeys,
-    required Map<String, AutoAppliedTimetableRename> autoAppliedByKey,
+    required Set<TimetableRenameKey> dismissedKeys,
+    required Map<TimetableRenameKey, AutoAppliedTimetableRename>
+    autoAppliedByKey,
   }) {
     final remainingPrev = <ScheduleEntry>[];
+    final pendingUidMatches = <ScheduleEntry>[];
     for (final oldEntry in previousEntries) {
       final uid = oldEntry.externalId;
-      final matchIndex = uid == null || uid.isEmpty
-          ? -1
-          : _findBestUidMatch(oldEntry, remainingNext);
+      if (uid == null || uid.isEmpty) {
+        remainingPrev.add(oldEntry);
+        continue;
+      }
+      final exactIndex = remainingNext.indexWhere(
+        (candidate) =>
+            candidate.externalId == uid && _isExactSlot(oldEntry, candidate),
+      );
+      if (exactIndex != -1) {
+        _recordUidRename(
+          source: source,
+          oldEntry: oldEntry,
+          newEntry: remainingNext.removeAt(exactIndex),
+          dismissedKeys: dismissedKeys,
+          autoAppliedByKey: autoAppliedByKey,
+        );
+      } else {
+        pendingUidMatches.add(oldEntry);
+      }
+    }
+    for (final oldEntry in pendingUidMatches) {
+      final matchIndex = _findBestUidMatch(oldEntry, remainingNext);
       if (matchIndex == -1) {
         remainingPrev.add(oldEntry);
         continue;
       }
-      final newEntry = remainingNext.removeAt(matchIndex);
-      if (oldEntry.title == newEntry.title ||
-          !source.exceptions.contains(oldEntry.title)) {
-        continue;
-      }
-      final key = '${source.id}|${oldEntry.title}|${newEntry.title}';
-      if (dismissedKeys.contains(key)) continue;
-      autoAppliedByKey.putIfAbsent(
-        key,
-        () => AutoAppliedTimetableRename(
-          sourceIdentity: source.id,
-          oldTitle: oldEntry.title,
-          newTitle: newEntry.title,
-          included: !source.includeAll,
-          newlyAdded: !source.exceptions.contains(newEntry.title),
-        ),
+      _recordUidRename(
+        source: source,
+        oldEntry: oldEntry,
+        newEntry: remainingNext.removeAt(matchIndex),
+        dismissedKeys: dismissedKeys,
+        autoAppliedByKey: autoAppliedByKey,
       );
     }
     return remainingPrev;
+  }
+
+  void _recordUidRename({
+    required TimetableConfiguration source,
+    required ScheduleEntry oldEntry,
+    required ScheduleEntry newEntry,
+    required Set<TimetableRenameKey> dismissedKeys,
+    required Map<TimetableRenameKey, AutoAppliedTimetableRename>
+    autoAppliedByKey,
+  }) {
+    if (oldEntry.title == newEntry.title ||
+        !source.exceptions.contains(oldEntry.title)) {
+      return;
+    }
+    final key = (source.id, oldEntry.title, newEntry.title);
+    if (dismissedKeys.contains(key)) return;
+    autoAppliedByKey.putIfAbsent(
+      key,
+      () => AutoAppliedTimetableRename(
+        sourceIdentity: source.id,
+        oldTitle: oldEntry.title,
+        newTitle: newEntry.title,
+        included: !source.includeAll,
+        newlyAdded: !source.exceptions.contains(newEntry.title),
+      ),
+    );
   }
 
   Map<String, List<ScheduleEntry>> _groupByTitle(List<ScheduleEntry> entries) {
@@ -205,7 +243,7 @@ class ScheduleRenameReconciler {
     required TimetableConfiguration source,
     required List<ScheduleEntry> vanishedOld,
     required List<ScheduleEntry> appearedNew,
-    required Set<String> dismissedKeys,
+    required Set<TimetableRenameKey> dismissedKeys,
   }) {
     final candidates = <_ScoredMatch>[];
     for (var i = 0; i < vanishedOld.length; i++) {
@@ -213,7 +251,7 @@ class ScheduleRenameReconciler {
         final oldEntry = vanishedOld[i];
         final newEntry = appearedNew[j];
         if (oldEntry.title == newEntry.title) continue;
-        final key = '${source.id}|${oldEntry.title}|${newEntry.title}';
+        final key = (source.id, oldEntry.title, newEntry.title);
         if (dismissedKeys.contains(key)) continue;
         final match = _scorePair(
           source: source,
@@ -238,17 +276,20 @@ class ScheduleRenameReconciler {
     required TimetableConfiguration source,
     required List<_ScoredMatch> candidates,
     required DateTime now,
-    required Map<String, AutoAppliedTimetableRename> autoAppliedByKey,
-    required Map<String, PendingTimetableRename> uncertainByKey,
+    required Map<TimetableRenameKey, AutoAppliedTimetableRename>
+    autoAppliedByKey,
+    required Map<TimetableRenameKey, PendingTimetableRename> uncertainByKey,
   }) {
     final usedOld = <int>{};
     final usedNew = <int>{};
     for (final match in candidates) {
-      if (!usedOld.add(match.oldIndex) || !usedNew.add(match.newIndex)) {
+      if (usedOld.contains(match.oldIndex) ||
+          usedNew.contains(match.newIndex)) {
         continue;
       }
-      final key =
-          '${source.id}|${match.oldEntry.title}|${match.newEntry.title}';
+      usedOld.add(match.oldIndex);
+      usedNew.add(match.newIndex);
+      final key = (source.id, match.oldEntry.title, match.newEntry.title);
       if (match.isHighConfidence) {
         autoAppliedByKey.putIfAbsent(
           key,
@@ -347,7 +388,10 @@ class ScheduleRenameReconciler {
     required ScheduleEntry oldEntry,
     required ScheduleEntry newEntry,
   }) {
-    if (_hasConflictingUid(oldEntry, newEntry)) return null;
+    if (_hasConflictingUid(oldEntry, newEntry) ||
+        !_isCompatibleType(oldEntry, newEntry)) {
+      return null;
+    }
 
     final canonicalOld = CanonicalClassName.fromTitle(oldEntry.title);
     final canonicalNew = CanonicalClassName.fromTitle(newEntry.title);
@@ -361,9 +405,7 @@ class ScheduleRenameReconciler {
     final sameSlot = exactSlot || _stronglyOverlapsSameDay(oldEntry, newEntry);
     final titleSimilar = sameCanonical || _areTitlesSimilar(baseOld, baseNew);
     final canPromptUncertain =
-        !source.includeAll &&
-        !source.exceptions.contains(newEntry.title) &&
-        _isCompatibleType(oldEntry, newEntry);
+        !source.includeAll && !source.exceptions.contains(newEntry.title);
 
     final (baseScore, isHighConfidence) = switch ((
       sameCanonical,
@@ -406,10 +448,15 @@ class ScheduleRenameReconciler {
   bool _isExactSlot(ScheduleEntry a, ScheduleEntry b) =>
       a.start.isAtSameMomentAs(b.start) && a.end.isAtSameMomentAs(b.end);
 
-  bool _isCompatibleType(ScheduleEntry a, ScheduleEntry b) =>
-      a.type == b.type ||
-      a.type == ScheduleEntryType.Unknown ||
-      b.type == ScheduleEntryType.Unknown;
+  bool _isCompatibleType(ScheduleEntry a, ScheduleEntry b) {
+    if (a.type == b.type ||
+        a.type == ScheduleEntryType.Unknown ||
+        b.type == ScheduleEntryType.Unknown) {
+      return true;
+    }
+    const lectureTypes = {ScheduleEntryType.Class, ScheduleEntryType.Online};
+    return lectureTypes.contains(a.type) && lectureTypes.contains(b.type);
+  }
 
   int _scoreBonus(ScheduleEntry oldEntry, ScheduleEntry newEntry, bool exact) =>
       (exact ? 4 : 0) +

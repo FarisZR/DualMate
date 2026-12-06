@@ -241,8 +241,8 @@ class ScheduleProvider {
             reconciliation = previous.reconciliation;
             pendingRenamesChanged = previous.pendingRenamesChanged;
             if (reconciliation.autoApplied.isNotEmpty) {
-              await _scheduleSource.reloadTimetablesInsideConfiguration();
               invalidateScheduleCache();
+              await _scheduleSource.reloadTimetablesInsideConfiguration();
             } else {
               _invalidateRefreshedWindows(start, end, [
                 ...previous.schedule.entries,

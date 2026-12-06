@@ -80,9 +80,13 @@ class TimetableRepository {
         where: 'status=?',
         whereArgs: [PendingTimetableRename.statusDismissed],
       );
-      final dismissedKeys = {
+      final dismissedKeys = <TimetableRenameKey>{
         for (final row in dismissedRows)
-          '${row['sourceIdentity']}|${row['oldTitle']}|${row['newTitle']}',
+          (
+            row['sourceIdentity'] as String,
+            row['oldTitle'] as String,
+            row['newTitle'] as String,
+          ),
       };
       final reconciliation = ScheduleRenameReconciler().reconcile(
         sources: previousSources,
@@ -346,12 +350,17 @@ class TimetableRepository {
           newTitle: rename.newTitle,
           selected: 1,
         );
-      } else {
-        await _clearPendingForTitlesTx(
-          tx,
-          rename.sourceIdentity,
-          rename.oldTitle,
-          rename.newTitle,
+      } else if (pendingExists) {
+        await tx.delete(
+          'PendingTimetableRenames',
+          where:
+              'sourceIdentity=? AND oldTitle=? AND newTitle=? AND status=?',
+          whereArgs: [
+            rename.sourceIdentity,
+            rename.oldTitle,
+            rename.newTitle,
+            PendingTimetableRename.statusPending,
+          ],
         );
       }
       await _incrementRevision(tx);
@@ -456,12 +465,25 @@ class TimetableRepository {
       );
     }
     if (selected == 1) {
+      final oldCanonical = CanonicalClassName.fromTitle(oldTitle);
+      final otherSelectedUsesCanonical =
+          remainingOld.isNotEmpty ||
+          (await tx.query(
+            'TimetableModuleSelections',
+            columns: ['title'],
+            where: 'sourceIdentity=? AND selected=1 AND title!=?',
+            whereArgs: [sourceIdentity, newTitle],
+          )).any(
+            (row) =>
+                CanonicalClassName.fromTitle(row['title'] as String) ==
+                oldCanonical,
+          );
       await _migrateReminderRulesTx(
         tx,
         sourceIdentity: sourceIdentity,
         oldTitle: oldTitle,
         newTitle: newTitle,
-        removeOldRule: remainingOld.isEmpty,
+        removeOldRule: !otherSelectedUsesCanonical,
       );
     }
     await _clearPendingForTitlesTx(tx, sourceIdentity, oldTitle, newTitle);
@@ -490,11 +512,14 @@ class TimetableRepository {
             occurrenceStartMs != null &&
             (await tx.query(
               ScheduleEntryEntity.tableName(),
-              columns: ['id'],
-              where: 'sourceIdentity=? AND title=? AND start=?',
-              whereArgs: [sourceIdentity, oldTitle, occurrenceStartMs],
-              limit: 1,
-            )).isNotEmpty;
+              columns: ['title'],
+              where: 'sourceIdentity=? AND start=?',
+              whereArgs: [sourceIdentity, occurrenceStartMs],
+            )).any(
+              (entry) =>
+                  CanonicalClassName.fromTitle(entry['title'] as String) ==
+                  oldCanonical,
+            );
         if (stillUsesOld) continue;
       }
       final newId = ClassReminderIdentity.ruleId(
