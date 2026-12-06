@@ -21,6 +21,7 @@ class PreviousScheduleWindow {
   final Schedule schedule;
   final List<ScheduleQueryInformation> coverage;
   final List<TimetableConfiguration> previousSources;
+  final List<TimetableConfiguration> currentSources;
   final ScheduleRenameReconciliationResult reconciliation;
   final bool pendingRenamesChanged;
 
@@ -28,6 +29,7 @@ class PreviousScheduleWindow {
     required this.schedule,
     required this.coverage,
     this.previousSources = const [],
+    this.currentSources = const [],
     this.reconciliation = const ScheduleRenameReconciliationResult(),
     this.pendingRenamesChanged = false,
   });
@@ -74,26 +76,35 @@ class TimetableRepository {
         previous.map(ScheduleEntryEntity.decode).toList(),
       );
       final previousSources = await _loadSourcesTx(tx);
-      final dismissedRows = await tx.query(
+      final renameRows = await tx.query(
         'PendingTimetableRenames',
-        columns: ['sourceIdentity', 'oldTitle', 'newTitle'],
-        where: 'status=?',
-        whereArgs: [PendingTimetableRename.statusDismissed],
+        columns: ['status', 'sourceIdentity', 'oldTitle', 'newTitle'],
       );
-      final dismissedKeys = <TimetableRenameKey>{
-        for (final row in dismissedRows)
-          (
+      var hasPending = false;
+      final dismissedKeys = <TimetableRenameKey>{};
+      for (final row in renameRows) {
+        if (row['status'] == PendingTimetableRename.statusDismissed) {
+          dismissedKeys.add((
             row['sourceIdentity'] as String,
             row['oldTitle'] as String,
             row['newTitle'] as String,
-          ),
-      };
-      final reconciliation = ScheduleRenameReconciler().reconcile(
-        sources: previousSources,
-        previous: previousSchedule,
-        updated: schedule,
-        dismissedKeys: dismissedKeys,
-      );
+          ));
+        } else {
+          hasPending = true;
+        }
+      }
+      final shouldReconcile =
+          previousSchedule.entries.isNotEmpty &&
+          schedule.entries.isNotEmpty &&
+          previousSources.any((s) => s.exceptions.isNotEmpty);
+      final reconciliation = shouldReconcile
+          ? ScheduleRenameReconciler().reconcile(
+              sources: previousSources,
+              previous: previousSchedule,
+              updated: schedule,
+              dismissedKeys: dismissedKeys,
+            )
+          : const ScheduleRenameReconciliationResult();
 
       final batch = tx.batch();
       batch.delete(
@@ -134,12 +145,18 @@ class TimetableRepository {
         );
       }
 
-      final prunedCount = await _prunePendingRenamesTx(tx);
+      final prunedCount = hasPending || reconciliation.uncertain.isNotEmpty
+          ? await _prunePendingRenamesTx(tx)
+          : 0;
+      final currentSources = reconciliation.autoApplied.isEmpty
+          ? previousSources
+          : await _loadSourcesTx(tx);
 
       return (
         schedule: previousSchedule,
         coverage: coverage.map(ScheduleQueryInformationEntity.decode).toList(),
         previousSources: previousSources,
+        currentSources: currentSources,
         reconciliation: reconciliation,
         pendingRenamesChanged: !reconciliation.isEmpty || prunedCount > 0,
         insertedIds: changes
@@ -156,6 +173,7 @@ class TimetableRepository {
       schedule: result.schedule,
       coverage: result.coverage,
       previousSources: result.previousSources,
+      currentSources: result.currentSources,
       reconciliation: result.reconciliation,
       pendingRenamesChanged: result.pendingRenamesChanged,
     );
@@ -305,6 +323,13 @@ class TimetableRepository {
 
   Future<List<PendingTimetableRename>> loadPendingRenames() async {
     await _ensureMigrated();
+    final existing = await database.queryRows(
+      'PendingTimetableRenames',
+      where: 'status=?',
+      whereArgs: [PendingTimetableRename.statusPending],
+      orderBy: 'candidateStart ASC, createdAt ASC',
+    );
+    if (existing.isEmpty) return const [];
     return database.transaction((tx) async {
       await _prunePendingRenamesTx(tx);
       final rows = await tx.query(

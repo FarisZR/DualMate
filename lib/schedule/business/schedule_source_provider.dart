@@ -228,10 +228,10 @@ class ScheduleSourceProvider {
     await _setupScheduleSourceLocked();
   });
 
-  /// Refreshes the in-memory timetable snapshot while the caller already holds
+  /// Updates the in-memory timetable snapshot while the caller already holds
   /// [_configurationMutex] via [withConfiguration].
-  Future<void> reloadTimetablesInsideConfiguration() async {
-    timetables = await _timetableRepository.load();
+  void setTimetablesInsideConfiguration(List<TimetableConfiguration> updated) {
+    timetables = updated;
   }
 
   TimetableConfiguration? _sourceForEntry(

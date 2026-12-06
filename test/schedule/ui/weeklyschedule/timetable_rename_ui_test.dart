@@ -297,6 +297,7 @@ class _MemoryTimetables extends Fake implements TimetableRepository {
       schedule: Schedule.fromList(prev),
       coverage: const [],
       previousSources: prevSources,
+      currentSources: sources,
       reconciliation: rec,
       pendingRenamesChanged: !rec.isEmpty,
     );

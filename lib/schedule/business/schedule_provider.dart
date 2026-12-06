@@ -224,6 +224,7 @@ class ScheduleProvider {
 
       var reconciliation = const ScheduleRenameReconciliationResult();
       var pendingRenamesChanged = false;
+      var currentSources = const <TimetableConfiguration>[];
       final cacheVersion = await PerformanceTelemetry.instance.measureTask(
         'schedule.state.apply',
         args: {
@@ -240,9 +241,10 @@ class ScheduleProvider {
             );
             reconciliation = previous.reconciliation;
             pendingRenamesChanged = previous.pendingRenamesChanged;
+            currentSources = previous.currentSources;
             if (reconciliation.autoApplied.isNotEmpty) {
               invalidateScheduleCache();
-              await _scheduleSource.reloadTimetablesInsideConfiguration();
+              _scheduleSource.setTimetablesInsideConfiguration(currentSources);
             } else {
               _invalidateRefreshedWindows(start, end, [
                 ...previous.schedule.entries,
@@ -256,6 +258,7 @@ class ScheduleProvider {
               previous: previous.schedule,
               coverage: previous.coverage,
               previousSources: previous.previousSources,
+              currentSources: currentSources,
               reconciliation: reconciliation,
             );
             return persistedVersion;
@@ -270,7 +273,12 @@ class ScheduleProvider {
           'sourceType': _coarseSourceType(),
         },
         action: (task) async {
-          final filtered = await _scheduleFilter.filter(schedule);
+          final filtered = currentSources.isEmpty
+              ? await _scheduleFilter.filter(schedule)
+              : _scheduleFilter.filterWithConfigurations(
+                  schedule,
+                  currentSources,
+                );
           task.setData('filteredEntryCount', filtered.entries.length);
           return filtered;
         },
@@ -330,12 +338,15 @@ class ScheduleProvider {
     required Schedule previous,
     required List<ScheduleQueryInformation> coverage,
     List<TimetableConfiguration> previousSources = const [],
+    List<TimetableConfiguration> currentSources = const [],
     ScheduleRenameReconciliationResult reconciliation =
         const ScheduleRenameReconciliationResult(),
   }) async {
-    final currentSources = await _timetables.load();
+    final resolvedCurrent = currentSources.isEmpty
+        ? await _timetables.load()
+        : currentSources;
     final oldSources = previousSources.isEmpty
-        ? currentSources
+        ? resolvedCurrent
         : previousSources;
     final renamedTitles = <String, String>{
       for (final rename in reconciliation.autoApplied)
@@ -343,7 +354,7 @@ class ScheduleProvider {
     };
     var diff = ScheduleDiffCalculator().calculateDiff(
       _scheduleFilter.filterWithConfigurations(previous, oldSources),
-      _scheduleFilter.filterWithConfigurations(updatedSchedule, currentSources),
+      _scheduleFilter.filterWithConfigurations(updatedSchedule, resolvedCurrent),
       renamedTitles: renamedTitles,
     );
 

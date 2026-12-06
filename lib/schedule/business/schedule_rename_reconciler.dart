@@ -84,6 +84,13 @@ typedef _ScoredMatch = ({
   int distanceMinutes,
 });
 
+typedef _TitleInfo = ({
+  String baseLower,
+  Set<String> suffixCodes,
+  Set<String> tokenSet,
+  String normalized,
+});
+
 class _SourceReconciler {
   static const _stopWords = {
     'klausur', 'pruefung', 'prüfung', 'vorlesung', 'uebung', 'übung',
@@ -98,6 +105,7 @@ class _SourceReconciler {
   final DateTime now;
   final Map<TimetableRenameKey, AutoAppliedTimetableRename> autoApplied;
   final Map<TimetableRenameKey, PendingTimetableRename> uncertain;
+  final Map<String, _TitleInfo> _titleInfoCache = {};
 
   _SourceReconciler({
     required this.source,
@@ -298,17 +306,19 @@ class _SourceReconciler {
         !_isCompatibleType(oldEntry, newEntry)) {
       return null;
     }
-    final canonicalOld = CanonicalClassName.fromTitle(oldEntry.title);
-    final canonicalNew = CanonicalClassName.fromTitle(newEntry.title);
-    if (_hasConflictingClassCodes(canonicalOld, canonicalNew)) return null;
+    final infoOld = _titleInfo(oldEntry.title);
+    final infoNew = _titleInfo(newEntry.title);
+    if (infoOld.suffixCodes.isNotEmpty &&
+        infoNew.suffixCodes.isNotEmpty &&
+        infoOld.suffixCodes.intersection(infoNew.suffixCodes).isEmpty) {
+      return null;
+    }
 
-    final baseOld = CanonicalClassName.removeCourseCodeSuffix(canonicalOld);
-    final baseNew = CanonicalClassName.removeCourseCodeSuffix(canonicalNew);
     final sameCanonical =
-        baseOld.isNotEmpty && baseOld.toLowerCase() == baseNew.toLowerCase();
+        infoOld.baseLower.isNotEmpty && infoOld.baseLower == infoNew.baseLower;
     final exactSlot = _isExactSlot(oldEntry, newEntry);
     final sameSlot = exactSlot || _stronglyOverlapsSameDay(oldEntry, newEntry);
-    final titleSimilar = sameCanonical || _areTitlesSimilar(baseOld, baseNew);
+    final titleSimilar = sameCanonical || _areTitlesSimilar(infoOld, infoNew);
     final canPrompt =
         !source.includeAll && !source.exceptions.contains(newEntry.title);
 
@@ -361,19 +371,25 @@ class _SourceReconciler {
     return lecture.contains(a.type) && lecture.contains(b.type);
   }
 
-  bool _hasConflictingClassCodes(String a, String b) {
-    final codesA = _suffixCodes(a);
-    final codesB = _suffixCodes(b);
-    return codesA.isNotEmpty &&
-        codesB.isNotEmpty &&
-        codesA.intersection(codesB).isEmpty;
-  }
-
-  Set<String> _suffixCodes(String title) =>
-      (CanonicalClassName.courseCodeSuffix(title) ?? '')
+  _TitleInfo _titleInfo(String title) => _titleInfoCache.putIfAbsent(title, () {
+    final canonical = CanonicalClassName.fromTitle(title);
+    final base = CanonicalClassName.removeCourseCodeSuffix(canonical);
+    final baseLower = base.toLowerCase();
+    final tokens = _tokenPattern
+        .allMatches(baseLower)
+        .map((m) => m.group(0)!)
+        .where((t) => t.length >= 2 && !_stopWords.contains(t))
+        .toList();
+    return (
+      baseLower: baseLower,
+      suffixCodes: (CanonicalClassName.courseCodeSuffix(canonical) ?? '')
           .split(_codeSplitPattern)
           .where((token) => token.isNotEmpty)
-          .toSet();
+          .toSet(),
+      tokenSet: tokens.toSet(),
+      normalized: tokens.join(' '),
+    );
+  });
 
   bool _stronglyOverlapsSameDay(ScheduleEntry a, ScheduleEntry b) {
     if (!isAtSameDay(a.start, b.start)) return false;
@@ -387,34 +403,26 @@ class _SourceReconciler {
     return overlap > 0 && minDur > 0 && overlap * 2 >= minDur;
   }
 
-  bool _areTitlesSimilar(String a, String b) {
-    final tokensA = _contentTokens(a);
-    final tokensB = _contentTokens(b);
-    if (tokensA.isEmpty || tokensB.isEmpty) return false;
-    final setA = tokensA.toSet();
-    final setB = tokensB.toSet();
-    final shared = setA.intersection(setB).length;
+  bool _areTitlesSimilar(_TitleInfo a, _TitleInfo b) {
+    if (a.tokenSet.isEmpty || b.tokenSet.isEmpty) return false;
+    final shared = a.tokenSet.intersection(b.tokenSet).length;
     if (shared > 0) {
-      if ((2 * shared) / (setA.length + setB.length) >= 0.5) return true;
-      if (shared == min(setA.length, setB.length)) {
+      if ((2 * shared) / (a.tokenSet.length + b.tokenSet.length) >= 0.5) {
+        return true;
+      }
+      if (shared == min(a.tokenSet.length, b.tokenSet.length)) {
         final shorter =
-            (setA.length <= setB.length ? tokensA : tokensB).join(' ');
+            a.tokenSet.length <= b.tokenSet.length ? a.normalized : b.normalized;
         if (shorter.length >= 4) return true;
       }
     }
-    final normA = tokensA.join(' ');
-    final normB = tokensB.join(' ');
-    return normA.length >= 4 &&
-        normB.length >= 4 &&
-        1 - (_levenshtein(normA, normB) / max(normA.length, normB.length)) >=
+    return a.normalized.length >= 4 &&
+        b.normalized.length >= 4 &&
+        1 -
+                (_levenshtein(a.normalized, b.normalized) /
+                    max(a.normalized.length, b.normalized.length)) >=
             0.78;
   }
-
-  List<String> _contentTokens(String input) => _tokenPattern
-      .allMatches(input.toLowerCase())
-      .map((m) => m.group(0)!)
-      .where((t) => t.length >= 2 && !_stopWords.contains(t))
-      .toList();
 
   int _levenshtein(String s, String t) {
     if (s == t) return 0;
