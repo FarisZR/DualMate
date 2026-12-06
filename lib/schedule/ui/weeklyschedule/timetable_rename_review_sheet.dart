@@ -100,7 +100,9 @@ class _TimetableRenameReviewSheetState
             width: pane.width,
             child: Material(
               key: const ValueKey<String>('timetable_rename_review_sheet'),
-              color: colors.surfaceContainerLow,
+              color: isDark
+                  ? colors.surfaceContainerHighest
+                  : colors.surfaceContainerLow,
               surfaceTintColor: Colors.transparent,
               elevation: 3,
               shadowColor: Colors.black.withValues(alpha: isDark ? 0.55 : 0.18),
