@@ -284,6 +284,13 @@ class _TimetableCustomizationPageState
                                       padding: const EdgeInsets.only(top: 4),
                                       child: TimetableModuleTile(
                                         title: title,
+                                        subtitle:
+                                            model.isModuleInSchedule(
+                                              source.id,
+                                              title,
+                                            )
+                                            ? null
+                                            : l.timetableModuleNotInSchedule,
                                         selected: source.includes(title),
                                         onChanged: (selected) => model.toggle(
                                           source,

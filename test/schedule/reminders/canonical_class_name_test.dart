@@ -38,6 +38,47 @@ void main() {
     test('preserves meaningful title distinctions', () {
       expect(CanonicalClassName.fromTitle('Recht II'), 'Recht II');
       expect(CanonicalClassName.fromTitle('Recht'), isNot('Recht II'));
+      expect(
+        CanonicalClassName.fromTitle('Netztechnik Gruppe A'),
+        'Netztechnik Gruppe A',
+      );
+      expect(CanonicalClassName.fromTitle('Windows 11'), 'Windows 11');
+      expect(
+        CanonicalClassName.fromTitle(
+          'Klausur Rechnerarchitekturen B2 - A. Hochstatter (Klausuraufsicht) B6 - J. Hochstatter (Klausuraufsicht)',
+        ),
+        'Klausur Rechnerarchitekturen B2 - A. Hochstatter (Klausuraufsicht) B6 - J. Hochstatter (Klausuraufsicht)',
+      );
+    });
+
+    test('identifies and strips trailing DHBW class-code suffixes without changing fromTitle', () {
+      expect(
+        CanonicalClassName.removeCourseCodeSuffix(
+          'Klausur Netztechnik  KA-TINF25B6',
+        ),
+        'Klausur Netztechnik',
+      );
+      expect(
+        CanonicalClassName.removeCourseCodeSuffix(
+          'Klausur Geschäftsprozesse  KA-TINF25B2, KA-TINF25B1, KA-TINF25B4, KA-TINF25B5, KA-TINF25B6',
+        ),
+        'Klausur Geschäftsprozesse',
+      );
+      expect(
+        CanonicalClassName.removeCourseCodeSuffix(
+          'Klausur Webengineeering III  KA-TINF25B4, KA-TINF25B5',
+        ),
+        'Klausur Webengineeering III',
+      );
+      expect(
+        CanonicalClassName.courseCodeSuffix('Klausur Netztechnik  KA-TINF25B6'),
+        'KA-TINF25B6',
+      );
+      expect(CanonicalClassName.courseCodeSuffix('KA-TINF25B6'), isNull);
+      expect(
+        CanonicalClassName.fromTitle('Klausur Netztechnik  KA-TINF25B6'),
+        'Klausur Netztechnik KA-TINF25B6',
+      );
     });
 
     test(

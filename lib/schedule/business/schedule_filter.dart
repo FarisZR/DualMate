@@ -1,4 +1,5 @@
 import 'package:dualmate/schedule/model/schedule.dart';
+import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
 
 class ScheduleFilter {
@@ -8,6 +9,13 @@ class ScheduleFilter {
 
   Future<Schedule> filter(Schedule original) async {
     final configurations = await _timetables.load();
+    return filterWithConfigurations(original, configurations);
+  }
+
+  Schedule filterWithConfigurations(
+    Schedule original,
+    List<TimetableConfiguration> configurations,
+  ) {
     final byId = {for (final source in configurations) source.id: source};
     return original.copyWith(
       entries: original.entries.where((entry) {

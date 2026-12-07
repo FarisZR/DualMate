@@ -205,6 +205,19 @@ class ScheduleSourceProvider {
     return changed;
   }
 
+  Future<void> applyRenameMutation(Future<void> Function() write) =>
+      _configurationMutex.protect(() async {
+        _sourceGeneration++;
+        await write();
+        await _setupScheduleSourceLocked();
+      });
+
+  /// Updates the in-memory timetable snapshot while the caller already holds
+  /// [_configurationMutex] via [withConfiguration].
+  void setTimetablesInsideConfiguration(List<TimetableConfiguration> updated) {
+    timetables = updated;
+  }
+
   TimetableConfiguration? _sourceForEntry(
     List<TimetableConfiguration> sources,
     ScheduleEntry entry,

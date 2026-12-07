@@ -4,6 +4,7 @@ import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
+import '../../schedule_test_data.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -350,7 +351,7 @@ ScheduleEntry _entry(DateTime day, String title) {
   );
 }
 
-class _TrackingScheduleProvider implements ScheduleProvider {
+class _TrackingScheduleProvider with StubRenameScheduleProvider {
   final List<ScheduleEntry> _entries;
   final List<_RangeRequest> cachedRequests = <_RangeRequest>[];
   final List<ScheduleRefreshOrigin> updatedOrigins = <ScheduleRefreshOrigin>[];

@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dualmate/schedule/data/schedule_entry_entity.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_entity.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
+import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_information.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
@@ -63,6 +64,18 @@ class TestTimetables extends Fake implements TimetableRepository {
     this.sources = sources;
     revision++;
   }
+
+  @override
+  Future<List<PendingTimetableRename>> loadPendingRenames() async => const [];
+}
+
+mixin StubRenameScheduleProvider implements ScheduleProvider {
+  @override
+  void addRenamesCallback(ScheduleRenamesCallback cb) {}
+  @override
+  void removeRenamesCallback(ScheduleRenamesCallback cb) {}
+  @override
+  Future<List<PendingTimetableRename>> loadPendingRenames() async => const [];
 }
 
 /// The production schedule stack on an in-memory test database.

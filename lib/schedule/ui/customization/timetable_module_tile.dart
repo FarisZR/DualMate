@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 class TimetableModuleTile extends StatelessWidget {
   final String title;
+  final String? subtitle;
   final bool selected;
   final ValueChanged<bool> onChanged;
   const TimetableModuleTile({
     super.key,
     required this.title,
+    this.subtitle,
     required this.selected,
     required this.onChanged,
   });
@@ -14,8 +16,9 @@ class TimetableModuleTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final semanticsLabel = subtitle == null ? title : '$title, $subtitle';
     return Semantics(
-      label: title,
+      label: semanticsLabel,
       checked: selected,
       enabled: true,
       child: Material(
@@ -36,9 +39,23 @@ class TimetableModuleTile extends StatelessWidget {
               children: [
                 Expanded(
                   child: ExcludeSemantics(
-                    child: Text(
-                      title,
-                      style: Theme.of(context).textTheme.bodyLarge,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                        if (subtitle != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle!,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.onSurfaceVariant),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),

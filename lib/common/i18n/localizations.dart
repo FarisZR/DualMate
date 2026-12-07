@@ -559,6 +559,25 @@ class L {
       _getValue("settingsSetupCanteenLocation");
   String get canteenPoweredByDhbwApp => _getValue("canteenPoweredByDhbwApp");
 
+  String get timetableRenameKeptSingle =>
+      _getValue("timetableRenameKeptSingle");
+  String get timetableRenameKeptMultiple =>
+      _getValue("timetableRenameKeptMultiple");
+  String get timetableRenameReviewTitle =>
+      _getValue("timetableRenameReviewTitle");
+  String get timetableRenameReviewTitleMultiple =>
+      _getValue("timetableRenameReviewTitleMultiple");
+  String get timetableRenameReviewMessage =>
+      _getValue("timetableRenameReviewMessage");
+  String get timetableRenameReviewShow =>
+      _getValue("timetableRenameReviewShow");
+  String get timetableRenameReviewIgnore =>
+      _getValue("timetableRenameReviewIgnore");
+  String get timetableRenameReviewToggleHandle =>
+      _getValue("timetableRenameReviewToggleHandle");
+  String get timetableModuleNotInSchedule =>
+      _getValue("timetableModuleNotInSchedule");
+
   static L of(BuildContext context) {
     return Localizations.of<L>(context, L)!;
   }

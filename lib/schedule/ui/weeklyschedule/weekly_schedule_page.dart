@@ -8,11 +8,13 @@ import 'package:dualmate/common/ui/widgets/error_display.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
 import 'package:dualmate/native/widget/widget_helper.dart';
+import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
 import 'package:dualmate/schedule/ui/viewmodels/weekly_schedule_view_model.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/schedule_entry_detail_bottom_sheet.dart';
+import 'package:dualmate/schedule/ui/weeklyschedule/timetable_rename_review_sheet.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_render_data.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_widget.dart';
 import 'package:flutter/foundation.dart';
@@ -51,6 +53,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   bool _pagerInitialized = false;
   bool _didBindViewModel = false;
   bool _isPagerScrolling = false;
+  bool _hadPendingRenames = false;
   late DateTime _anchorWeekStart;
   int _currentPageIndex = _initialPageIndex;
   int _weekOpenRequestId = 0;
@@ -76,6 +79,9 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
 
   @override
   void dispose() {
+    if (_didBindViewModel) {
+      viewModel.setAutoKeptRenamesCallback(null);
+    }
     WidgetsBinding.instance.removeObserver(this);
     WidgetNavigationPayloadStore.instance.removeListener(_handleWidgetPayload);
     if (_didBindViewModel) viewModel.setQueryFailureCallback(null);
@@ -191,6 +197,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     viewModel = Provider.of<WeeklyScheduleViewModel>(context, listen: false);
     viewModel.ensureUpdateNowTimerRunning();
     viewModel.setQueryFailureCallback(_onQueryFailureChanged);
+    viewModel.setAutoKeptRenamesCallback(_handleAutoKeptRenames);
     _ensurePagerInitialized();
     _didBindViewModel = true;
   }
@@ -291,6 +298,16 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       return false;
     }
 
+    _requestWidgetRefresh();
+    if (hidden && mounted) {
+      _showClassHiddenSnackBar(entry);
+    } else {
+      unawaited(_reconcileRemindersAfterVisibilityChange());
+    }
+    return true;
+  }
+
+  void _requestWidgetRefresh() {
     unawaited(
       _runVisibilitySync('widgets', () async {
         final container = KiwiContainer();
@@ -299,12 +316,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
         }
       }),
     );
-    if (hidden && mounted) {
-      _showClassHiddenSnackBar(entry);
-    } else {
-      unawaited(_reconcileRemindersAfterVisibilityChange());
-    }
-    return true;
   }
 
   Future<void> _reconcileRemindersAfterVisibilityChange() =>
@@ -331,31 +342,40 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     }
   }
 
-  void _showClassHiddenSnackBar(ScheduleEntry entry) {
-    final strings = L.of(context);
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason> _showUndoSnackBar(
+    String message,
+    VoidCallback onUndo, {
+    double? width,
+    Duration duration = const Duration(seconds: 4),
+  }) {
     final theme = Theme.of(context);
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
-    final controller = messenger.showSnackBar(
+    return messenger.showSnackBar(
       SnackBar(
         behavior: SnackBarBehavior.floating,
+        width: width,
+        duration: duration,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        content: Text(
-          strings.scheduleEntryDetailClassHidden.replaceAll(
-            '{className}',
-            entry.title,
-          ),
-        ),
+        content: Text(message),
         action: SnackBarAction(
-          label: strings.scheduleEntryDetailUndo,
+          label: L.of(context).scheduleEntryDetailUndo,
           textColor: theme.brightness == Brightness.dark
               ? theme.colorScheme.onSurface
               : ColorPalettes.main[700],
-          onPressed: () {
-            unawaited(_setClassHidden(entry, hidden: false));
-          },
+          onPressed: onUndo,
         ),
       ),
+    );
+  }
+
+  void _showClassHiddenSnackBar(ScheduleEntry entry) {
+    final controller = _showUndoSnackBar(
+      L.of(context).scheduleEntryDetailClassHidden.replaceAll(
+        '{className}',
+        entry.title,
+      ),
+      () => unawaited(_setClassHidden(entry, hidden: false)),
     );
     unawaited(
       controller.closed.then((reason) {
@@ -364,6 +384,60 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
         }
       }),
     );
+  }
+
+  void _handleAutoKeptRenames(List<AutoAppliedTimetableRename> renames) {
+    if (!mounted || renames.isEmpty || viewModel.pendingRenames.isNotEmpty) {
+      return;
+    }
+    final strings = L.of(context);
+    final message = renames.length == 1
+        ? strings.timetableRenameKeptSingle.replaceAll(
+            '{title}',
+            renames.single.newTitle,
+          )
+        : strings.timetableRenameKeptMultiple.replaceAll(
+            '{count}',
+            '${renames.length}',
+          );
+    _showUndoSnackBar(
+      message,
+      () => unawaited(
+        _runRenameAction(
+          'undo auto-kept rename',
+          () => viewModel.scheduleProvider.revertAutoKeptRenames(renames),
+          sync: true,
+        ),
+      ),
+      width: MediaQuery.sizeOf(context).width >= 600 ? 480 : null,
+      duration: const Duration(seconds: 6),
+    );
+  }
+
+  Future<void> _runRenameAction(
+    String label,
+    Future<void> Function() action, {
+    bool sync = false,
+  }) async {
+    try {
+      await action();
+      if (sync) {
+        _requestWidgetRefresh();
+        unawaited(_reconcileRemindersAfterVisibilityChange());
+      }
+    } catch (error, trace) {
+      developer.log(
+        'Failed to $label',
+        name: 'weekly_schedule_page',
+        error: error,
+        stackTrace: trace,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(L.of(context).timetableSaveError)),
+        );
+      }
+    }
   }
 
   @override
@@ -541,6 +615,49 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                               ),
                             ],
                           ),
+                        ),
+                        PropertyChangeConsumer<WeeklyScheduleViewModel, String>(
+                          properties: const ['pendingRenames'],
+                          builder:
+                              (
+                                BuildContext context,
+                                WeeklyScheduleViewModel? model,
+                                Set<String>? properties,
+                              ) {
+                                final hasPending =
+                                    model != null &&
+                                    model.pendingRenames.isNotEmpty;
+                                if (hasPending && !_hadPendingRenames) {
+                                  WidgetsBinding.instance.addPostFrameCallback((
+                                    _,
+                                  ) {
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .hideCurrentSnackBar();
+                                    }
+                                  });
+                                }
+                                _hadPendingRenames = hasPending;
+                                if (!hasPending) {
+                                  return const SizedBox.shrink();
+                                }
+                                return TimetableRenameReviewSheet(
+                                  renames: model.pendingRenames,
+                                  availableHeight: constraints.maxHeight,
+                                  now: model.now,
+                                  onAccept: (rename) => _runRenameAction(
+                                    'accept pending rename',
+                                    () => viewModel.scheduleProvider
+                                        .acceptPendingRename(rename),
+                                    sync: true,
+                                  ),
+                                  onDismiss: (rename) => _runRenameAction(
+                                    'dismiss pending rename',
+                                    () => viewModel.scheduleProvider
+                                        .dismissPendingRename(rename),
+                                  ),
+                                );
+                              },
                         ),
                       ],
                     ),

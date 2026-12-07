@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../schedule_test_data.dart';
 import '../weekly_schedule_fixture.dart';
 
 void main() {
@@ -225,7 +226,7 @@ Future<void> _pumpFrames(WidgetTester tester, Duration total) async {
   }
 }
 
-class _DelayedScheduleProvider implements ScheduleProvider {
+class _DelayedScheduleProvider with StubRenameScheduleProvider implements ScheduleProvider {
   final List<ScheduleEntry> _entries;
   final Duration _delay;
 

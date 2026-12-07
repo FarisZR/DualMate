@@ -11,6 +11,7 @@ import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
+import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -66,6 +67,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   int displayEndHour = 17;
 
   void Function(DateTime? weekStart, String? browserUrl)? _queryFailureCallback;
+  ScheduleRenamesCallback? _autoKeptRenamesCallback;
+  List<PendingTimetableRename> pendingRenames = const [];
+  int _pendingRenamesRequestId = 0;
 
   bool updateFailed = false;
   bool initializeFailed = false;
@@ -190,6 +194,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     scheduleSourceProvider.addDidChangeScheduleSourceCallback(
       _onDidChangeScheduleSource,
     );
+    scheduleProvider.addRenamesCallback(_handleRenamesEvent);
     try {
       await _initViewModel();
     } catch (error, trace) {
@@ -258,6 +263,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
             end,
             visibleStateRequestId: visibleStateRequestId,
           );
+          unawaited(_reloadPendingRenames());
           _scheduleInitialRefresh();
           ensureUpdateNowTimerRunning();
           _ensureWindowRefreshTimer();
@@ -380,9 +386,13 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       _visibleStateRequestId++;
       isUpdating = false;
       updateFailed = false;
+      _pendingRenamesRequestId++;
+      pendingRenames = const [];
+      notifyIfMounted('pendingRenames');
       _setSchedule(null, currentDateStart, currentDateEnd);
       return;
     }
+    unawaited(_reloadPendingRenames());
     try {
       await _openWeekFromCache(currentDateStart, currentDateEnd, reload: true);
       if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
@@ -1303,9 +1313,12 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   void dispose() {
     _isDisposed = true;
 
-    scheduleSourceProvider.removeDidChangeScheduleSourceCallback(
-      _onDidChangeScheduleSource,
-    );
+    if (_initialized) {
+      scheduleSourceProvider.removeDidChangeScheduleSourceCallback(
+        _onDidChangeScheduleSource,
+      );
+      scheduleProvider.removeRenamesCallback(_handleRenamesEvent);
+    }
 
     _updateMutex.cancel();
 
@@ -1326,6 +1339,38 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     void Function(DateTime? weekStart, String? browserUrl)? callback,
   ) {
     _queryFailureCallback = callback;
+  }
+
+  void setAutoKeptRenamesCallback(ScheduleRenamesCallback? callback) =>
+      _autoKeptRenamesCallback = callback;
+
+  void _handleRenamesEvent(List<AutoAppliedTimetableRename> autoKept) {
+    if (_isDisposed) return;
+    _windows.clear();
+    if (autoKept.isNotEmpty) _autoKeptRenamesCallback?.call(autoKept);
+    unawaited(_reloadPendingRenames());
+  }
+
+  Future<void> _reloadPendingRenames() async {
+    if (_isDisposed) return;
+    final requestId = ++_pendingRenamesRequestId;
+    try {
+      final loaded = await scheduleProvider.loadPendingRenames();
+      if (_isDisposed || requestId != _pendingRenamesRequestId) return;
+      if (loaded.length == pendingRenames.length &&
+          loaded.indexed.every(
+            (e) =>
+                e.$2.key == pendingRenames[e.$1].key &&
+                e.$2.candidateStart == pendingRenames[e.$1].candidateStart &&
+                e.$2.candidateEnd == pendingRenames[e.$1].candidateEnd,
+          )) {
+        return;
+      }
+      pendingRenames = List<PendingTimetableRename>.unmodifiable(loaded);
+      notifyIfMounted('pendingRenames');
+    } catch (error, trace) {
+      _debugScheduleError('Failed to load pending renames', error, trace);
+    }
   }
 
   ScheduleEntry? resolveEntryFromPayload(WidgetScheduleEntryPayload payload) {

@@ -42,4 +42,21 @@ void main() {
       semantics.dispose();
     });
   }
+
+  testWidgets('renders optional subtitle for orphaned modules', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ColorPalettes.buildTheme(AppTheme.Dark),
+        home: Scaffold(
+          body: TimetableModuleTile(
+            title: 'Klausur Netztechnik  KA-TINF25B6',
+            subtitle: 'Not in current schedule',
+            selected: true,
+            onChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Not in current schedule'), findsOneWidget);
+  });
 }

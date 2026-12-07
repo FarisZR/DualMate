@@ -166,6 +166,7 @@ class _IcalEvent {
     type: ScheduleEntryType.Class,
     details: description,
     professor: '',
+    externalId: (uid?.isNotEmpty ?? false) ? uid : null,
   );
 }
 

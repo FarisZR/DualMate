@@ -12,6 +12,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
+import '../schedule_test_data.dart';
+
 WeeklyScheduleViewModel weeklyModel(ScheduleProvider provider) =>
     WeeklyScheduleViewModel(
       provider,
@@ -88,7 +90,7 @@ ScheduleEntry classEntry(DateTime day, String title) => ScheduleEntry(
   type: ScheduleEntryType.Class,
 );
 
-class TestScheduleProvider implements ScheduleProvider {
+class TestScheduleProvider with StubRenameScheduleProvider implements ScheduleProvider {
   final List<ScheduleEntry> remote;
   bool online = false;
   bool incomplete = false;

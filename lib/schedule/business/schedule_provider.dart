@@ -8,14 +8,17 @@ import 'package:dualmate/common/logging/performance_telemetry.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_diff_calculator.dart';
 import 'package:dualmate/schedule/business/schedule_filter.dart';
+import 'package:dualmate/schedule/business/schedule_rename_reconciler.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
+import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_information.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
+import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/service/schedule_prettifier.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:flutter/foundation.dart';
@@ -31,6 +34,10 @@ typedef ScheduleUpdatedCallback = Future<void> Function(
 typedef ScheduleEntryChangedCallback = Future<void> Function(
   ScheduleDiff scheduleDiff,
   ScheduleRefreshOrigin origin,
+);
+
+typedef ScheduleRenamesCallback = void Function(
+  List<AutoAppliedTimetableRename> autoKept,
 );
 
 enum ScheduleRefreshOrigin {
@@ -59,6 +66,8 @@ class ScheduleProvider {
 
   final List<ScheduleEntryChangedCallback> _scheduleEntryChangedCallbacks =
       <ScheduleEntryChangedCallback>[];
+  final List<ScheduleRenamesCallback> _renamesCallbacks =
+      <ScheduleRenamesCallback>[];
 
   final _cachedSchedulesByWindow =
       LinkedHashMap<({int start, int end}), Schedule>();
@@ -212,6 +221,9 @@ class ScheduleProvider {
         );
       }
 
+      var reconciliation = const ScheduleRenameReconciliationResult();
+      var pendingRenamesChanged = false;
+      var currentSources = const <TimetableConfiguration>[];
       final cacheVersion = await PerformanceTelemetry.instance.measureTask(
         'schedule.state.apply',
         args: {
@@ -226,16 +238,27 @@ class ScheduleProvider {
               end,
               revision,
             );
-            _invalidateRefreshedWindows(start, end, [
-              ...previous.schedule.entries,
-              ...schedule.entries,
-            ]);
+            reconciliation = previous.reconciliation;
+            pendingRenamesChanged = previous.pendingRenamesChanged;
+            currentSources = previous.currentSources;
+            if (reconciliation.autoApplied.isNotEmpty) {
+              invalidateScheduleCache();
+              _scheduleSource.setTimetablesInsideConfiguration(currentSources);
+            } else {
+              _invalidateRefreshedWindows(start, end, [
+                ...previous.schedule.entries,
+                ...schedule.entries,
+              ]);
+            }
             final persistedVersion = _cacheVersion;
             await _notifyChanges(
               schedule,
               origin,
               previous: previous.schedule,
               coverage: previous.coverage,
+              previousSources: previous.previousSources,
+              currentSources: currentSources,
+              reconciliation: reconciliation,
             );
             return persistedVersion;
           });
@@ -249,7 +272,12 @@ class ScheduleProvider {
           'sourceType': _coarseSourceType(),
         },
         action: (task) async {
-          final filtered = await _scheduleFilter.filter(schedule);
+          final filtered = currentSources.isEmpty
+              ? await _scheduleFilter.filter(schedule)
+              : _scheduleFilter.filterWithConfigurations(
+                  schedule,
+                  currentSources,
+                );
           task.setData('filteredEntryCount', filtered.entries.length);
           return filtered;
         },
@@ -263,6 +291,15 @@ class ScheduleProvider {
 
       for (var c in _scheduleUpdatedCallbacks) {
         await c(schedule, start, end);
+      }
+
+      final autoKept = origin == ScheduleRefreshOrigin.backgroundPeriodic
+          ? const <AutoAppliedTimetableRename>[]
+          : List<AutoAppliedTimetableRename>.unmodifiable(
+              reconciliation.autoKept,
+            );
+      if (autoKept.isNotEmpty || pendingRenamesChanged) {
+        _notifyRenames(autoKept);
       }
 
       return updatedSchedule.withSchedule(schedule);
@@ -327,10 +364,25 @@ class ScheduleProvider {
     ScheduleRefreshOrigin origin, {
     required Schedule previous,
     required List<ScheduleQueryInformation> coverage,
+    List<TimetableConfiguration> previousSources = const [],
+    List<TimetableConfiguration> currentSources = const [],
+    ScheduleRenameReconciliationResult reconciliation =
+        const ScheduleRenameReconciliationResult(),
   }) async {
+    final resolvedCurrent = currentSources.isEmpty
+        ? await _timetables.load()
+        : currentSources;
+    final oldSources = previousSources.isEmpty
+        ? resolvedCurrent
+        : previousSources;
+    final renamedTitles = <String, String>{
+      for (final rename in reconciliation.autoApplied)
+        '${rename.sourceIdentity}|${rename.oldTitle}': rename.newTitle,
+    };
     var diff = ScheduleDiffCalculator().calculateDiff(
-      await _scheduleFilter.filter(previous),
-      await _scheduleFilter.filter(updatedSchedule),
+      _scheduleFilter.filterWithConfigurations(previous, oldSources),
+      _scheduleFilter.filterWithConfigurations(updatedSchedule, resolvedCurrent),
+      renamedTitles: renamedTitles,
     );
 
     var cleanedDiff = _withoutNewlyQueriedEntries(diff, coverage);
@@ -353,6 +405,45 @@ class ScheduleProvider {
 
   void addScheduleEntryChangedCallback(ScheduleEntryChangedCallback callback) {
     _scheduleEntryChangedCallbacks.add(callback);
+  }
+
+  void addRenamesCallback(ScheduleRenamesCallback cb) =>
+      _renamesCallbacks.add(cb);
+
+  void removeRenamesCallback(ScheduleRenamesCallback cb) =>
+      _renamesCallbacks.remove(cb);
+
+  Future<List<PendingTimetableRename>> loadPendingRenames() =>
+      _timetables.loadPendingRenames();
+
+  Future<void> acceptPendingRename(PendingTimetableRename rename) async {
+    await _scheduleSource.applyRenameMutation(
+      () => _timetables.acceptPendingRename(rename),
+    );
+    _notifyRenames();
+  }
+
+  Future<void> dismissPendingRename(PendingTimetableRename rename) async {
+    await _timetables.dismissPendingRename(rename);
+    _notifyRenames();
+  }
+
+  Future<void> revertAutoKeptRenames(
+    List<AutoAppliedTimetableRename> renames,
+  ) async {
+    if (renames.isEmpty) return;
+    await _scheduleSource.applyRenameMutation(
+      () => _timetables.revertAutoKeptRenames(renames),
+    );
+    _notifyRenames();
+  }
+
+  void _notifyRenames([
+    List<AutoAppliedTimetableRename> autoKept = const [],
+  ]) {
+    for (final cb in List<ScheduleRenamesCallback>.from(_renamesCallbacks)) {
+      cb(autoKept);
+    }
   }
 
   ScheduleDiff _withoutNewlyQueriedEntries(

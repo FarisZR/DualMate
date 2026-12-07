@@ -40,4 +40,27 @@ Future<void> main() async {
     expect(schedule.entries[2].type, ScheduleEntryType.Class);
     expect(schedule.entries[2].room, "Raum 035B");
   });
+
+  test('ical parses unfolded and lowercase UID into externalId', () {
+    const ics =
+        'BEGIN:VCALENDAR\r\n'
+        'BEGIN:VEVENT\r\n'
+        'uid:exam-netztechnik-\r\n'
+        ' 42@dhbw.de\r\n'
+        'DTSTART:20261208T090000\r\n'
+        'DTEND:20261208T110000\r\n'
+        'SUMMARY:Klausur Netztechnik\r\n'
+        'LOCATION:E001\r\n'
+        'END:VEVENT\r\n'
+        'END:VCALENDAR\r\n';
+    final schedule = IcalParser()
+        .parseIcal(
+          ics,
+          from: DateTime(2026, 12, 7),
+          to: DateTime(2026, 12, 14),
+        )
+        .schedule;
+    expect(schedule.entries, hasLength(1));
+    expect(schedule.entries.single.externalId, 'exam-netztechnik-42@dhbw.de');
+  });
 }

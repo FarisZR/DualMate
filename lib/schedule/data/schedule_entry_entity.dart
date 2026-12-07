@@ -28,6 +28,7 @@ class ScheduleEntryEntity extends DatabaseEntity {
       title: map["title"] ?? "",
       room: map["room"] ?? "",
       type: ScheduleEntryType.values[map["type"]],
+      externalId: map['externalId'] as String?,
     );
   }
 
@@ -43,6 +44,7 @@ class ScheduleEntryEntity extends DatabaseEntity {
       "room": _scheduleEntry.room,
       "title": _scheduleEntry.title,
       "type": _scheduleEntry.type.index,
+      "externalId": _scheduleEntry.externalId,
     };
   }
 
