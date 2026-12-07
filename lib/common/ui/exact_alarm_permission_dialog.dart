@@ -3,23 +3,16 @@ import 'package:dualmate/common/util/platform_util.dart';
 import 'package:dualmate/native/widget/widget_helper.dart';
 import 'package:flutter/material.dart';
 
-///
-/// Dialog which requests permission to schedule exact alarms on Android 12+
-///
+/// Requests Android exact-alarm permission when it is missing.
 class ExactAlarmPermissionDialog {
   final WidgetHelper _widgetHelper = WidgetHelper();
 
-  Future<void> showIfNeeded(BuildContext context) async {
-    if (!PlatformUtil.isAndroid()) return;
+  Future<bool> showAndCheckDeferral(BuildContext context) async {
+    if (!PlatformUtil.isAndroid()) return false;
+    final canSchedule = await _widgetHelper.canScheduleExactAlarms();
+    if (canSchedule || !context.mounted) return false;
 
-    var canSchedule = await _widgetHelper.canScheduleExactAlarms();
-    if (canSchedule) return;
-
-    await _showDialog(context);
-  }
-
-  Future<void> _showDialog(BuildContext context) async {
-    return await showDialog<void>(
+    final deferred = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (BuildContext context) {
@@ -38,12 +31,13 @@ class ExactAlarmPermissionDialog {
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
                 child: _buildButtonBar(context),
-              )
+              ),
             ],
           ),
         );
       },
     );
+    return deferred ?? false;
   }
 
   OverflowBar _buildButtonBar(BuildContext context) {
@@ -53,15 +47,13 @@ class ExactAlarmPermissionDialog {
       children: <Widget>[
         TextButton(
           child: Text(L.of(context).exactAlarmPermissionLater.toUpperCase()),
-          onPressed: () {
-            Navigator.of(context).pop();
-          },
+          onPressed: () => Navigator.pop(context, true),
         ),
         TextButton(
           child: Text(L.of(context).exactAlarmPermissionAllow.toUpperCase()),
           onPressed: () async {
             await _widgetHelper.requestExactAlarmPermission();
-            Navigator.of(context).pop();
+            if (context.mounted) Navigator.pop(context);
           },
         ),
       ],

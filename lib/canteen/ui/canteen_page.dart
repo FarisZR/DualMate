@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:dualmate/canteen/ui/canteen_page_sync_coordinator.dart';
 import 'package:dualmate/canteen/ui/viewmodels/canteen_render_state.dart';
 import 'package:dualmate/canteen/ui/viewmodels/canteen_view_model.dart';
+import 'package:dualmate/canteen/model/canteen_filter.dart';
 import 'package:dualmate/canteen/ui/widgets/filter_dropdown.dart';
 import 'package:dualmate/canteen/ui/widgets/meal_card.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
@@ -875,14 +876,14 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
         : math.max(_itemCount(previousSelection), _itemCount(selection));
     final list = ListView.builder(
       key: PageStorageKey<String>('canteen_${widget.date.toIso8601String()}'),
-      padding: _hasMeals(selection) || _isLoading(selection)
+      padding: selection.meals.isNotEmpty || selection.isLoading
           ? const EdgeInsets.fromLTRB(16, 8, 16, 16)
           : EdgeInsets.zero,
       itemCount: itemCount,
       addAutomaticKeepAlives: false,
       // ignore: deprecated_member_use
       cacheExtent: kMealListCacheExtent,
-      physics: _hasMeals(selection)
+      physics: selection.meals.isNotEmpty
           ? null
           : const AlwaysScrollableScrollPhysics(),
       itemBuilder: (context, index) {
@@ -908,7 +909,7 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
       },
     );
 
-    if (!_isLoading(selection)) {
+    if (!selection.isLoading) {
       final weekStart = toStartOfDay(toMonday(widget.date));
       return RefreshIndicator(
         onRefresh: () => Provider.of<CanteenViewModel>(
@@ -930,18 +931,9 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
   }
 
   int _itemCount(CanteenDayContentState selection) {
-    if (_isLoading(selection)) return 6;
+    if (selection.isLoading) return 6;
     if (selection.meals.isEmpty) return 1;
     return selection.meals.length;
-  }
-
-  bool _hasMeals(CanteenDayContentState selection) {
-    return selection.meals.isNotEmpty;
-  }
-
-  bool _isLoading(CanteenDayContentState selection) {
-    return (!selection.day.hasWeekData || selection.day.isLoading) &&
-        selection.meals.isEmpty;
   }
 
   Widget _buildItem(
@@ -950,7 +942,7 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
     int index,
   ) {
     late final Widget child;
-    if (_isLoading(selection)) {
+    if (selection.isLoading) {
       child = Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: _MealSkeletonCard(
@@ -963,11 +955,7 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
         ),
       );
     } else if (selection.meals.isEmpty) {
-      child = _buildEmptyState(
-        context,
-        showError: selection.day.error != null,
-        lastUpdated: selection.day.lastUpdated,
-      );
+      child = _buildEmptyState(context, selection);
     } else {
       child = Padding(
         padding: const EdgeInsets.only(bottom: 12),
@@ -984,48 +972,72 @@ class _CanteenDayContentState extends State<_CanteenDayContent>
 
   String _stateKey(CanteenDayContentState selection) {
     final dayKey = toStartOfDay(widget.date).millisecondsSinceEpoch;
-    if (_isLoading(selection)) return 'loading_$dayKey';
+    if (selection.isLoading) return 'loading_$dayKey';
+    if (selection.isFilteredEmpty) {
+      return 'filtered_${selection.filter.name}_$dayKey';
+    }
     if (selection.meals.isEmpty) {
       return 'empty_${selection.day.error != null ? 'error' : 'plain'}_$dayKey';
     }
     return 'ready_${selection.meals.length}_$dayKey';
   }
 
-  Widget _buildEmptyState(
-    BuildContext context, {
-    required bool showError,
-    required DateTime? lastUpdated,
-  }) {
-    final lastUpdatedText = _formatLastUpdated(context, lastUpdated);
+  Widget _buildEmptyState(BuildContext context, CanteenDayContentState state) {
+    final l = L.of(context);
+    final theme = Theme.of(context);
+    final filtered = state.isFilteredEmpty;
+    final showError = state.day.error != null;
+    final lastUpdated = filtered
+        ? null
+        : _formatLastUpdated(context, state.day.lastUpdated);
     return Padding(
       padding: const EdgeInsets.fromLTRB(32, 48, 32, 32),
       child: Column(
         children: [
-          Text(
-            showError
-                ? L.of(context).canteenLoadError
-                : L.of(context).canteenNoMenuToday,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          if (lastUpdatedText != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              lastUpdatedText,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
+          if (filtered) ...[
+            Icon(
+              Icons.filter_alt_off_outlined,
+              size: 32,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
-          ],
-          if (showError) ...[
             const SizedBox(height: 12),
-            Text(
-              L.of(context).canteenNoMenuToday,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
           ],
-          const SizedBox(height: 24),
-          Opacity(opacity: 0.9, child: Image.asset("assets/empty_state.png")),
+          Text(
+            filtered
+                ? l.canteenNoFilterMatches
+                : showError
+                ? l.canteenLoadError
+                : l.canteenNoMenuToday,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium,
+          ),
+          if (filtered) ...[
+            const SizedBox(height: 16),
+            FilledButton.tonal(
+              onPressed: () =>
+                  context.read<CanteenViewModel>().setFilter(CanteenFilter.all),
+              child: Text(l.canteenShowAllMeals),
+            ),
+          ] else ...[
+            if (lastUpdated != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                lastUpdated,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            if (showError) ...[
+              const SizedBox(height: 12),
+              Text(
+                l.canteenNoMenuToday,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium,
+              ),
+            ],
+            const SizedBox(height: 24),
+            Opacity(opacity: 0.9, child: Image.asset("assets/empty_state.png")),
+          ],
         ],
       ),
     );

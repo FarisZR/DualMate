@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dualmate/canteen/business/canteen_provider.dart';
 import 'package:dualmate/canteen/data/canteen_meal_repository.dart';
+import 'package:dualmate/canteen/model/canteen_filter.dart';
 import 'package:dualmate/canteen/model/daily_menu.dart';
 import 'package:dualmate/canteen/model/meal.dart';
 import 'package:dualmate/canteen/service/canteen_scraper.dart';
@@ -72,6 +73,36 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a filter that hides every meal offers to show all meals', (
+    tester,
+  ) async {
+    final weekStart = toStartOfDay(toMonday(_testToday));
+    final provider = _FakeCanteenProvider({
+      weekStart: _buildWeekMenusWithMealDays(weekStart, {_testToday}),
+    });
+    final model = _createViewModel(provider);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      model.dispose();
+    });
+    await model.loadWeek(weekStart, allowNetworkRefresh: false);
+    await tester.pumpWidget(_wrapWithApp(model));
+    await _pumpFor(tester, const Duration(milliseconds: 900));
+    expect(find.text(_mealNameFor(_testToday)), findsOneWidget);
+
+    model.setFilter(CanteenFilter.vegan);
+    await _pumpFor(tester, const Duration(milliseconds: 600));
+
+    expect(find.text('No meals match this filter today'), findsOneWidget);
+    expect(find.text('No menu available for this day'), findsNothing);
+
+    await tester.tap(find.text('Show all meals'));
+    await _pumpFor(tester, const Duration(milliseconds: 600));
+
+    expect(model.filter, CanteenFilter.all);
+    expect(find.text(_mealNameFor(_testToday)), findsOneWidget);
+  });
 
   testWidgets('hides go back with no menus or only the earliest menu', (
     tester,

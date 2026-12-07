@@ -44,7 +44,9 @@ The canteen feature provides a performant, swipeable daily menu for the DHBW Kar
   - poultry: 🍗
   - fish: 🐟
   - mensavital: 💪
-- Allergen markers in brackets (e.g. `[Se,Sf]`) are expanded using `AllergenLegend`.
+- Karlsruhe markers in brackets (e.g. `[Se,Sf]`) use `AllergenLegend`.
+  Stuttgart Central uses its own legend. Unknown and older cached codes
+  display as supplied.
 - Day-level notes like `"Zu jedem Gericht reichen wir Apfel oder Salat"` are removed as menu entries and attached to each meal as `"Apfel oder Salat inklusive"`.
 
 ## Storage

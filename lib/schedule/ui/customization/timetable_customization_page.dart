@@ -8,6 +8,7 @@ import 'package:dualmate/schedule/business/schedule_source_identity.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
+import 'package:dualmate/schedule/service/ical/ical_schedule_source.dart';
 import 'package:dualmate/schedule/service/rapla/rapla_schedule_source.dart';
 import 'package:dualmate/schedule/ui/customization/timetable_customization_view_model.dart';
 import 'package:dualmate/schedule/ui/customization/timetable_module_tile.dart';
@@ -17,6 +18,8 @@ typedef _TimetableDraft = ({
   TimetableConfiguration configuration,
   Credentials? credentials,
 });
+
+enum _EmptySelectionChoice { save, includeAll }
 
 class TimetableCustomizationPage extends StatefulWidget {
   final TimetableCustomizationViewModel? viewModel;
@@ -89,7 +92,42 @@ class _TimetableCustomizationPageState
     });
   }
 
+  Future<bool> _confirmSelectedClasses() async {
+    final empty = model.sourcesWithoutSelectedClasses;
+    if (empty.isEmpty) return true;
+    final l = L.of(context);
+    final choice = await showDialog<_EmptySelectionChoice>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l.timetableNoClassesSelectedTitle),
+        content: Text(
+          l.timetableNoClassesSelectedMessage.replaceAll(
+            '{names}',
+            empty.map((s) => s.label).join(', '),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, _EmptySelectionChoice.save),
+            child: Text(l.timetableSaveAnyway),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(context, _EmptySelectionChoice.includeAll),
+            child: Text(l.timetableIncludeAllClasses),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return false;
+    if (choice == _EmptySelectionChoice.includeAll) {
+      model.includeAllClasses(empty);
+    }
+    return true;
+  }
+
   Future<void> _save() async {
+    if (!await _confirmSelectedClasses()) return;
     try {
       await model.save();
       if (!mounted) return;
@@ -576,19 +614,19 @@ class _ConfigureTimetableDialogState extends State<_ConfigureTimetableDialog> {
       : null;
 
   String? _validateUrl(String? value) {
-    final l = L.of(context);
     final text = value?.trim() ?? '';
-    final uri = Uri.tryParse(text);
-    if (uri == null ||
-        !['http', 'https'].contains(uri.scheme) ||
-        uri.host.isEmpty) {
-      return l.timetableInvalidUrl;
-    }
-    if (type == ScheduleSourceType.Rapla &&
-        !RaplaScheduleSource.isValidUrl(text)) {
-      return l.timetableInvalidUrl;
-    }
-    return null;
+    final valid = type == ScheduleSourceType.Ical
+        ? IcalScheduleSource.isValidUrl(text)
+        : _isValidRaplaLink(text);
+    return valid ? null : L.of(context).timetableInvalidUrl;
+  }
+
+  bool _isValidRaplaLink(String value) {
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty &&
+        RaplaScheduleSource.isValidUrl(value);
   }
 
   Widget _credentialsFields(L l) => AutofillGroup(
@@ -604,7 +642,9 @@ class _ConfigureTimetableDialogState extends State<_ConfigureTimetableDialog> {
           decoration: InputDecoration(labelText: l.loginUsername),
           autofillHints: const [AutofillHints.username, 'dualis.dhbw.de'],
           textInputAction: TextInputAction.next,
-          validator: _required,
+          validator: (value) => Credentials.isUsernameMissing(value)
+              ? l.loginUsernameRequired
+              : null,
         ),
         const SizedBox(height: 16),
         TextFormField(
@@ -614,7 +654,9 @@ class _ConfigureTimetableDialogState extends State<_ConfigureTimetableDialog> {
           enableSuggestions: false,
           decoration: InputDecoration(labelText: l.loginPassword),
           autofillHints: const [AutofillHints.password, 'dualis.dhbw.de'],
-          validator: _required,
+          validator: (value) => Credentials.isPasswordMissing(value)
+              ? l.loginPasswordRequired
+              : null,
           onFieldSubmitted: (_) => _submit(),
         ),
       ],

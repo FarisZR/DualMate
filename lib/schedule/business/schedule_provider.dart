@@ -166,7 +166,7 @@ class ScheduleProvider {
       "Fetching schedule for ${DateFormat.yMd().format(start)} - ${DateFormat.yMd().format(end)}",
     );
     try {
-      var updatedSchedule = await PerformanceTelemetry.instance.measureTask(
+      final updatedSchedule = await PerformanceTelemetry.instance.measureTask(
         'schedule.remote.fetch',
         args: {'sourceType': _coarseSourceType()},
         successStatusForResult: (result) =>
@@ -210,11 +210,14 @@ class ScheduleProvider {
 
       _reportParseErrors(updatedSchedule.errors);
       if (!updatedSchedule.isComplete) {
-        final cached = await getUnfilteredCachedSchedule(start, end);
-        final fallback = cached.entries.isEmpty ? schedule : cached;
-        return ScheduleQueryResult(
-          await _scheduleFilter.filter(fallback),
-          updatedSchedule.errors,
+        return await _scheduleSource.withConfiguration(
+          generation,
+          () => _applyIncompleteRefresh(
+            updatedSchedule.withSchedule(schedule),
+            start,
+            end,
+            cancellationToken,
+          ),
         );
       }
 
@@ -299,9 +302,7 @@ class ScheduleProvider {
         _notifyRenames(autoKept);
       }
 
-      updatedSchedule = ScheduleQueryResult(schedule, updatedSchedule.errors);
-
-      return updatedSchedule;
+      return updatedSchedule.withSchedule(schedule);
     } on ScheduleQueryFailedException catch (e, trace) {
       _debugLog("Failed to fetch schedule!");
       _debugLog(e.innerException.toString());
@@ -310,8 +311,45 @@ class ScheduleProvider {
     }
   }
 
+  Future<ScheduleQueryResult> _applyIncompleteRefresh(
+    ScheduleQueryResult result,
+    DateTime start,
+    DateTime end,
+    CancellationToken token,
+  ) async {
+    token.throwIfCancelled();
+    final fresh = result.schedule;
+    final failed = result.failedSourceIdentities;
+    final cached = await getUnfilteredCachedSchedule(start, end);
+    if (failed == null) {
+      final fallback = cached.entries.isEmpty ? fresh : cached;
+      return result.withSchedule(await _scheduleFilter.filter(fallback));
+    }
+
+    final fallback = <ScheduleEntry>[];
+    final retainedSources = <String>{};
+    for (final entry in cached.entries) {
+      final id = entry.sourceIdentity;
+      if (failed.contains(id)) {
+        retainedSources.add(id);
+        fallback.add(entry);
+      }
+    }
+
+    final entries = <ScheduleEntry>[
+      for (final entry in fresh.entries)
+        if (!retainedSources.contains(entry.sourceIdentity)) entry,
+      ...fallback,
+    ]..sort((a, b) => a.start.compareTo(b.start));
+
+    return result.withSchedule(
+      await _scheduleFilter.filter(fresh.copyWith(entries: entries)),
+    );
+  }
+
   void _reportParseErrors(List<ParseError> errors) {
     for (final error in errors) {
+      if (!error.shouldReport) continue;
       unawaited(
         reportException(
           StateError('Schedule parse error: ${error.object}'),

@@ -183,7 +183,9 @@ void main() {
       expect(viewModel.currentDateEnd, visibleWeekEnd);
       expect(viewModel.currentDateStart.weekday, DateTime.monday);
 
-      await viewModel.nextWeek();
+      await viewModel.openWeekContaining(
+        viewModel.currentDateStart.add(const Duration(days: 7)),
+      );
       expect(viewModel.currentDateStart.weekday, DateTime.monday);
     },
   );

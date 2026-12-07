@@ -32,16 +32,8 @@ class ScheduleEntry {
     this.externalId,
   });
 
-  bool equalsWithIdIgnored(ScheduleEntry other) {
-    return sourceIdentity == other.sourceIdentity &&
-        this.start == other.start &&
-        this.end == other.end &&
-        this.title == other.title &&
-        this.details == other.details &&
-        this.professor == other.professor &&
-        this.room == other.room &&
-        this.type == other.type;
-  }
+  Record get keyWithoutId =>
+      (sourceIdentity, start, end, title, details, professor, room, type);
 
   List<String> getDifferentProperties(ScheduleEntry entry) {
     var changedProperties = <String>[];

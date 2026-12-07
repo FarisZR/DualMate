@@ -12,7 +12,13 @@ Future<void> main() async {
   test('ical correctly read all entries', () async {
     var parser = IcalParser();
 
-    var schedule = parser.parseIcal(icalFile).schedule;
+    var schedule = parser
+        .parseIcal(
+          icalFile,
+          from: DateTime(2019, 4, 1),
+          to: DateTime(2019, 4, 8),
+        )
+        .schedule;
 
     expect(schedule.entries.length, 3);
 
@@ -47,7 +53,13 @@ Future<void> main() async {
         'LOCATION:E001\r\n'
         'END:VEVENT\r\n'
         'END:VCALENDAR\r\n';
-    final schedule = IcalParser().parseIcal(ics).schedule;
+    final schedule = IcalParser()
+        .parseIcal(
+          ics,
+          from: DateTime(2026, 12, 7),
+          to: DateTime(2026, 12, 14),
+        )
+        .schedule;
     expect(schedule.entries, hasLength(1));
     expect(schedule.entries.single.externalId, 'exam-netztechnik-42@dhbw.de');
   });

@@ -69,4 +69,36 @@ void main() {
     expect(range.start, DateTime(2026, 2, 2));
     expect(range.end, DateTime(2026, 2, 7));
   });
+
+  ScheduleEntry weekendEntry(DateTime day, String title) => ScheduleEntry(
+    start: DateTime(day.year, day.month, day.day, 9),
+    end: DateTime(day.year, day.month, day.day, 10),
+    title: title,
+    details: 'Lab',
+    professor: 'Prof',
+    room: 'Room 4',
+    type: ScheduleEntryType.Class,
+  );
+
+  test('extends to Sunday when only Sunday has entries', () {
+    final range = WeeklyScheduleViewModel.resolveWeeklyDisplayRange(
+      DateTime(2026, 12, 2),
+      Schedule.fromList([weekendEntry(DateTime(2026, 12, 6), 'Sunday lab')]),
+    );
+
+    expect(range.start, DateTime(2026, 11, 30));
+    expect(range.end, DateTime(2026, 12, 6));
+  });
+
+  test('extends to Sunday when both weekend days have entries', () {
+    final range = WeeklyScheduleViewModel.resolveWeeklyDisplayRange(
+      DateTime(2026, 12, 2),
+      Schedule.fromList([
+        weekendEntry(DateTime(2026, 12, 5), 'Saturday lab'),
+        weekendEntry(DateTime(2026, 12, 6), 'Sunday lab'),
+      ]),
+    );
+
+    expect(range.end, DateTime(2026, 12, 6));
+  });
 }

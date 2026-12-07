@@ -60,6 +60,25 @@ class L {
 
   String get scheduleBackToCurrentWeek =>
       _getValue("scheduleBackToCurrentWeek");
+  String get schedulePreviousWeek => _getValue("schedulePreviousWeek");
+  String get scheduleNextWeek => _getValue("scheduleNextWeek");
+  String get scheduleWeekIncomplete => _getValue("scheduleWeekIncomplete");
+  String get timetableNoClassesSelectedTitle => _getValue("timetableNoClassesSelectedTitle");
+  String get timetableNoClassesSelectedMessage => _getValue("timetableNoClassesSelectedMessage");
+  String get timetableIncludeAllClasses => _getValue("timetableIncludeAllClasses");
+  String get timetableSaveAnyway => _getValue("timetableSaveAnyway");
+  String get loginUsernameRequired => _getValue("loginUsernameRequired");
+  String get loginPasswordRequired => _getValue("loginPasswordRequired");
+  String get canteenNoFilterMatches => _getValue("canteenNoFilterMatches");
+  String get canteenShowAllMeals => _getValue("canteenShowAllMeals");
+  String get canteenMealNotesTitle => _getValue("canteenMealNotesTitle");
+  String get canteenMealDetailsHint => _getValue("canteenMealDetailsHint");
+  String get scheduleQueryIncompleteMessage => _getValue("scheduleQueryIncompleteMessage");
+  String get onboardingIcalUrlInvalid => _getValue("onboardingIcalUrlInvalid");
+  String get scheduleInvalidSourceBannerMessage => _getValue("scheduleInvalidSourceBannerMessage");
+  String get scheduleInvalidSourceFix => _getValue("scheduleInvalidSourceFix");
+  String get scheduleWeekLoadFailed => _getValue("scheduleWeekLoadFailed");
+  String get scheduleRetry => _getValue("scheduleRetry");
 
   String get noConnectionMessage => _getValue("noConnectionMessage");
 

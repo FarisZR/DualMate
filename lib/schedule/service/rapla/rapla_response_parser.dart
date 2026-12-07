@@ -5,7 +5,10 @@ import 'package:dualmate/schedule/service/rapla/rapla_week_response_parser.dart'
 import 'package:html/parser.dart' show parse;
 
 class RaplaResponseParser {
-  ScheduleQueryResult parseSchedule(String responseBody) {
+  ScheduleQueryResult parseSchedule(
+    String responseBody, {
+    DateTime? requestedMonday,
+  }) {
     var document = parse(responseBody);
 
     var weekTable = document.getElementsByClassName("week_table");
@@ -15,6 +18,7 @@ class RaplaResponseParser {
       return RaplaWeekResponseParser.parseWeeklyTable(
         document,
         weekTable[0],
+        requestedMonday: requestedMonday,
       );
     } else if (monthTable.isNotEmpty) {
       return RaplaSeveralMonthsResponseParser.parseSeveralMonthlyTables(

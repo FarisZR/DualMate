@@ -31,65 +31,55 @@ class LoginForm extends StatefulWidget {
   }) : super(key: key);
 
   @override
-  _LoginFormState createState() => _LoginFormState(
-    onLogin,
-    title,
-    loginFailedText,
-    onLoadCredentials,
-    onSaveCredentials,
-    onClearCredentials,
-    getDoSaveCredentials,
-  );
+  State<LoginForm> createState() => _LoginFormState();
 }
 
 class _LoginFormState extends State<LoginForm> {
-  final OnLogin _onLogin;
-  final OnLoadCredentials _onLoadCredentials;
-  final OnSaveCredentials _onSaveCredentials;
-  final OnClearCredentials _onClearCredentials;
-  final GetDoSaveCredentials _getDoSaveCredentials;
-  final Widget _title;
-
-  final String _loginFailedText;
-
   bool _storeCredentials = false;
   bool _loginFailed = false;
   bool _isLoading = false;
+  bool _usernameMissing = false;
+  bool _passwordMissing = false;
+
+  final FocusNode _usernameFocusNode = FocusNode();
+  final FocusNode _passwordFocusNode = FocusNode();
 
   final TextEditingController _usernameEditingController =
       TextEditingController();
   final TextEditingController _passwordEditingController =
       TextEditingController();
 
-  _LoginFormState(
-    this._onLogin,
-    this._title,
-    this._loginFailedText,
-    this._onLoadCredentials,
-    this._onSaveCredentials,
-    this._onClearCredentials,
-    this._getDoSaveCredentials,
-  );
-
   @override
   void initState() {
     super.initState();
+    _loadSavedCredentials();
+  }
 
-    _getDoSaveCredentials().then((value) {
-      if (!mounted) return;
-      setState(() {
-        _storeCredentials = value;
-      });
+  Future<void> _loadSavedCredentials() async {
+    final remember = await widget.getDoSaveCredentials();
+    if (!mounted) return;
+    if (_storeCredentials != remember) {
+      setState(() => _storeCredentials = remember);
+    }
 
-      _onLoadCredentials().then((value) {
-        _usernameEditingController.text = value.username;
-        _passwordEditingController.text = value.password;
-
-        if (mounted) {
-          setState(() {});
-        }
-      });
+    final saved = await widget.onLoadCredentials();
+    if (!mounted) return;
+    _usernameEditingController.text = saved.username;
+    _passwordEditingController.text = saved.password;
+    if (!_usernameMissing && !_passwordMissing) return;
+    setState(() {
+      _usernameMissing &= Credentials.isUsernameMissing(saved.username);
+      _passwordMissing &= Credentials.isPasswordMissing(saved.password);
     });
+  }
+
+  @override
+  void dispose() {
+    _usernameFocusNode.dispose();
+    _passwordFocusNode.dispose();
+    _usernameEditingController.dispose();
+    _passwordEditingController.dispose();
+    super.dispose();
   }
 
   @override
@@ -98,7 +88,10 @@ class _LoginFormState extends State<LoginForm> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Padding(padding: const EdgeInsets.fromLTRB(0, 0, 0, 24), child: _title),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
+          child: widget.title,
+        ),
         AutofillGroup(
           // Only a successful login should offer to save credentials.
           onDisposeAction: AutofillContextAction.cancel,
@@ -106,6 +99,13 @@ class _LoginFormState extends State<LoginForm> {
             children: <Widget>[
               TextField(
                 controller: _usernameEditingController,
+                focusNode: _usernameFocusNode,
+                textInputAction: TextInputAction.next,
+                onChanged: (_) {
+                  if (_usernameMissing) {
+                    setState(() => _usernameMissing = false);
+                  }
+                },
                 autofillHints: const [
                   AutofillHints.username,
                   'dualis.dhbw.de',
@@ -115,11 +115,25 @@ class _LoginFormState extends State<LoginForm> {
                   enabled: !_isLoading,
                   hintText: L.of(context).loginUsername,
                   icon: Icon(Icons.alternate_email),
+                  errorText: _usernameMissing
+                      ? L.of(context).loginUsernameRequired
+                      : null,
                 ),
               ),
               TextField(
                 controller: _passwordEditingController,
+                focusNode: _passwordFocusNode,
                 obscureText: true,
+                textInputAction: TextInputAction.done,
+                onChanged: (_) {
+                  if (_passwordMissing || _loginFailed) {
+                    setState(() {
+                      _passwordMissing = false;
+                      _loginFailed = false;
+                    });
+                  }
+                },
+                onSubmitted: (_) => _submit(),
                 autofillHints: const [
                   AutofillHints.password,
                   'dualis.dhbw.de',
@@ -129,7 +143,11 @@ class _LoginFormState extends State<LoginForm> {
                   enabled: !_isLoading,
                   hintText: L.of(context).loginPassword,
                   icon: Icon(Icons.lock_outline),
-                  errorText: _loginFailed ? _loginFailedText : null,
+                  errorText: _passwordMissing
+                      ? L.of(context).loginPasswordRequired
+                      : _loginFailed
+                      ? widget.loginFailedText
+                      : null,
                 ),
               ),
             ],
@@ -159,9 +177,7 @@ class _LoginFormState extends State<LoginForm> {
               child: _isLoading
                   ? const CircularProgressIndicator()
                   : TextButton.icon(
-                      onPressed: () async {
-                        await loginButtonPressed();
-                      },
+                      onPressed: _submit,
                       icon: Icon(Icons.chevron_right),
                       label: Text(L.of(context).loginButton.toUpperCase()),
                     ),
@@ -172,27 +188,32 @@ class _LoginFormState extends State<LoginForm> {
     );
   }
 
-  Future loginButtonPressed() async {
-    setState(() {
-      _isLoading = true;
-    });
+  Future<void> _submit() async {
+    if (_isLoading) return;
 
-    if (!_storeCredentials) {
-      await _onClearCredentials();
-    }
-
-    var credentials = Credentials(
+    final credentials = Credentials(
       _usernameEditingController.text,
       _passwordEditingController.text,
     );
+    final usernameMissing = Credentials.isUsernameMissing(credentials.username);
+    final passwordMissing = Credentials.isPasswordMissing(credentials.password);
+    setState(() {
+      _usernameMissing = usernameMissing;
+      _passwordMissing = passwordMissing;
+      _loginFailed = false;
+      _isLoading = !usernameMissing && !passwordMissing;
+    });
+    if (!_isLoading) {
+      (usernameMissing ? _usernameFocusNode : _passwordFocusNode)
+          .requestFocus();
+      return;
+    }
 
-    bool loginSuccess = await _onLogin(credentials);
-
+    if (!_storeCredentials) await widget.onClearCredentials();
+    final loginSuccess = await widget.onLogin(credentials);
     if (loginSuccess) {
       TextInput.finishAutofillContext(shouldSave: true);
-      if (_storeCredentials) {
-        await _onSaveCredentials(credentials);
-      }
+      if (_storeCredentials) await widget.onSaveCredentials(credentials);
     }
 
     if (!mounted) return;

@@ -5,15 +5,23 @@ import 'package:dualmate/ui/banner_widget.dart';
 import 'package:flutter/material.dart';
 
 class ScheduleEmptyState extends StatelessWidget {
+  /// A timetable is saved but cannot be opened, e.g. a mistyped calendar link.
+  final bool unusableTimetable;
+
+  const ScheduleEmptyState({super.key, this.unusableTimetable = false});
+
   @override
   Widget build(BuildContext context) {
+    final l = L.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
           child: BannerWidget(
-            message: L.of(context).scheduleEmptyStateBannerMessage,
+            message: unusableTimetable
+                ? l.scheduleInvalidSourceBannerMessage
+                : l.scheduleEmptyStateBannerMessage,
             onButtonTap: () async {
               await Navigator.of(context).push(
                 MaterialPageRoute(
@@ -21,7 +29,9 @@ class ScheduleEmptyState extends StatelessWidget {
                 ),
               );
             },
-            buttonText: L.of(context).scheduleEmptyStateSetUrl.toUpperCase(),
+            buttonText: unusableTimetable
+                ? l.scheduleInvalidSourceFix.toUpperCase()
+                : l.scheduleEmptyStateSetUrl.toUpperCase(),
           ),
         ),
         Expanded(

@@ -31,7 +31,9 @@ class DualisScheduleSource extends ScheduleSource {
       final result = await scraper.loginWithPreviousCredentials(token);
       token.throwIfCancelled();
       if (result != LoginResult.LoggedIn) {
-        throw ScheduleQueryFailedException(StateError('Dualis login failed'));
+        throw ScheduleQueryFailedException(
+          ServiceRequestFailed('Dualis login failed'),
+        );
       }
     }
 

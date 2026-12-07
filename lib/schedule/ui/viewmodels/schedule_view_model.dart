@@ -19,6 +19,11 @@ class ScheduleViewModel extends BaseViewModel {
   bool get isInitializingScheduleSource => _isInitializingScheduleSource;
   bool get didAttemptSetup => _didAttemptSetup;
 
+  /// A timetable is saved but its link or account cannot be used, as opposed
+  /// to the student never having set one up (or having skipped it).
+  bool get hasUnusableTimetable =>
+      !_didSetupProperly && _scheduleSourceProvider.timetables.isNotEmpty;
+
   ScheduleViewModel(this._scheduleSourceProvider);
 
   void initialize() {

@@ -417,6 +417,9 @@ class _FakeScheduleSourceProvider implements ScheduleSourceProvider {
   bool didSetupCorrectly() => didSetupCorrectlyValue;
 
   @override
+  List<TimetableConfiguration> timetables = const [];
+
+  @override
   Future<bool> setupScheduleSource() async {
     return setupResult;
   }

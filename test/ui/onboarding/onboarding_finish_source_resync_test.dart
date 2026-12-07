@@ -79,7 +79,7 @@ void main() {
           includeAll: true,
         ),
       ]);
-      expect(stack.sources.didSetupCorrectly(), isFalse);
+      expect(stack.sources.didSetupCorrectly(), isTrue);
 
       await _completeOnboarding(stack, ScheduleSourceType.Rapla, raplaUrl);
 
