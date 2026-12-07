@@ -2,7 +2,11 @@ import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 
 class ScheduleDiffCalculator {
-  ScheduleDiff calculateDiff(Schedule oldSchedule, Schedule newSchedule) {
+  ScheduleDiff calculateDiff(
+    Schedule oldSchedule,
+    Schedule newSchedule, {
+    Map<String, String> renamedTitles = const {},
+  }) {
     var oldEntries = List<ScheduleEntry>.from(oldSchedule.entries);
     var newEntries = List<ScheduleEntry>.from(newSchedule.entries);
 
@@ -28,6 +32,7 @@ class ScheduleDiffCalculator {
     var scheduleDiff = _tryConnectNewAndOldEntries(
       addedEntries,
       removedEntries,
+      renamedTitles: renamedTitles,
     );
 
     return scheduleDiff;
@@ -46,13 +51,21 @@ class ScheduleDiffCalculator {
 
   ScheduleDiff _tryConnectNewAndOldEntries(
     List<ScheduleEntry> addedEntries,
-    List<ScheduleEntry> removedEntries,
-  ) {
+    List<ScheduleEntry> removedEntries, {
+    Map<String, String> renamedTitles = const {},
+  }) {
     var allDistinctTitles = <String>[];
 
-    String key(ScheduleEntry e) => '${e.sourceIdentity}|${e.title}';
-    allDistinctTitles.addAll(addedEntries.map(key));
-    allDistinctTitles.addAll(removedEntries.map(key));
+    String oldKey(ScheduleEntry e) {
+      final raw = '${e.sourceIdentity}|${e.title}';
+      final mapped = renamedTitles[raw];
+      return mapped != null ? '${e.sourceIdentity}|$mapped' : raw;
+    }
+
+    String newKey(ScheduleEntry e) => '${e.sourceIdentity}|${e.title}';
+
+    allDistinctTitles.addAll(addedEntries.map(newKey));
+    allDistinctTitles.addAll(removedEntries.map(oldKey));
     allDistinctTitles = allDistinctTitles.toSet().toList();
 
     var updatedEntries = <UpdatedEntry>[];
@@ -61,18 +74,18 @@ class ScheduleDiffCalculator {
 
     for (var intersectingTitle in allDistinctTitles) {
       var oldElementsWithName = removedEntries
-          .where((ScheduleEntry e) => key(e) == intersectingTitle)
+          .where((ScheduleEntry e) => oldKey(e) == intersectingTitle)
           .toList();
 
       var newElementsWithName = addedEntries
-          .where((ScheduleEntry e) => key(e) == intersectingTitle)
+          .where((ScheduleEntry e) => newKey(e) == intersectingTitle)
           .toList();
 
       removedEntries.removeWhere(
-        (ScheduleEntry e) => key(e) == intersectingTitle,
+        (ScheduleEntry e) => oldKey(e) == intersectingTitle,
       );
       addedEntries.removeWhere(
-        (ScheduleEntry e) => key(e) == intersectingTitle,
+        (ScheduleEntry e) => newKey(e) == intersectingTitle,
       );
 
       if (newElementsWithName.isEmpty && oldElementsWithName.isNotEmpty) {
@@ -98,12 +111,16 @@ class ScheduleDiffCalculator {
       }
 
       if (oldElementsWithName.isNotEmpty && newElementsWithName.isNotEmpty) {
+        final hasRenamed = oldElementsWithName.any(
+          (e) => renamedTitles.containsKey('${e.sourceIdentity}|${e.title}'),
+        );
         _matchMNChangedElements(
           oldElementsWithName,
           newElementsWithName,
           updatedEntries,
           oldEntries,
           newEntries,
+          pairPartialMatches: hasRenamed,
         );
         continue;
       }
@@ -121,17 +138,33 @@ class ScheduleDiffCalculator {
     List<ScheduleEntry> newElementsWithName,
     List<UpdatedEntry> updatedEntries,
     List<ScheduleEntry> oldEntries,
-    List<ScheduleEntry> newEntries,
-  ) {
-    if (oldElementsWithName.length == newElementsWithName.length) {
-      for (var oldElement in oldElementsWithName) {
-        ScheduleEntry nearestElement = _findNearestElementByStart(
-          newElementsWithName,
-          oldElement,
-        );
-
-        newElementsWithName.remove(nearestElement);
-
+    List<ScheduleEntry> newEntries, {
+    bool pairPartialMatches = false,
+  }) {
+    if (oldElementsWithName.length == newElementsWithName.length ||
+        pairPartialMatches) {
+      final remainingOld = List<ScheduleEntry>.from(oldElementsWithName);
+      final remainingNew = List<ScheduleEntry>.from(newElementsWithName);
+      while (remainingOld.isNotEmpty && remainingNew.isNotEmpty) {
+        var bestOld = 0;
+        var bestNew = 0;
+        var bestDelta = remainingOld[0].start
+            .difference(remainingNew[0].start)
+            .abs();
+        for (var i = 0; i < remainingOld.length; i++) {
+          for (var j = 0; j < remainingNew.length; j++) {
+            final delta = remainingOld[i].start
+                .difference(remainingNew[j].start)
+                .abs();
+            if (delta < bestDelta) {
+              bestDelta = delta;
+              bestOld = i;
+              bestNew = j;
+            }
+          }
+        }
+        final oldElement = remainingOld.removeAt(bestOld);
+        final nearestElement = remainingNew.removeAt(bestNew);
         updatedEntries.add(
           UpdatedEntry(
             nearestElement,
@@ -139,35 +172,12 @@ class ScheduleDiffCalculator {
           ),
         );
       }
+      oldEntries.addAll(remainingOld);
+      newEntries.addAll(remainingNew);
     } else {
-      for (var oldElement in oldElementsWithName) {
-        oldEntries.add(oldElement);
-      }
-
-      for (var newElement in newElementsWithName) {
-        newEntries.add(newElement);
-      }
+      oldEntries.addAll(oldElementsWithName);
+      newEntries.addAll(newElementsWithName);
     }
-  }
-
-  ScheduleEntry _findNearestElementByStart(
-    List<ScheduleEntry> elements,
-    ScheduleEntry reference,
-  ) {
-    ScheduleEntry nearestElement = elements[0];
-    Duration minimalDifference = reference.start
-        .difference(nearestElement.start)
-        .abs();
-
-    for (var newElement in elements) {
-      var difference = reference.start.difference(newElement.start).abs();
-
-      if (difference < minimalDifference) {
-        nearestElement = newElement;
-        minimalDifference = difference;
-      }
-    }
-    return nearestElement;
   }
 }
 

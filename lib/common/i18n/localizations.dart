@@ -60,6 +60,25 @@ class L {
 
   String get scheduleBackToCurrentWeek =>
       _getValue("scheduleBackToCurrentWeek");
+  String get schedulePreviousWeek => _getValue("schedulePreviousWeek");
+  String get scheduleNextWeek => _getValue("scheduleNextWeek");
+  String get scheduleWeekIncomplete => _getValue("scheduleWeekIncomplete");
+  String get timetableNoClassesSelectedTitle => _getValue("timetableNoClassesSelectedTitle");
+  String get timetableNoClassesSelectedMessage => _getValue("timetableNoClassesSelectedMessage");
+  String get timetableIncludeAllClasses => _getValue("timetableIncludeAllClasses");
+  String get timetableSaveAnyway => _getValue("timetableSaveAnyway");
+  String get loginUsernameRequired => _getValue("loginUsernameRequired");
+  String get loginPasswordRequired => _getValue("loginPasswordRequired");
+  String get canteenNoFilterMatches => _getValue("canteenNoFilterMatches");
+  String get canteenShowAllMeals => _getValue("canteenShowAllMeals");
+  String get canteenMealNotesTitle => _getValue("canteenMealNotesTitle");
+  String get canteenMealDetailsHint => _getValue("canteenMealDetailsHint");
+  String get scheduleQueryIncompleteMessage => _getValue("scheduleQueryIncompleteMessage");
+  String get onboardingIcalUrlInvalid => _getValue("onboardingIcalUrlInvalid");
+  String get scheduleInvalidSourceBannerMessage => _getValue("scheduleInvalidSourceBannerMessage");
+  String get scheduleInvalidSourceFix => _getValue("scheduleInvalidSourceFix");
+  String get scheduleWeekLoadFailed => _getValue("scheduleWeekLoadFailed");
+  String get scheduleRetry => _getValue("scheduleRetry");
 
   String get noConnectionMessage => _getValue("noConnectionMessage");
 
@@ -539,6 +558,25 @@ class L {
   String get settingsSetupCanteenLocation =>
       _getValue("settingsSetupCanteenLocation");
   String get canteenPoweredByDhbwApp => _getValue("canteenPoweredByDhbwApp");
+
+  String get timetableRenameKeptSingle =>
+      _getValue("timetableRenameKeptSingle");
+  String get timetableRenameKeptMultiple =>
+      _getValue("timetableRenameKeptMultiple");
+  String get timetableRenameReviewTitle =>
+      _getValue("timetableRenameReviewTitle");
+  String get timetableRenameReviewTitleMultiple =>
+      _getValue("timetableRenameReviewTitleMultiple");
+  String get timetableRenameReviewMessage =>
+      _getValue("timetableRenameReviewMessage");
+  String get timetableRenameReviewShow =>
+      _getValue("timetableRenameReviewShow");
+  String get timetableRenameReviewIgnore =>
+      _getValue("timetableRenameReviewIgnore");
+  String get timetableRenameReviewToggleHandle =>
+      _getValue("timetableRenameReviewToggleHandle");
+  String get timetableModuleNotInSchedule =>
+      _getValue("timetableModuleNotInSchedule");
 
   static L of(BuildContext context) {
     return Localizations.of<L>(context, L)!;

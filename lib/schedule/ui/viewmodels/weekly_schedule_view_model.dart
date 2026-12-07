@@ -11,12 +11,12 @@ import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
+import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
-import 'package:dualmate/schedule/ui/viewmodels/schedule_freshness_gate.dart';
 import 'package:dualmate/schedule/ui/viewmodels/schedule_update_request_gate.dart';
 import 'package:dualmate/schedule/ui/viewmodels/visible_weekly_schedule_snapshot.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
@@ -30,7 +30,7 @@ void _debugScheduleError(String message, Object error, StackTrace trace) {
 }
 
 class WeeklyScheduleViewModel extends BaseViewModel {
-  static const Duration weekDuration = Duration(days: 7);
+  static const visibleWeekNoticeProperty = 'visibleWeekNotice';
   static const Duration _initialRefreshDelay = Duration(seconds: 8);
   static const Duration _visibleInitialRefreshDelay = Duration(
     milliseconds: 80,
@@ -39,6 +39,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     milliseconds: 2500,
   );
   static const int _maxRetainedWeeks = 12;
+  static const _windowFreshness = Duration(minutes: 30);
 
   final ScheduleProvider scheduleProvider;
   final ScheduleSourceProvider scheduleSourceProvider;
@@ -49,48 +50,70 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
   bool _hasCurrentDateRange = false;
 
+  /// Set once the student picks a week (pager, arrows, Current week, widget).
+  /// From then on only the committed week may drive the visible state, so
+  /// deferred startup work cannot pull the header away from the grid.
+  bool _hasUserSelectedWeek = false;
+
+  /// The week [weekSchedule] belongs to. It can briefly lag behind
+  /// [currentDateStart] while the committed week's cache read is in flight.
+  DateTime? _weekScheduleStart;
+  DateTime? _weekScheduleEnd;
+
   DateTime? clippedDateStart;
   DateTime? clippedDateEnd;
-
-  bool didUpdateScheduleIntoFuture = true;
 
   int displayStartHour = 7;
   int displayEndHour = 17;
 
-  bool _hasQueryErrors = false;
-
-  bool get hasQueryErrors => _hasQueryErrors;
-
-  VoidCallback? _queryFailedCallback;
+  void Function(DateTime? weekStart, String? browserUrl)? _queryFailureCallback;
+  ScheduleRenamesCallback? _autoKeptRenamesCallback;
+  List<PendingTimetableRename> pendingRenames = const [];
+  int _pendingRenamesRequestId = 0;
 
   bool updateFailed = false;
   bool initializeFailed = false;
 
+  _WeekWindow? get _visibleWindow =>
+      _windows[_windowKey(currentDateStart, currentDateEnd)];
+
+  bool get visibleWeekLoadFailed =>
+      _visibleWindow?.failure == _WeekRefreshFailure.loadFailed;
+  bool get visibleWeekIncomplete =>
+      _visibleWindow?.failure == _WeekRefreshFailure.incomplete;
+
+  static const List<Duration> _visibleRetryDelays = <Duration>[
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+    Duration(seconds: 8),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+  ];
+  Timer? _visibleRetryTimer;
+  int _visibleRetryAttempt = 0;
+  bool _isScheduleVisible = true;
+  bool _isInForeground = true;
+  bool _queryFailureAnnounced = false;
+
   bool isUpdating = false;
   final ScheduleUpdateRequestGate _updateRequestGate =
       ScheduleUpdateRequestGate(minInterval: const Duration(seconds: 1));
-  final ScheduleFreshnessGate _freshnessGate = ScheduleFreshnessGate();
-  final ScheduleFreshnessGate _entryRefreshGate = ScheduleFreshnessGate(
-    staleAfter: const Duration(minutes: 20),
-  );
   Schedule? weekSchedule;
-  Schedule? _lastCachedSchedule;
-  final Map<String, ScheduleFreshnessGate> _windowFreshnessGates = {};
-  final Set<String> _knownFetchedWindows = <String>{};
-  final Map<String, Schedule> _memoryWeekCache = {};
-  final Map<String, Future<void>> _prefetchInFlight = {};
-  final Map<String, Future<ScheduleQueryResult?>> _refreshInFlightByWindow = {};
+  final _windows = <_WindowKey, _WeekWindow>{};
+  final _prefetchInFlight = <_WindowKey, Future<void>>{};
+  final Map<
+    ({int generation, _WindowKey window}),
+    ({CancellationToken token, Future<ScheduleQueryResult?> future})
+  >
+  _refreshInFlightByWindow = {};
   int _scheduleSourceGeneration = 0;
   Timer? _windowRefreshTimer;
 
   VisibleWeeklyScheduleSnapshot? _visibleScheduleSnapshot;
   int _visibleScheduleVersion = 0;
-  int _visibleScheduleResultSequence = 0;
   bool _isVisiblePaging = false;
   _QueuedVisibleScheduleResult? _queuedVisibleScheduleResult;
   int _visibleStateRequestId = 0;
-
-  String? scheduleUrl;
 
   DateTime get now => _nowProvider();
 
@@ -110,8 +133,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
   Timer? _errorResetTimer;
   Timer? _updateNowTimer;
-  Timer? _visibleRefreshDebounce;
-  Timer? _visibleInitialRefreshTimer;
+  Timer? _visibleRefreshTimer;
   Timer? _initialRefreshTimer;
 
   bool _isDisposed = false;
@@ -128,7 +150,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
   bool _initialized = false;
   bool _initializationComplete = false;
-  DateTime? _lastWarmedWeekStart;
 
   WeeklyScheduleViewModel(
     this.scheduleProvider,
@@ -147,18 +168,24 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
   Future<void> prepareCachedSchedule() async {
     if (_isDisposed) return;
+    if (_hasUserSelectedWeek) return;
     final sourceGeneration = _scheduleSourceGeneration;
+    final visibleStateRequestId = _visibleStateRequestId;
     final start = toStartOfDay(toDayOfWeek(now, DateTime.monday));
     final end = toNextWeek(start);
     currentDateStart = start;
     currentDateEnd = end;
 
     final cachedSchedule =
-        _lastCachedSchedule ??
+        getCachedWeek(start, end) ??
         await scheduleProvider.getCachedSchedule(start, end);
     if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
-    _applyVisibleSchedule(cachedSchedule, start, end);
-    _lastCachedSchedule = cachedSchedule;
+    _applyVisibleSchedule(
+      cachedSchedule,
+      start,
+      end,
+      visibleStateRequestId: visibleStateRequestId,
+    );
   }
 
   Future<void> initialize() async {
@@ -167,6 +194,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     scheduleSourceProvider.addDidChangeScheduleSourceCallback(
       _onDidChangeScheduleSource,
     );
+    scheduleProvider.addRenamesCallback(_handleRenamesEvent);
     try {
       await _initViewModel();
     } catch (error, trace) {
@@ -198,8 +226,11 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     final saturday = toStartOfDay(
       toDayOfWeek(referenceStart, DateTime.saturday),
     );
+    final sunday = toStartOfDay(toDayOfWeek(referenceStart, DateTime.sunday));
 
-    if (_hasEntriesOnDay(schedule, saturday)) {
+    if (_hasEntriesOnDay(schedule, sunday)) {
+      displayEnd = sunday;
+    } else if (_hasEntriesOnDay(schedule, saturday)) {
       displayEnd = saturday;
     }
 
@@ -212,27 +243,27 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       'schedule.open',
       args: {'sourceType': _coarseSourceType()},
       action: (task) async {
-        currentDateStart = toStartOfDay(toDayOfWeek(now, DateTime.monday));
-        currentDateEnd = toNextWeek(currentDateStart);
+        // Initialization is deferred to idle time. If the student already
+        // paged to another week, keep that week instead of snapping back.
+        if (!_hasUserSelectedWeek) {
+          currentDateStart = toStartOfDay(toDayOfWeek(now, DateTime.monday));
+          currentDateEnd = toNextWeek(currentDateStart);
+        }
+        final start = currentDateStart;
+        final end = currentDateEnd;
+        final visibleStateRequestId = _visibleStateRequestId;
         try {
-          if (_lastCachedSchedule != null) {
-            _applyVisibleSchedule(
-              _lastCachedSchedule!,
-              currentDateStart,
-              currentDateEnd,
-            );
-          }
-          var cachedSchedule = await scheduleProvider.getCachedSchedule(
-            currentDateStart,
-            currentDateEnd,
-          );
+          final cachedSchedule =
+              getCachedWeek(start, end) ??
+              await scheduleProvider.getCachedSchedule(start, end);
           if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
           _applyVisibleSchedule(
             cachedSchedule,
-            currentDateStart,
-            currentDateEnd,
+            start,
+            end,
+            visibleStateRequestId: visibleStateRequestId,
           );
-          _lastCachedSchedule = cachedSchedule;
+          unawaited(_reloadPendingRenames());
           _scheduleInitialRefresh();
           ensureUpdateNowTimerRunning();
           _ensureWindowRefreshTimer();
@@ -249,6 +280,47 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         }
       },
     );
+  }
+
+  /// Synchronously records the week the student navigated to so the header,
+  /// Current week shortcut and refresh target follow the pager immediately,
+  /// even before that week's cached entries are read.
+  void _commitVisibleWeek(DateTime start, DateTime end) {
+    _hasUserSelectedWeek = true;
+    if (_widgetLockExpiresAt != null &&
+        (_widgetLockedStart != start || _widgetLockedEnd != end)) {
+      // The student left the widget's week; its fetch lock must not block
+      // the new week's initial load.
+      _widgetLockedStart = null;
+      _widgetLockedEnd = null;
+      _widgetLockExpiresAt = null;
+    }
+    if (_hasCurrentDateRange &&
+        currentDateStart == start &&
+        currentDateEnd == end) {
+      return;
+    }
+    final previousFailure = _visibleWindow?.failure;
+    currentDateStart = start;
+    currentDateEnd = end;
+    _hasCurrentDateRange = true;
+    _visibleRefreshTimer?.cancel();
+    _cancelVisibleRetry(resetAttempts: true);
+    _clearQueryFailure();
+    if (updateFailed) {
+      _errorResetTimer?.cancel();
+      updateFailed = false;
+      notifyIfMounted("updateFailed");
+    }
+    if (_visibleWindow?.failure != previousFailure) {
+      notifyIfMounted(visibleWeekNoticeProperty);
+    }
+    // A memory-cached week is applied within the same task, which repaints the
+    // header together with the grid. Only announce the week separately when the
+    // cache read has to wait for storage.
+    if (_visibleWindow?.schedule == null) {
+      notifyIfMounted("visibleWeek");
+    }
   }
 
   void _scheduleInitialRefresh() {
@@ -297,31 +369,30 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   ) async {
     if (_isDisposed) return;
     final sourceGeneration = ++_scheduleSourceGeneration;
+    _visibleRefreshTimer?.cancel();
     _refreshInFlightByWindow.clear();
     _prefetchInFlight.clear();
-    _memoryWeekCache.clear();
-    _lastCachedSchedule = null;
-    _windowFreshnessGates.clear();
-    _knownFetchedWindows.clear();
-    _lastWarmedWeekStart = null;
-    _freshnessGate.reset();
-    _entryRefreshGate.reset();
+    final previousFailure = _visibleWindow?.failure;
+    _windows.clear();
+    _cancelVisibleRetry(resetAttempts: true);
+    _clearQueryFailure();
+    if (previousFailure != null) notifyIfMounted(visibleWeekNoticeProperty);
     if (!setupSuccess) {
       _updateMutex.cancel();
-      _visibleInitialRefreshTimer?.cancel();
-      _visibleRefreshDebounce?.cancel();
       _initialRefreshTimer?.cancel();
       _errorResetTimer?.cancel();
       _queuedVisibleScheduleResult = null;
       _isVisiblePaging = false;
       _visibleStateRequestId++;
-      scheduleUrl = null;
-      _hasQueryErrors = false;
       isUpdating = false;
       updateFailed = false;
+      _pendingRenamesRequestId++;
+      pendingRenames = const [];
+      notifyIfMounted('pendingRenames');
       _setSchedule(null, currentDateStart, currentDateEnd);
       return;
     }
+    unawaited(_reloadPendingRenames());
     try {
       await _openWeekFromCache(currentDateStart, currentDateEnd, reload: true);
       if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
@@ -357,61 +428,34 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       return;
     }
 
-    _applyVisibleScheduleNow(
-      queuedResult.schedule,
-      queuedResult.start,
-      queuedResult.end,
-    );
+    _setSchedule(queuedResult.schedule, queuedResult.start, queuedResult.end);
   }
 
   void _setSchedule(Schedule? schedule, DateTime start, DateTime end) {
+    if (start != currentDateStart || end != currentDateEnd) {
+      _clearQueryFailure();
+    }
     if (schedule != null && initializeFailed) {
       initializeFailed = false;
       notifyIfMounted("initializeFailed");
     }
-    final shouldWarmAdjacent =
-        _hasCurrentDateRange && !isAtSameDay(currentDateStart, start);
     weekSchedule = schedule;
-    _lastCachedSchedule = schedule;
-    if (schedule != null) {
-      _memoryWeekCache[_windowKey(start, end)] = schedule;
-    } else {
-      _memoryWeekCache.remove(_windowKey(start, end));
-    }
-    if (_hasCurrentDateRange) {
-      didUpdateScheduleIntoFuture = currentDateStart.isBefore(start);
-    } else {
-      didUpdateScheduleIntoFuture = false;
-      _hasCurrentDateRange = true;
-    }
+    _window(start, end).schedule = schedule;
+    _hasCurrentDateRange = true;
+    _weekScheduleStart = start;
+    _weekScheduleEnd = end;
     currentDateStart = start;
     currentDateEnd = end;
     _evictDistantWindowData(start);
 
-    late final WeeklyDisplayRange displayRange;
-    var nextDisplayStartHour = displayStartHour;
-    var nextDisplayEndHour = displayEndHour;
-
-    final visibleSchedule = weekSchedule;
-    if (visibleSchedule != null) {
-      displayRange = resolveWeeklyDisplayRange(
-        currentDateStart,
-        visibleSchedule,
-      );
-
-      nextDisplayStartHour = visibleSchedule.getStartTime()?.hour ?? 23;
-      nextDisplayStartHour = min(7, nextDisplayStartHour);
-
-      nextDisplayEndHour = visibleSchedule.getEndTime()?.hour ?? 0;
-      nextDisplayEndHour = max(nextDisplayEndHour + 1, 17);
-    } else {
-      displayRange = resolveWeeklyDisplayRange(currentDateStart, null);
+    final displayRange = resolveWeeklyDisplayRange(start, schedule);
+    if (schedule != null) {
+      displayStartHour = min(7, schedule.getStartTime()?.hour ?? 7);
+      displayEndHour = max(17, (schedule.getEndTime()?.hour ?? 0) + 1);
     }
 
     clippedDateStart = displayRange.start;
     clippedDateEnd = displayRange.end;
-    displayStartHour = nextDisplayStartHour;
-    displayEndHour = nextDisplayEndHour;
 
     final previousSnapshot = _visibleScheduleSnapshot;
     final nextSnapshot = VisibleWeeklyScheduleSnapshot.fromSchedule(
@@ -427,22 +471,11 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     final visibleSnapshotChanged =
         previousSnapshot == null ||
         !previousSnapshot.hasSameVisibleContent(nextSnapshot);
-    if (visibleSnapshotChanged) {
-      _visibleScheduleVersion += 1;
-      _visibleScheduleSnapshot = nextSnapshot.withVersion(
-        _visibleScheduleVersion,
-      );
-      notifyIfMounted("weekSchedule");
-    } else {
-      _visibleScheduleSnapshot = nextSnapshot.withVersion(
-        _visibleScheduleVersion,
-      );
-    }
-
-    if (shouldWarmAdjacent && _lastWarmedWeekStart != start) {
-      _lastWarmedWeekStart = start;
-      unawaited(_warmAdjacentWeeks(start));
-    }
+    if (visibleSnapshotChanged) _visibleScheduleVersion++;
+    _visibleScheduleSnapshot = nextSnapshot.withVersion(
+      _visibleScheduleVersion,
+    );
+    if (visibleSnapshotChanged) notifyIfMounted("weekSchedule");
   }
 
   void _applyVisibleSchedule(
@@ -461,75 +494,50 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         visibleStateRequestId != _visibleStateRequestId) {
       return;
     }
+    if (_hasUserSelectedWeek &&
+        (currentDateStart != start || currentDateEnd != end)) {
+      return;
+    }
 
     if (_isVisiblePaging) {
       if (currentDateStart != start || currentDateEnd != end) {
         return;
       }
-      final result = _QueuedVisibleScheduleResult(
+      _queuedVisibleScheduleResult = _QueuedVisibleScheduleResult(
         schedule: schedule,
         start: start,
         end: end,
         sourceGeneration: sourceGeneration ?? _scheduleSourceGeneration,
         visibleStateRequestId: visibleStateRequestId ?? _visibleStateRequestId,
-        sequence: ++_visibleScheduleResultSequence,
       );
-      final previous = _queuedVisibleScheduleResult;
-      if (previous == null || result.sequence >= previous.sequence) {
-        _queuedVisibleScheduleResult = result;
-      }
       return;
     }
 
-    _applyVisibleScheduleNow(schedule, start, end);
-  }
-
-  void _applyVisibleScheduleNow(
-    Schedule? schedule,
-    DateTime start,
-    DateTime end,
-  ) {
     _setSchedule(schedule, start, end);
   }
 
-  Future nextWeek() async {
-    final nextStart = toNextWeek(currentDateStart);
-    final nextEnd = toNextWeek(currentDateEnd);
-    await _openWeekFromCache(nextStart, nextEnd);
-    await _scheduleVisibleRefreshAfterOpen(nextStart, nextEnd);
-  }
-
-  Future previousWeek() async {
-    final previousStart = toPreviousWeek(currentDateStart);
-    final previousEnd = toPreviousWeek(currentDateEnd);
-    await _openWeekFromCache(previousStart, previousEnd);
-    await _scheduleVisibleRefreshAfterOpen(previousStart, previousEnd);
-  }
-
-  Future goToToday() async {
-    currentDateStart = toStartOfDay(toDayOfWeek(now, DateTime.monday));
-    currentDateEnd = toNextWeek(currentDateStart);
-    await _openWeekFromCache(currentDateStart, currentDateEnd);
-    await _scheduleVisibleRefreshAfterOpen(currentDateStart, currentDateEnd);
-  }
-
-  Future openWeekContaining(
+  Future<void> openWeekContaining(
     DateTime date, {
     bool Function()? isCurrentRequest,
   }) async {
     final weekStart = toStartOfDay(toDayOfWeek(date, DateTime.monday));
     final weekEnd = toNextWeek(weekStart);
-    await _openWeekFromCache(
+    if (isCurrentRequest?.call() == false) return;
+    _commitVisibleWeek(weekStart, weekEnd);
+    final requestId = await _openWeekFromCache(
       weekStart,
       weekEnd,
       isCurrentRequest: isCurrentRequest,
     );
-    if (isCurrentRequest == null || isCurrentRequest()) {
-      await _scheduleVisibleRefreshAfterOpen(
-        weekStart,
-        weekEnd,
-        isCurrentRequest: isCurrentRequest,
-      );
+    await _scheduleVisibleRefreshAfterOpen(
+      weekStart,
+      weekEnd,
+      requestId: requestId,
+      isCurrentRequest: isCurrentRequest,
+    );
+    if (requestId == _visibleStateRequestId &&
+        isCurrentRequest?.call() != false) {
+      unawaited(prefetchAdjacentWeeks(weekStart));
     }
   }
 
@@ -542,19 +550,20 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     );
   }
 
-  Future openWeekContainingFromWidget(DateTime date) async {
+  Future<void> openWeekContainingFromWidget(DateTime date) async {
     final weekStart = toStartOfDay(toDayOfWeek(date, DateTime.monday));
     final weekEnd = toNextWeek(weekStart);
     _lockWidgetWeek(weekStart, weekEnd);
+    _commitVisibleWeek(weekStart, weekEnd);
     _updateMutex.cancel();
-    _visibleInitialRefreshTimer?.cancel();
-    _visibleRefreshDebounce?.cancel();
+    _visibleRefreshTimer?.cancel();
 
-    await _openWeekFromCache(weekStart, weekEnd);
+    final requestId = await _openWeekFromCache(weekStart, weekEnd);
+    if (requestId != _visibleStateRequestId) return;
     await updateSchedule(weekStart, weekEnd, force: true);
   }
 
-  Future<void> _openWeekFromCache(
+  Future<int> _openWeekFromCache(
     DateTime start,
     DateTime end, {
     bool Function()? isCurrentRequest,
@@ -570,7 +579,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       },
       action: (_) async {
         try {
-          final cacheKey = _windowKey(start, end);
           final memorySchedule = reload ? null : getCachedWeek(start, end);
           final cachedSchedule = await PerformanceTelemetry.instance
               .measureTask(
@@ -591,9 +599,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
           if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
           if (visibleStateRequestId != _visibleStateRequestId) return;
           if (isCurrentRequest != null && !isCurrentRequest()) return;
-          _memoryWeekCache[cacheKey] = cachedSchedule;
+          final schedule = _window(start, end).schedule ??= cachedSchedule;
           _applyVisibleSchedule(
-            cachedSchedule,
+            schedule,
             start,
             end,
             sourceGeneration: sourceGeneration,
@@ -605,6 +613,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         }
       },
     );
+    return visibleStateRequestId;
   }
 
   Future updateSchedule(
@@ -613,8 +622,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     bool force = false,
     bool applyToVisibleState = true,
     bool awaitRefresh = false,
+    bool automaticRetry = false,
   }) async {
-    if (_isDisposed) return;
+    if (_isDisposed || (automaticRetry && !_canRetryWindow(start, end))) return;
 
     if (_shouldSkipUpdate(start, end)) {
       return;
@@ -625,10 +635,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       return;
     }
 
-    if (!force && !_entryRefreshGate.isStale(start, end, nowValue)) {
-      return;
-    }
-
     lastRequestedEnd = end;
     lastRequestedStart = start;
 
@@ -636,14 +642,15 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     final visibleStateRequestId = _visibleStateRequestId;
     final refreshKey = _refreshKey(start, end, sourceGeneration);
     final inFlightRefresh = _refreshInFlightByWindow[refreshKey];
-    if (inFlightRefresh != null) {
-      final joinFuture = _joinInFlightScheduleRefresh(
+    if (inFlightRefresh != null && !inFlightRefresh.token.isCancelled()) {
+      final joinFuture = _completeRefresh(
+        inFlightRefresh.future,
         start,
         end,
-        sourceGeneration,
-        inFlightRefresh,
-        applyToVisibleState: applyToVisibleState,
-        visibleStateRequestId: visibleStateRequestId,
+        sourceGeneration: sourceGeneration,
+        visibleUpdateRequestId: applyToVisibleState
+            ? _beginVisibleUpdate()
+            : null,
       );
       if (awaitRefresh) {
         await joinFuture;
@@ -655,7 +662,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
     await _updateMutex.acquireAndCancelOther();
 
-    if (_isDisposed) {
+    if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) {
       _updateMutex.release();
       return;
     }
@@ -670,9 +677,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
     try {
       if (applyToVisibleState) {
-        visibleUpdateRequestId = ++_visibleUpdateRequestId;
-        isUpdating = true;
-        notifyIfMounted("isUpdating");
+        visibleUpdateRequestId = _beginVisibleUpdate();
       }
 
       if (!scheduleSourceProvider.didSetupCorrectly()) {
@@ -692,6 +697,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         applyToVisibleState: applyToVisibleState,
         awaitRefresh: awaitRefresh,
         forceRefresh: force,
+        automaticRetry: automaticRetry,
         sourceGeneration: sourceGeneration,
         visibleStateRequestId: visibleStateRequestId,
         origin: applyToVisibleState
@@ -713,6 +719,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     bool applyToVisibleState = true,
     bool awaitRefresh = false,
     bool forceRefresh = false,
+    required bool automaticRetry,
     required int sourceGeneration,
     required int visibleStateRequestId,
     ScheduleRefreshOrigin origin = ScheduleRefreshOrigin.userBrowsing,
@@ -729,19 +736,17 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
     var cancellationToken = _updateMutex.token;
 
-    scheduleUrl = null;
-
-    var cacheKey = _windowKey(start, end);
+    final memorySchedule = getCachedWeek(start, end);
     var cachedSchedule = await PerformanceTelemetry.instance.measureTask(
       'schedule.cache.read',
       args: {
-        'isCacheHit': _memoryWeekCache.containsKey(cacheKey),
+        'isCacheHit': memorySchedule != null,
         'weekOffset': _weekOffsetFromCurrent(start),
         'sourceType': _coarseSourceType(),
       },
       action: (cacheTask) async {
         final schedule =
-            _memoryWeekCache[cacheKey] ??
+            memorySchedule ??
             await scheduleProvider.getCachedSchedule(start, end);
         cacheTask.setData('cachedEntryCount', schedule.entries.length);
         return schedule;
@@ -749,7 +754,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     );
     cancellationToken.throwIfCancelled();
     if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return false;
-    _memoryWeekCache[cacheKey] = cachedSchedule;
+    _window(start, end).schedule = cachedSchedule;
     if (_isDisposed) return false;
 
     if (applyToVisibleState) {
@@ -771,22 +776,29 @@ class WeeklyScheduleViewModel extends BaseViewModel {
             !await _isKnownFetchedWindow(start, end));
     final isStale = shouldForceFetch || _isWindowStale(start, end, nowValue);
 
-    if (!isStale) {
+    if (!isStale || (automaticRetry && !_canRetryWindow(start, end))) {
       unawaited(task.finish());
       return false;
     }
 
-    final refreshFuture = _refreshScheduleInBackground(
+    final fetched = _readScheduleFromServiceDeduped(
       start,
       end,
+      sourceGeneration,
       cancellationToken,
       task,
-      visibleUpdateRequestId: visibleUpdateRequestId,
-      applyToVisibleState: applyToVisibleState,
-      sourceGeneration: sourceGeneration,
-      visibleStateRequestId: visibleStateRequestId,
       origin: origin,
     );
+    final refreshFuture =
+        _completeRefresh(
+          fetched,
+          start,
+          end,
+          sourceGeneration: sourceGeneration,
+          visibleUpdateRequestId: visibleUpdateRequestId,
+        ).whenComplete(() async {
+          if (!task.isFinished) await task.finish();
+        });
 
     if (awaitRefresh) {
       await refreshFuture;
@@ -797,262 +809,112 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     return true;
   }
 
-  Future<void> _refreshScheduleInBackground(
-    DateTime start,
-    DateTime end,
-    CancellationToken cancellationToken,
-    PerformanceTelemetryTask task, {
-    int? visibleUpdateRequestId,
-    bool applyToVisibleState = true,
-    required int sourceGeneration,
-    required int visibleStateRequestId,
-    ScheduleRefreshOrigin origin = ScheduleRefreshOrigin.userBrowsing,
-  }) async {
-    ScheduleQueryResult? updatedSchedule;
-    try {
-      try {
-        updatedSchedule = await _readScheduleFromServiceDeduped(
-          start,
-          end,
-          sourceGeneration,
-          cancellationToken,
-          origin: origin,
-        );
-        if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) {
-          return;
-        }
-        if (updatedSchedule != null) {
-          _freshnessGate.markFetched(start, end, now);
-          _markWindowFetched(start, end, now);
-          _cacheUpdatedScheduleResult(start, end, updatedSchedule);
-        }
-      } on OperationCancelledException {
-        return;
-      } catch (e, stack) {
-        if (kDebugMode) {
-          debugPrint("Schedule update failed: $e");
-        }
-        task.setCoarseStatus('network_error');
-        if (shouldSuppressDiagnosticsException(e)) {
-          await task.finish();
-        } else {
-          await reportException(e, stack);
-          await task.fail(e, includeErrorMessage: false);
-        }
-      }
-
-      try {
-        cancellationToken.throwIfCancelled();
-      } on OperationCancelledException {
-        return;
-      }
-
-      if (_isDisposed) {
-        return;
-      }
-
-      if (!applyToVisibleState ||
-          currentDateStart != start ||
-          currentDateEnd != end ||
-          visibleStateRequestId != _visibleStateRequestId) {
-        return;
-      }
-
-      if (updatedSchedule != null) {
-        _applyUpdatedScheduleResult(
-          start,
-          end,
-          updatedSchedule,
-          sourceGeneration: sourceGeneration,
-          visibleStateRequestId: visibleStateRequestId,
-        );
-      }
-
-      if (updatedSchedule != null) {
-        _entryRefreshGate.markFetched(start, end, now);
-      }
-
-      updateFailed = (updatedSchedule == null);
-      notifyIfMounted("updateFailed");
-
-      if (updateFailed) {
-        _cancelErrorInFuture();
-      }
-    } catch (error, trace) {
-      _debugScheduleError(
-        "Weekly schedule background refresh failed",
-        error,
-        trace,
-      );
-      await AppDiagnostics.instance.reportCaughtException(
-        error,
-        trace,
-        message: 'Weekly schedule background refresh failed',
-        tags: {'feature': 'schedule', 'origin': origin.name},
-        contexts: {
-          'schedule_refresh': {
-            'weekOffset': _weekOffsetFromCurrent(start),
-            'applyToVisibleState': applyToVisibleState,
-          },
-        },
-      );
-      await task.fail(error, includeErrorMessage: false);
-    } finally {
-      if (applyToVisibleState) {
-        _endVisibleUpdateIfCurrent(visibleUpdateRequestId);
-      }
-      if (task.isFinished) return;
-      await task.finish();
+  int _beginVisibleUpdate() {
+    final requestId = ++_visibleUpdateRequestId;
+    if (!isUpdating) {
+      isUpdating = true;
+      notifyIfMounted("isUpdating");
     }
+    return requestId;
   }
 
   void _endVisibleUpdateIfCurrent(int? requestId) {
-    if (requestId == null) return;
-    if (requestId != _visibleUpdateRequestId) {
-      return;
-    }
-    if (!isUpdating) {
-      return;
-    }
+    if (requestId != _visibleUpdateRequestId || !isUpdating) return;
     isUpdating = false;
     notifyIfMounted("isUpdating");
   }
 
-  Future<void> _joinInFlightScheduleRefresh(
+  Future<void> _completeRefresh(
+    Future<ScheduleQueryResult?> pending,
     DateTime start,
-    DateTime end,
-    int sourceGeneration,
-    Future<ScheduleQueryResult?> refreshFuture, {
-    bool applyToVisibleState = true,
-    required int visibleStateRequestId,
+    DateTime end, {
+    required int sourceGeneration,
+    required int? visibleUpdateRequestId,
   }) async {
-    int? visibleUpdateRequestId;
-    if (applyToVisibleState) {
-      visibleUpdateRequestId = ++_visibleUpdateRequestId;
-      isUpdating = true;
-      notifyIfMounted("isUpdating");
-    }
-
     try {
-      final updatedSchedule = await refreshFuture;
-      if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) {
-        return;
-      }
-      if (updatedSchedule != null) {
-        _freshnessGate.markFetched(start, end, now);
-        _markWindowFetched(start, end, now);
-        _cacheUpdatedScheduleResult(start, end, updatedSchedule);
-      }
-
-      if (_isDisposed || !applyToVisibleState) {
+      final result = await pending;
+      if (visibleUpdateRequestId == null ||
+          visibleUpdateRequestId != _visibleUpdateRequestId ||
+          !_isCurrentScheduleSourceGeneration(sourceGeneration) ||
+          currentDateStart != start ||
+          currentDateEnd != end) {
         return;
       }
 
-      if (currentDateStart != start ||
-          currentDateEnd != end ||
-          visibleStateRequestId != _visibleStateRequestId) {
-        return;
-      }
-
-      if (updatedSchedule != null) {
-        _applyUpdatedScheduleResult(
+      if (result != null) {
+        _applyVisibleSchedule(
+          result.schedule,
           start,
           end,
-          updatedSchedule,
           sourceGeneration: sourceGeneration,
-          visibleStateRequestId: visibleStateRequestId,
         );
-        _entryRefreshGate.markFetched(start, end, now);
       }
-
-      updateFailed = updatedSchedule == null;
-      notifyIfMounted("updateFailed");
-
-      if (updateFailed) {
-        _cancelErrorInFuture();
-      }
+      _reportVisibleRefreshOutcome(result);
+      if (result != null) _announceQueryErrors(start, result);
     } on OperationCancelledException {
       return;
     } catch (error, trace) {
-      if (kDebugMode) {
-        debugPrint("Joined schedule update failed: $error");
-      }
-      if (!shouldSuppressDiagnosticsException(error)) {
-        await reportException(error, trace);
-      }
-
-      if (applyToVisibleState && !_isDisposed) {
-        updateFailed = true;
-        notifyIfMounted("updateFailed");
-        _cancelErrorInFuture();
-      }
+      await AppDiagnostics.instance.reportCaughtException(
+        error,
+        trace,
+        message: 'Weekly schedule refresh could not be applied',
+        tags: {'feature': 'schedule'},
+      );
     } finally {
-      if (applyToVisibleState) {
-        _endVisibleUpdateIfCurrent(visibleUpdateRequestId);
-      }
+      _endVisibleUpdateIfCurrent(visibleUpdateRequestId);
     }
   }
 
-  void _applyUpdatedScheduleResult(
-    DateTime start,
-    DateTime end,
-    ScheduleQueryResult updatedSchedule, {
-    required int sourceGeneration,
-    required int visibleStateRequestId,
-  }) {
-    if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
-    final schedule = updatedSchedule.schedule;
-    _cacheUpdatedScheduleResult(start, end, updatedSchedule);
-
-    _applyVisibleSchedule(
-      schedule,
-      start,
-      end,
-      sourceGeneration: sourceGeneration,
-      visibleStateRequestId: visibleStateRequestId,
-    );
-
-    if (_hasQueryErrors != updatedSchedule.hasError) {
-      _hasQueryErrors = updatedSchedule.hasError;
-      notifyIfMounted("hasQueryErrors");
+  void _announceQueryErrors(DateTime start, ScheduleQueryResult result) {
+    if (!result.affectsRequestedSchedule) {
+      _clearQueryFailure();
+    } else if (!_queryFailureAnnounced && _queryFailureCallback != null) {
+      _queryFailureAnnounced = true;
+      _queryFailureCallback!(start, result.browserFallbackUrl);
     }
-
-    if (updatedSchedule.hasError) {
-      _queryFailedCallback?.call();
-    }
-
-    scheduleUrl = schedule.urls.isNotEmpty ? schedule.urls[0] : null;
   }
 
-  void _cacheUpdatedScheduleResult(
-    DateTime start,
-    DateTime end,
-    ScheduleQueryResult updatedSchedule,
-  ) {
-    _memoryWeekCache[_windowKey(start, end)] = updatedSchedule.schedule;
+  void _clearQueryFailure() {
+    if (!_queryFailureAnnounced) return;
+    _queryFailureAnnounced = false;
+    _queryFailureCallback?.call(null, null);
   }
 
   Future<ScheduleQueryResult?> _readScheduleFromServiceDeduped(
     DateTime start,
     DateTime end,
     int sourceGeneration,
-    CancellationToken token, {
-    ScheduleRefreshOrigin origin = ScheduleRefreshOrigin.userBrowsing,
+    CancellationToken token,
+    PerformanceTelemetryTask task, {
+    required ScheduleRefreshOrigin origin,
   }) {
     final refreshKey = _refreshKey(start, end, sourceGeneration);
     final existingRefresh = _refreshInFlightByWindow[refreshKey];
-    if (existingRefresh != null) {
-      return existingRefresh;
+    if (existingRefresh != null && !existingRefresh.token.isCancelled()) {
+      return existingRefresh.future;
     }
 
     late final Future<ScheduleQueryResult?> refreshFuture;
-    refreshFuture = _readScheduleFromService(start, end, token, origin: origin)
-        .whenComplete(() {
-          if (identical(_refreshInFlightByWindow[refreshKey], refreshFuture)) {
+    refreshFuture =
+        _readScheduleFromService(
+          start,
+          end,
+          sourceGeneration,
+          token,
+          task,
+          origin: origin,
+        ).whenComplete(() {
+          if (identical(
+            _refreshInFlightByWindow[refreshKey]?.future,
+            refreshFuture,
+          )) {
             _refreshInFlightByWindow.remove(refreshKey);
           }
         });
-    _refreshInFlightByWindow[refreshKey] = refreshFuture;
+    _refreshInFlightByWindow[refreshKey] = (
+      token: token,
+      future: refreshFuture,
+    );
     return refreshFuture;
   }
 
@@ -1063,19 +925,172 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   Future<ScheduleQueryResult?> _readScheduleFromService(
     DateTime start,
     DateTime end,
-    CancellationToken token, {
-    ScheduleRefreshOrigin origin = ScheduleRefreshOrigin.userBrowsing,
+    int sourceGeneration,
+    CancellationToken token,
+    PerformanceTelemetryTask task, {
+    required ScheduleRefreshOrigin origin,
   }) async {
     try {
-      return await scheduleProvider.getUpdatedSchedule(
+      final result = await scheduleProvider.getUpdatedSchedule(
         start,
         end,
         token,
         origin: origin,
       );
-    } on ScheduleQueryFailedException {
+      token.throwIfCancelled();
+      if (_isCurrentScheduleSourceGeneration(sourceGeneration)) {
+        _recordWindowResult(start, end, result);
+      }
+      return result;
+    } on OperationCancelledException {
+      rethrow;
+    } catch (error, trace) {
+      token.throwIfCancelled();
+      task.setCoarseStatus('network_error');
+      if (error is! ScheduleQueryFailedException &&
+          !shouldSuppressDiagnosticsException(error)) {
+        await reportException(error, trace);
+        await task.fail(error, includeErrorMessage: false);
+      }
+      token.throwIfCancelled();
+      if (_isCurrentScheduleSourceGeneration(sourceGeneration)) {
+        _recordWindowResult(start, end, null);
+      }
       return null;
     }
+  }
+
+  void _reportVisibleRefreshOutcome(ScheduleQueryResult? result) {
+    final failed = result == null;
+    if (updateFailed != failed) {
+      updateFailed = failed;
+      notifyIfMounted("updateFailed");
+    }
+    if (failed) _cancelErrorInFuture();
+
+    if (_visibleWindow?.failure == null) {
+      _cancelVisibleRetry(resetAttempts: true);
+    } else {
+      _scheduleVisibleRetry();
+    }
+  }
+
+  void _recordWindowResult(
+    DateTime start,
+    DateTime end,
+    ScheduleQueryResult? result,
+  ) {
+    final window = _window(start, end);
+    final previousFailure = window.failure;
+    window.record(result, now);
+    if (currentDateStart == start &&
+        currentDateEnd == end &&
+        window.failure != previousFailure) {
+      notifyIfMounted(visibleWeekNoticeProperty);
+    }
+  }
+
+  /// Retries a failed or incomplete visible week with backoff while the app
+  /// is in the foreground, so a week opened offline fills in by itself once
+  /// the connection is back. A flapping connection never queues requests:
+  /// at most one retry is pending and it targets the week on screen.
+  void _scheduleVisibleRetry() {
+    final start = currentDateStart;
+    final end = currentDateEnd;
+    _cancelVisibleRetry();
+    final failure = _visibleWindow?.failure;
+    if (!_canAutoRetry || failure == null) return;
+    if (failure != _WeekRefreshFailure.loadFailed &&
+        _visibleRetryAttempt >= _visibleRetryDelays.length) {
+      return;
+    }
+    final delay =
+        _visibleRetryDelays[min(
+          _visibleRetryAttempt,
+          _visibleRetryDelays.length - 1,
+        )];
+    _visibleRetryAttempt += 1;
+    _visibleRetryTimer = Timer(delay, () {
+      _visibleRetryTimer = null;
+      unawaited(_retryVisibleWeek(start, end, automatic: true));
+    });
+  }
+
+  Future<void> _retryVisibleWeek(
+    DateTime start,
+    DateTime end, {
+    required bool automatic,
+  }) async {
+    final generation = _scheduleSourceGeneration;
+    try {
+      await updateSchedule(
+        start,
+        end,
+        force: true,
+        awaitRefresh: true,
+        automaticRetry: automatic,
+      );
+    } on OperationCancelledException {
+      // Another refresh may supersede this attempt before it reports an outcome.
+    } catch (error, trace) {
+      _debugScheduleError("Weekly schedule retry failed", error, trace);
+    }
+    // Another refresh (e.g. widget maintenance on resume) can cancel this one
+    // before it reports an outcome. Rearm so the week is not left failing.
+    if (!_isCurrentScheduleSourceGeneration(generation) ||
+        !_canRetryWindow(start, end))
+      return;
+    if (_visibleRetryTimer != null) return;
+    _scheduleVisibleRetry();
+  }
+
+  void _cancelVisibleRetry({bool resetAttempts = false}) {
+    _visibleRetryTimer?.cancel();
+    _visibleRetryTimer = null;
+    if (resetAttempts) _visibleRetryAttempt = 0;
+  }
+
+  bool get _canAutoRetry => _isInForeground && _isScheduleVisible;
+
+  bool _canRetryWindow(DateTime start, DateTime end) =>
+      _canAutoRetry && currentDateStart == start && currentDateEnd == end;
+
+  /// Called by the page when the app moves between foreground and background.
+  /// Returning to the app retries a week that is still failing right away.
+  void setAppInForeground(bool inForeground) {
+    if (_isDisposed || _isInForeground == inForeground) return;
+    _isInForeground = inForeground;
+    _onAutoRetryAllowanceChanged();
+  }
+
+  /// Called when the Schedule section is shown or hidden. Retries only run
+  /// while the student can see the week they are for.
+  void setScheduleVisible(bool visible) {
+    if (_isDisposed || _isScheduleVisible == visible) return;
+    _isScheduleVisible = visible;
+    _onAutoRetryAllowanceChanged();
+  }
+
+  void _onAutoRetryAllowanceChanged() {
+    if (!_canAutoRetry) {
+      _cancelVisibleRetry();
+      return;
+    }
+    if (_visibleWindow?.failure != null) {
+      _visibleRetryAttempt = 0;
+      unawaited(
+        _retryVisibleWeek(currentDateStart, currentDateEnd, automatic: true),
+      );
+    }
+  }
+
+  Future<void> retryVisibleWeek() {
+    _cancelVisibleRetry(resetAttempts: true);
+    return _retryVisibleWeek(
+      currentDateStart,
+      currentDateEnd,
+      automatic: false,
+    );
   }
 
   void _cancelErrorInFuture() {
@@ -1098,43 +1113,34 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   }
 
   bool _isWindowStale(DateTime start, DateTime end, DateTime now) {
-    var gate = _windowFreshnessGates[_windowKey(start, end)];
-    return gate == null || gate.isStale(start, end, now);
+    final window = _windows[_windowKey(start, end)];
+    final fetchedAt = window?.fetchedAt;
+    return window?.failure != null ||
+        fetchedAt == null ||
+        now.difference(fetchedAt).abs() > _windowFreshness;
   }
 
   bool _needsInitialFetchForWindow(DateTime start, DateTime end) {
-    final cacheKey = _windowKey(start, end);
-    final schedule = currentDateStart == start && currentDateEnd == end
-        ? weekSchedule
-        : _memoryWeekCache[cacheKey];
-    if (schedule == null || schedule.entries.isNotEmpty) {
-      return false;
-    }
-    return !_knownFetchedWindows.contains(cacheKey);
-  }
-
-  void _markWindowFetched(DateTime start, DateTime end, DateTime now) {
-    var key = _windowKey(start, end);
-    _knownFetchedWindows.add(key);
-    var gate = _windowFreshnessGates[key] ??= ScheduleFreshnessGate();
-    gate.markFetched(start, end, now);
+    return getCachedWeek(start, end)?.entries.isEmpty == true &&
+        _windows[_windowKey(start, end)]?.fetchedAt == null;
   }
 
   Future<bool> _isKnownFetchedWindow(DateTime start, DateTime end) async {
-    final key = _windowKey(start, end);
-    if (_knownFetchedWindows.contains(key)) {
+    if (_windows[_windowKey(start, end)]?.fetchedAt != null) {
       return true;
     }
 
+    final sourceGeneration = _scheduleSourceGeneration;
     final queryTime = await scheduleProvider.getLastQueryTimeForWindow(
       start,
       end,
     );
-    if (queryTime == null) {
+    if (queryTime == null ||
+        !_isCurrentScheduleSourceGeneration(sourceGeneration)) {
       return false;
     }
 
-    _markWindowFetched(start, end, queryTime);
+    _window(start, end).fetchedAt ??= queryTime;
     return true;
   }
 
@@ -1159,84 +1165,92 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   Future<void> _scheduleVisibleRefreshAfterOpen(
     DateTime start,
     DateTime end, {
+    required int requestId,
     bool Function()? isCurrentRequest,
   }) async {
-    if (isCurrentRequest != null && !isCurrentRequest()) {
-      return;
-    }
+    final sourceGeneration = _scheduleSourceGeneration;
+    bool isCurrent() =>
+        _isCurrentScheduleSourceGeneration(sourceGeneration) &&
+        _visibleStateRequestId == requestId &&
+        currentDateStart == start &&
+        currentDateEnd == end &&
+        (isCurrentRequest?.call() ?? true);
 
+    if (!isCurrent()) return;
     final needsInitialFetch = await _visibleWeekNeedsInitialFetch(start, end);
-
-    if (isCurrentRequest != null && !isCurrentRequest()) {
+    if (!isCurrent()) return;
+    _visibleRefreshTimer?.cancel();
+    if (!needsInitialFetch && _visibleWindow?.failure != null) {
+      _scheduleVisibleRetry();
       return;
     }
 
-    if (needsInitialFetch) {
-      _scheduleVisibleInitialRefresh(
-        start,
-        end,
-        isCurrentRequest: isCurrentRequest,
-      );
+    if (needsInitialFetch) _cancelVisibleRetry();
+    _visibleRefreshTimer = Timer(
+      needsInitialFetch
+          ? _visibleInitialRefreshDelay
+          : _visibleRefreshDebounceDelay,
+      () => unawaited(
+        _refreshOpenedWeek(
+          start,
+          end,
+          initial: needsInitialFetch,
+          isCurrent: isCurrent,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _refreshOpenedWeek(
+    DateTime start,
+    DateTime end, {
+    required bool initial,
+    required bool Function() isCurrent,
+  }) async {
+    if (!isCurrent()) return;
+    if (initial &&
+        (!await _visibleWeekNeedsInitialFetch(start, end) || !isCurrent()))
       return;
+    if (initial && _visibleWindow?.failure != null) {
+      await _retryVisibleWeek(start, end, automatic: true);
+    } else {
+      await updateSchedule(start, end, force: initial);
     }
-
-    _debounceVisibleRefresh(start, end);
   }
 
-  String _windowKey(DateTime start, DateTime end) {
-    return '${start.toIso8601String()}_${end.toIso8601String()}';
-  }
+  _WindowKey _windowKey(DateTime start, DateTime end) =>
+      (start: start, end: end);
 
-  String _refreshKey(DateTime start, DateTime end, int sourceGeneration) {
-    return '$sourceGeneration:${_windowKey(start, end)}';
-  }
+  _WeekWindow _window(DateTime start, DateTime end) =>
+      _windows.putIfAbsent(_windowKey(start, end), _WeekWindow.new);
 
-  Future<void> _warmAdjacentWeeks(DateTime weekStart) async {
+  ({int generation, _WindowKey window}) _refreshKey(
+    DateTime start,
+    DateTime end,
+    int sourceGeneration,
+  ) => (generation: sourceGeneration, window: _windowKey(start, end));
+
+  Future<void> prefetchAdjacentWeeks(DateTime weekStart) async {
     if (_isDisposed) return;
     final sourceGeneration = _scheduleSourceGeneration;
     final previousStart = toPreviousWeek(weekStart);
     final nextStart = toNextWeek(weekStart);
-    final previousEnd = toNextWeek(previousStart);
-    final nextEnd = toNextWeek(nextStart);
-
-    final previousKey = _windowKey(previousStart, previousEnd);
-    final nextKey = _windowKey(nextStart, nextEnd);
-
-    if (!_memoryWeekCache.containsKey(previousKey)) {
-      try {
-        final schedule = await scheduleProvider.getCachedSchedule(
-          previousStart,
-          previousEnd,
-        );
-        if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
-        _memoryWeekCache[previousKey] = schedule;
-      } catch (_) {}
-    }
-
+    await Future.wait([
+      prefetchWeek(previousStart, weekStart),
+      prefetchWeek(nextStart, toNextWeek(nextStart)),
+    ]);
     if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
-
-    if (!_memoryWeekCache.containsKey(nextKey)) {
-      try {
-        final schedule = await scheduleProvider.getCachedSchedule(
-          nextStart,
-          nextEnd,
-        );
-        if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
-        _memoryWeekCache[nextKey] = schedule;
-      } catch (_) {}
-    }
-
-    _evictDistantWindowData(weekStart);
+    _evictDistantWindowData(currentDateStart);
   }
 
   Schedule? getCachedWeek(DateTime start, DateTime end) {
     final cacheKey = _windowKey(start, end);
-    final cachedSchedule = _memoryWeekCache[cacheKey];
+    final cachedSchedule = _windows[cacheKey]?.schedule;
     if (cachedSchedule != null) {
       return cachedSchedule;
     }
 
-    if (currentDateStart == start && currentDateEnd == end) {
+    if (_weekScheduleStart == start && _weekScheduleEnd == end) {
       return weekSchedule;
     }
     return null;
@@ -1245,7 +1259,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   Future<void> prefetchWeek(DateTime start, DateTime end) async {
     if (_isDisposed) return;
     final cacheKey = _windowKey(start, end);
-    if (_memoryWeekCache.containsKey(cacheKey)) {
+    if (_windows[cacheKey]?.schedule != null) {
       return;
     }
 
@@ -1261,7 +1275,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   }
 
   Future<void> _prefetchWeekInternal(
-    String cacheKey,
+    _WindowKey cacheKey,
     DateTime start,
     DateTime end,
   ) async {
@@ -1269,7 +1283,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     try {
       final schedule = await scheduleProvider.getCachedSchedule(start, end);
       if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
-      _memoryWeekCache[cacheKey] = schedule;
+      _window(start, end).schedule ??= schedule;
     } catch (_) {
       // Best-effort warmup only.
     } finally {
@@ -1279,83 +1293,40 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     }
   }
 
-  void _debounceVisibleRefresh(DateTime start, DateTime end) {
-    _visibleInitialRefreshTimer?.cancel();
-    _visibleRefreshDebounce?.cancel();
-    _visibleRefreshDebounce = Timer(_visibleRefreshDebounceDelay, () {
-      if (_isDisposed) return;
-      unawaited(updateSchedule(start, end));
-    });
-  }
-
-  void _scheduleVisibleInitialRefresh(
-    DateTime start,
-    DateTime end, {
-    bool Function()? isCurrentRequest,
-  }) {
-    if (isCurrentRequest != null && !isCurrentRequest()) {
-      return;
-    }
-    _visibleRefreshDebounce?.cancel();
-    _visibleInitialRefreshTimer?.cancel();
-    _visibleInitialRefreshTimer = Timer(_visibleInitialRefreshDelay, () async {
-      if (_isDisposed) return;
-      if (isCurrentRequest != null && !isCurrentRequest()) return;
-      if (currentDateStart != start || currentDateEnd != end) return;
-      if (!await _visibleWeekNeedsInitialFetch(start, end)) return;
-      if (_isDisposed) return;
-      if (isCurrentRequest != null && !isCurrentRequest()) return;
-      if (currentDateStart != start || currentDateEnd != end) return;
-
-      unawaited(updateSchedule(start, end, force: true));
-    });
-  }
-
   void _evictDistantWindowData(DateTime centerWeekStart) {
-    if (_memoryWeekCache.length <= _maxRetainedWeeks &&
-        _windowFreshnessGates.length <= _maxRetainedWeeks) {
+    if (_windows.length <= _maxRetainedWeeks) {
       return;
     }
 
-    final sortedKeys = _memoryWeekCache.keys.toList()
+    final sortedKeys = _windows.keys.toList()
       ..sort((a, b) {
-        final distanceA = _windowDistanceFromCenter(a, centerWeekStart).abs();
-        final distanceB = _windowDistanceFromCenter(b, centerWeekStart).abs();
+        final distanceA = a.start.difference(centerWeekStart).abs();
+        final distanceB = b.start.difference(centerWeekStart).abs();
         return distanceA.compareTo(distanceB);
       });
 
     final retained = sortedKeys.take(_maxRetainedWeeks).toSet();
-    _memoryWeekCache.removeWhere((key, _) => !retained.contains(key));
-    _windowFreshnessGates.removeWhere((key, _) => !retained.contains(key));
-    _knownFetchedWindows.removeWhere((key) => !retained.contains(key));
-  }
-
-  int _windowDistanceFromCenter(String key, DateTime centerWeekStart) {
-    final separator = key.indexOf('_');
-    if (separator <= 0) return 1 << 20;
-
-    final startString = key.substring(0, separator);
-    final parsedStart = DateTime.tryParse(startString);
-    if (parsedStart == null) return 1 << 20;
-
-    return parsedStart.difference(centerWeekStart).inDays ~/ 7;
+    _windows.removeWhere((key, _) => !retained.contains(key));
   }
 
   @override
   void dispose() {
     _isDisposed = true;
 
-    scheduleSourceProvider.removeDidChangeScheduleSourceCallback(
-      _onDidChangeScheduleSource,
-    );
+    if (_initialized) {
+      scheduleSourceProvider.removeDidChangeScheduleSourceCallback(
+        _onDidChangeScheduleSource,
+      );
+      scheduleProvider.removeRenamesCallback(_handleRenamesEvent);
+    }
 
     _updateMutex.cancel();
 
     _updateNowTimer?.cancel();
     _windowRefreshTimer?.cancel();
-    _visibleRefreshDebounce?.cancel();
-    _visibleInitialRefreshTimer?.cancel();
+    _visibleRefreshTimer?.cancel();
     _initialRefreshTimer?.cancel();
+    _visibleRetryTimer?.cancel();
 
     _errorResetTimer?.cancel();
     _prefetchInFlight.clear();
@@ -1364,8 +1335,42 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     super.dispose();
   }
 
-  void setQueryFailedCallback(VoidCallback callback) {
-    _queryFailedCallback = callback;
+  void setQueryFailureCallback(
+    void Function(DateTime? weekStart, String? browserUrl)? callback,
+  ) {
+    _queryFailureCallback = callback;
+  }
+
+  void setAutoKeptRenamesCallback(ScheduleRenamesCallback? callback) =>
+      _autoKeptRenamesCallback = callback;
+
+  void _handleRenamesEvent(List<AutoAppliedTimetableRename> autoKept) {
+    if (_isDisposed) return;
+    _windows.clear();
+    if (autoKept.isNotEmpty) _autoKeptRenamesCallback?.call(autoKept);
+    unawaited(_reloadPendingRenames());
+  }
+
+  Future<void> _reloadPendingRenames() async {
+    if (_isDisposed) return;
+    final requestId = ++_pendingRenamesRequestId;
+    try {
+      final loaded = await scheduleProvider.loadPendingRenames();
+      if (_isDisposed || requestId != _pendingRenamesRequestId) return;
+      if (loaded.length == pendingRenames.length &&
+          loaded.indexed.every(
+            (e) =>
+                e.$2.key == pendingRenames[e.$1].key &&
+                e.$2.candidateStart == pendingRenames[e.$1].candidateStart &&
+                e.$2.candidateEnd == pendingRenames[e.$1].candidateEnd,
+          )) {
+        return;
+      }
+      pendingRenames = List<PendingTimetableRename>.unmodifiable(loaded);
+      notifyIfMounted('pendingRenames');
+    } catch (error, trace) {
+      _debugScheduleError('Failed to load pending renames', error, trace);
+    }
   }
 
   ScheduleEntry? resolveEntryFromPayload(WidgetScheduleEntryPayload payload) {
@@ -1422,13 +1427,36 @@ class WeeklyDisplayRange {
   WeeklyDisplayRange(this.start, this.end);
 }
 
+typedef _WindowKey = ({DateTime start, DateTime end});
+
+enum _WeekRefreshFailure { loadFailed, incomplete, cachedRefreshFailed }
+
+class _WeekWindow {
+  Schedule? schedule;
+  DateTime? fetchedAt;
+  _WeekRefreshFailure? failure;
+
+  void record(ScheduleQueryResult? result, DateTime now) {
+    if (result != null) schedule = result.schedule;
+    if (result?.isComplete == true) {
+      fetchedAt = now;
+      failure = null;
+    } else if (schedule?.entries.isNotEmpty != true) {
+      failure = _WeekRefreshFailure.loadFailed;
+    } else if (result != null || failure == _WeekRefreshFailure.incomplete) {
+      failure = _WeekRefreshFailure.incomplete;
+    } else {
+      failure = _WeekRefreshFailure.cachedRefreshFailed;
+    }
+  }
+}
+
 class _QueuedVisibleScheduleResult {
   final Schedule? schedule;
   final DateTime start;
   final DateTime end;
   final int sourceGeneration;
   final int visibleStateRequestId;
-  final int sequence;
 
   const _QueuedVisibleScheduleResult({
     required this.schedule,
@@ -1436,12 +1464,12 @@ class _QueuedVisibleScheduleResult {
     required this.end,
     required this.sourceGeneration,
     required this.visibleStateRequestId,
-    required this.sequence,
   });
 }
 
 bool _hasEntriesOnDay(Schedule schedule, DateTime dayStart) {
-  final start = toStartOfDay(dayStart);
-  final end = tomorrow(start);
-  return schedule.trim(start, end).entries.isNotEmpty;
+  final dayEnd = tomorrow(dayStart);
+  return schedule.entries.any(
+    (entry) => entry.start.isBefore(dayEnd) && entry.end.isAfter(dayStart),
+  );
 }

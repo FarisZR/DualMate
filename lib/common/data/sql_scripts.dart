@@ -140,5 +140,19 @@ ON ScheduledClassNotifications(sourceIdentity, classStart);
       'ALTER TABLE DateEntries ADD COLUMN endDate INTEGER',
       'ALTER TABLE DateEntries ADD COLUMN room TEXT',
     ],
+    // Version 10 - Preserve renamed timetable events and track uncertain candidates.
+    [
+      'ALTER TABLE ScheduleEntries ADD COLUMN externalId TEXT',
+      '''CREATE TABLE IF NOT EXISTS PendingTimetableRenames (
+        sourceIdentity TEXT NOT NULL,
+        oldTitle TEXT NOT NULL,
+        newTitle TEXT NOT NULL,
+        candidateStart INTEGER NOT NULL,
+        candidateEnd INTEGER NOT NULL,
+        status INTEGER NOT NULL DEFAULT 0,
+        createdAt INTEGER NOT NULL,
+        PRIMARY KEY (sourceIdentity, oldTitle, newTitle)
+      )''',
+    ],
   ];
 }

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dualmate/common/data/database_access.dart';
+import 'package:dualmate/common/data/sql_scripts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -31,7 +32,10 @@ void main() {
 
       final reupgraded = await DatabaseAccess.open(path, factory: factory);
       addTearDown(reupgraded.close);
-      expect(await reupgraded.getVersion(), 9);
+      expect(
+        await reupgraded.getVersion(),
+        SqlScripts.databaseMigrationScripts.length,
+      );
       expect(
         (await reupgraded.query('DateEntries')).single['description'],
         'cached',

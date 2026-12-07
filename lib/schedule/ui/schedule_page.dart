@@ -84,7 +84,11 @@ class _SchedulePageState extends State<SchedulePage> {
             final setupPending =
                 viewModel.isInitializingScheduleSource ||
                 !viewModel.didAttemptSetup;
-            if (!setupPending) return ScheduleEmptyState();
+            if (!setupPending) {
+              return ScheduleEmptyState(
+                unusableTimetable: viewModel.hasUnusableTimetable,
+              );
+            }
             if (!hasCachedSchedule) {
               return Padding(
                 padding: const EdgeInsets.all(32),
@@ -152,6 +156,7 @@ class _SchedulePageState extends State<SchedulePage> {
 
   void _syncDeferredWorkWithVisibility() {
     if (!mounted) return;
+    weeklyScheduleViewModel.setScheduleVisible(_isScheduleSectionVisible);
     if (!_isScheduleSectionVisible) {
       _weeklyInitTimer?.cancel();
       _weeklyInitTimer = null;

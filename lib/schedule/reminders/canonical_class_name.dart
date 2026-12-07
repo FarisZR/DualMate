@@ -14,6 +14,11 @@ abstract final class CanonicalClassName {
   static final RegExp _courseCodePrefix = RegExp(
     r'^[A-Z]{3,}-?[A-Z]+[0-9]*[A-Z]*[0-9]*/?[A-Z]*[0-9]*\s*-?\s*',
   );
+  static const String _classCodeToken =
+      r'(?:[A-Z]{2,3}-)?[A-Z]{3,}[0-9]{2}[A-Z0-9/_-]*';
+  static final RegExp _courseCodeSuffix = RegExp(
+    '(?:\\s+[-–]\\s+|\\s*,\\s+|\\s+)(?<codes>$_classCodeToken(?:\\s*[,;/]\\s*$_classCodeToken)*)\\s*\$',
+  );
   static final RegExp _whitespace = RegExp(r'\s+');
 
   static String fromTitle(String title) {
@@ -60,5 +65,20 @@ abstract final class CanonicalClassName {
       return first;
     }
     return null;
+  }
+
+  static String? courseCodeSuffix(String title) {
+    final match = _courseCodeSuffix.firstMatch(title);
+    if (match == null) return null;
+    if (title.substring(0, match.start).trim().isEmpty) return null;
+    return match.namedGroup('codes')?.trim();
+  }
+
+  static String removeCourseCodeSuffix(String title) {
+    final match = _courseCodeSuffix.firstMatch(title);
+    if (match == null) return title;
+    final prefix = title.substring(0, match.start).trimRight();
+    if (prefix.isEmpty) return title;
+    return prefix;
   }
 }

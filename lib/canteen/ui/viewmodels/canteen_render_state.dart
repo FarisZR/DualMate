@@ -261,6 +261,11 @@ class CanteenDayContentState {
     required this.meals,
   });
 
+  bool get isLoading => (!day.hasWeekData || day.isLoading) && meals.isEmpty;
+
+  bool get isFilteredEmpty =>
+      meals.isEmpty && filter != CanteenFilter.all && day.meals.isNotEmpty;
+
   @override
   bool operator ==(Object other) {
     if (other is! CanteenDayContentState ||
@@ -273,6 +278,7 @@ class CanteenDayContentState {
     final hasVisibleMeals = meals.isNotEmpty;
     return otherDay.date == day.date &&
         otherDay.hasWeekData == day.hasWeekData &&
+        other.isFilteredEmpty == isFilteredEmpty &&
         (hasVisibleMeals || otherDay.isLoading == day.isLoading) &&
         (hasVisibleMeals || otherDay.error == day.error) &&
         (hasVisibleMeals || otherDay.lastUpdated == day.lastUpdated);
@@ -282,6 +288,7 @@ class CanteenDayContentState {
   int get hashCode => Object.hash(
     day.date,
     day.hasWeekData,
+    isFilteredEmpty,
     meals.isNotEmpty ? null : day.isLoading,
     meals.isNotEmpty ? null : day.error,
     meals.isNotEmpty ? null : day.lastUpdated,

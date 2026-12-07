@@ -12,8 +12,7 @@ Future<IcalScheduleSource> _serve(int status, String body) async {
     request.response.write(body);
     await request.response.close();
   });
-  return IcalScheduleSource()
-    ..setIcalUrl('http://127.0.0.1:${server.port}/calendar.ics');
+  return IcalScheduleSource('http://127.0.0.1:${server.port}/calendar.ics');
 }
 
 void main() {
@@ -52,6 +51,7 @@ void main() {
 
       expect(result.isComplete, isFalse);
       expect(result.schedule.entries, isEmpty);
+      expect(result.errors.every((error) => error.shouldReport), status < 300);
     });
   }
 
@@ -65,5 +65,17 @@ void main() {
 
     expect(result.isComplete, isTrue);
     expect(result.schedule.entries, isEmpty);
+  });
+
+  test('component names are case insensitive throughout the feed', () async {
+    final source = await _serve(
+      HttpStatus.ok,
+      'begin:vcalendar\r\nversion:2.0\r\nbegin:vevent\r\n'
+      'dtstart:20261201T090000\r\ndtend:20261201T100000\r\n'
+      'summary:Morning class\r\nend:vevent\r\nend:vcalendar\r\n',
+    );
+    final result = await source.querySchedule(start, end);
+    expect(result.isComplete, isTrue);
+    expect(result.schedule.entries.single.title, 'Morning class');
   });
 }

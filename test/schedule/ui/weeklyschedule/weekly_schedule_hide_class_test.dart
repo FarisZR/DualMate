@@ -2,10 +2,12 @@ import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
+import 'package:dualmate/schedule/business/schedule_rename_reconciler.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
+import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_information.dart';
@@ -138,7 +140,16 @@ class _Timetables implements TimetableRepository {
     DateTime a,
     DateTime b,
     int r,
-  ) async => (schedule: Schedule(), coverage: <ScheduleQueryInformation>[]);
+  ) async => (
+    schedule: Schedule(),
+    coverage: <ScheduleQueryInformation>[],
+    previousSources: const <TimetableConfiguration>[],
+    currentSources: const <TimetableConfiguration>[],
+    reconciliation: const ScheduleRenameReconciliationResult(),
+    pendingRenamesChanged: false,
+  );
+  @override
+  Future<List<PendingTimetableRename>> loadPendingRenames() async => const [];
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }

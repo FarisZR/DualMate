@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dualmate/schedule/data/schedule_entry_entity.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_entity.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
+import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_information.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
@@ -63,10 +64,21 @@ class TestTimetables extends Fake implements TimetableRepository {
     this.sources = sources;
     revision++;
   }
+
+  @override
+  Future<List<PendingTimetableRename>> loadPendingRenames() async => const [];
 }
 
-/// The production schedule stack on an in-memory database, with one Rapla
-/// timetable whose remote responses come from [remote].
+mixin StubRenameScheduleProvider implements ScheduleProvider {
+  @override
+  void addRenamesCallback(ScheduleRenamesCallback cb) {}
+  @override
+  void removeRenamesCallback(ScheduleRenamesCallback cb) {}
+  @override
+  Future<List<PendingTimetableRename>> loadPendingRenames() async => const [];
+}
+
+/// The production schedule stack on an in-memory test database.
 class ScheduleTestStack {
   static const sourceId = 'rapla:test';
 
@@ -85,8 +97,9 @@ class ScheduleTestStack {
   );
 
   static Future<ScheduleTestStack> open(
-    ScheduleSource remote, {
+    ScheduleSource? remote, {
     Set<String> hidden = const {},
+    List<TimetableConfiguration>? configurations,
   }) async {
     sqfliteFfiInit();
     final db = await DatabaseAccess.open(
@@ -101,19 +114,22 @@ class ScheduleTestStack {
     );
     final access = DatabaseAccess(database: db);
     final timetables = TimetableRepository(access, preferences);
-    await timetables.save([
-      TimetableConfiguration(
-        id: sourceId,
-        label: 'Test',
-        type: ScheduleSourceType.Rapla,
-        value: 'https://rapla.example/rapla?key=test',
-        includeAll: true,
-        exceptions: hidden,
-      ),
-    ]);
+    await timetables.save(
+      configurations ??
+          [
+            TimetableConfiguration(
+              id: sourceId,
+              label: 'Test',
+              type: ScheduleSourceType.Rapla,
+              value: 'https://rapla.example/rapla?key=test',
+              includeAll: true,
+              exceptions: hidden,
+            ),
+          ],
+    );
     final sources = ScheduleSourceProvider(preferences, true, timetables);
     await sources.setupScheduleSource();
-    sources.usePerformanceFixtureSource(remote);
+    if (remote != null) sources.usePerformanceFixtureSource(remote);
     final provider = ScheduleProvider(
       sources,
       ScheduleEntryRepository(access),

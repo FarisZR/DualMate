@@ -17,6 +17,7 @@ class ScheduleEntry {
   final String room;
   final ScheduleEntryType type;
   final String sourceIdentity;
+  final String? externalId;
 
   ScheduleEntry({
     this.id,
@@ -28,18 +29,11 @@ class ScheduleEntry {
     required this.room,
     required this.type,
     this.sourceIdentity = '',
+    this.externalId,
   });
 
-  bool equalsWithIdIgnored(ScheduleEntry other) {
-    return sourceIdentity == other.sourceIdentity &&
-        this.start == other.start &&
-        this.end == other.end &&
-        this.title == other.title &&
-        this.details == other.details &&
-        this.professor == other.professor &&
-        this.room == other.room &&
-        this.type == other.type;
-  }
+  Record get keyWithoutId =>
+      (sourceIdentity, start, end, title, details, professor, room, type);
 
   List<String> getDifferentProperties(ScheduleEntry entry) {
     var changedProperties = <String>[];
@@ -78,6 +72,7 @@ class ScheduleEntry {
     String? professor,
     String? room,
     ScheduleEntryType? type,
+    String? externalId,
   }) {
     return ScheduleEntry(
       id: id,
@@ -89,6 +84,7 @@ class ScheduleEntry {
       professor: professor ?? this.professor,
       room: room ?? this.room,
       type: type ?? this.type,
+      externalId: externalId ?? this.externalId,
     );
   }
 }

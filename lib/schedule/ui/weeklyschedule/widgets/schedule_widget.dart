@@ -14,13 +14,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 class ScheduleWidget extends StatelessWidget {
-  static const double _defaultTimeLabelsWidth = 54.0;
-  static const double _defaultOverlapColumnGap = 6;
-  static const double _defaultEventVerticalGap = 4;
   static const double _minimumEventExtent = 6;
   static const double _fullColumnThreshold = 0.999;
-  static const double _compactColumnWidthThreshold = 64.0;
-  static const double _compactWidthThreshold = 430.0;
   static final Map<String, _ScheduleDateFormatters> _formatterCacheByLocale =
       <String, _ScheduleDateFormatters>{};
 
@@ -32,6 +27,7 @@ class ScheduleWidget extends StatelessWidget {
   final double displayEndHour;
   final ScheduleEntryTapCallback onScheduleEntryTap;
   final bool showTimeLabels;
+  final ScheduleGridLayout? gridLayout;
   final ScheduleRenderData? preparedData;
   final ValueListenable<ScheduleViewport>? viewportListenable;
   final ScheduleViewport? targetViewport;
@@ -47,6 +43,7 @@ class ScheduleWidget extends StatelessWidget {
     required this.displayStartHour,
     required this.displayEndHour,
     this.showTimeLabels = true,
+    this.gridLayout,
     this.preparedData,
     this.viewportListenable,
     this.targetViewport,
@@ -80,7 +77,13 @@ class ScheduleWidget extends StatelessWidget {
               displayEnd: displayEnd,
             );
         final days = renderData.displayedDays;
-        final layoutProfile = _resolveLayoutProfile(width, days);
+        final layoutProfile =
+            gridLayout ??
+            ScheduleGridLayout.forWidth(
+              width: width,
+              days: days,
+              showTimeLabels: showTimeLabels,
+            );
         final target =
             targetViewport ??
             ScheduleViewport(
@@ -101,24 +104,12 @@ class ScheduleWidget extends StatelessWidget {
     );
   }
 
-  static bool isCompactLayout({
-    required double width,
-    required int days,
-    required bool showTimeLabels,
-  }) {
-    assert(days > 0, 'days must be positive');
-    final timeLabelWidth = showTimeLabels ? _defaultTimeLabelsWidth : 0.0;
-    final availableColumnWidth = (width - timeLabelWidth) / days;
-    return availableColumnWidth <= _compactColumnWidthThreshold ||
-        width <= _compactWidthThreshold;
-  }
-
   Widget _buildAnimatedWithSize(
     BuildContext context,
     double width,
     double height,
     ScheduleRenderData renderData,
-    _ScheduleWidgetLayoutProfile layoutProfile,
+    ScheduleGridLayout layoutProfile,
     ValueListenable<ScheduleViewport> viewport,
     ScheduleViewport target,
   ) {
@@ -266,7 +257,13 @@ class ScheduleWidget extends StatelessWidget {
           displayEnd: displayEnd,
         );
     var days = renderData.displayedDays;
-    final layoutProfile = _resolveLayoutProfile(width, days);
+    final layoutProfile =
+        gridLayout ??
+        ScheduleGridLayout.forWidth(
+          width: width,
+          days: days,
+          showTimeLabels: showTimeLabels,
+        );
 
     var dayLabelsHeight = layoutProfile.dayLabelsHeight;
     var timeLabelsWidth = showTimeLabels ? layoutProfile.timeLabelsWidth : 0.0;
@@ -406,9 +403,8 @@ class ScheduleWidget extends StatelessWidget {
   }
 
   int calculateDisplayedDays() {
-    var startEndDifference = toStartOfDay(
-      displayEnd,
-    ).difference(toStartOfDay(displayStart));
+    var startEndDifference = toStartOfDay(displayEnd)
+        .difference(toStartOfDay(displayStart));
 
     var days = startEndDifference.inDays + 1;
 
@@ -428,7 +424,7 @@ class ScheduleWidget extends StatelessWidget {
     double timeLabelWidth,
     double hourHeight,
     double minuteHeight,
-    _ScheduleWidgetLayoutProfile layoutProfile,
+    ScheduleGridLayout layoutProfile,
     double displayStartHour,
     double displayEndHour,
   ) {
@@ -463,6 +459,7 @@ class ScheduleWidget extends StatelessWidget {
     var i = 0;
 
     var loopEnd = toStartOfDay(tomorrow(displayEnd));
+    final fitLabels = MediaQuery.textScalerOf(context).scale(1) > 1.0;
 
     for (
       var columnDate = toStartOfDay(displayStart);
@@ -485,70 +482,71 @@ class ScheduleWidget extends StatelessWidget {
               layoutProfile.dayLabelHorizontalPadding,
               0,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Text(
-                  formatters.dayShort.format(columnDate).toUpperCase(),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.clip,
-                  style: textStyleScheduleWidgetColumnTitleDay(
-                    context,
-                  ).copyWith(letterSpacing: 0.6),
-                ),
-                const SizedBox(height: 2),
-                if (layoutProfile.compactPhone)
+            child: _fitIf(
+              fitLabels,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
                   Text(
-                    '$dayNumber $monthShort',
+                    formatters.dayShort.format(columnDate).toUpperCase(),
                     maxLines: 1,
+                    softWrap: false,
                     overflow: TextOverflow.clip,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: isToday
-                          ? Theme.of(context).colorScheme.primary
-                          : Theme.of(context).textTheme.bodySmall?.color
-                                ?.withValues(alpha: 0.86),
-                      fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                  )
-                else ...[
-                  if (isToday)
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primary,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Text(
-                        dayNumber,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              color: Theme.of(context).colorScheme.onPrimary,
-                              fontWeight: FontWeight.w700,
-                              height: 1.0,
-                            ),
+                    style: textStyleScheduleWidgetColumnTitleDay(context)
+                        .copyWith(letterSpacing: 0.6),
+                  ),
+                  const SizedBox(height: 2),
+                  if (layoutProfile.compactPhone)
+                    Text(
+                      '$dayNumber $monthShort',
+                      maxLines: 1,
+                      overflow: TextOverflow.clip,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: isToday
+                            ? Theme.of(context).colorScheme.primary
+                            : Theme.of(context).textTheme.bodySmall?.color
+                                  ?.withValues(alpha: 0.86),
+                        fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
                       ),
                     )
-                  else
+                  else ...[
+                    if (isToday)
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.primary,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          dayNumber,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: Theme.of(context).colorScheme.onPrimary,
+                                fontWeight: FontWeight.w700,
+                                height: 1.0,
+                              ),
+                        ),
+                      )
+                    else
+                      Text(
+                        dayNumber,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          height: 1.0,
+                        ),
+                      ),
+                    const SizedBox(height: 1),
                     Text(
-                      dayNumber,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        height: 1.0,
+                      monthShort,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: Theme.of(context).textTheme.labelSmall?.color
+                            ?.withValues(alpha: 0.8),
                       ),
                     ),
-                  const SizedBox(height: 1),
-                  Text(
-                    monthShort,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(
-                        context,
-                      ).textTheme.labelSmall?.color?.withValues(alpha: 0.8),
-                    ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -560,13 +558,21 @@ class ScheduleWidget extends StatelessWidget {
     return labelWidgets;
   }
 
+  static Widget _fitIf(bool fit, Widget child) => fit
+      ? FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: child,
+        )
+      : child;
+
   List<Widget> buildEntryWidgets(
     ScheduleRenderData renderData,
     double hourHeight,
     double minuteHeight,
     double width,
     int columns,
-    _ScheduleWidgetLayoutProfile layoutProfile,
+    ScheduleGridLayout layoutProfile,
     double displayStartHour,
   ) {
     if (renderData.schedule.entries.isEmpty) return <Widget>[];
@@ -602,7 +608,7 @@ class ScheduleWidget extends StatelessWidget {
     double minuteHeight,
     double xPosition,
     List<PreparedScheduleEntry> entries,
-    _ScheduleWidgetLayoutProfile layoutProfile,
+    ScheduleGridLayout layoutProfile,
     double displayStartHour,
   ) {
     var entryWidgets = <Widget>[];
@@ -675,7 +681,7 @@ class ScheduleWidget extends StatelessWidget {
     double minuteHeight,
     double width,
     int columns,
-    _ScheduleWidgetLayoutProfile layoutProfile,
+    ScheduleGridLayout layoutProfile,
     double displayStartHour,
   ) {
     Widget buildEntries() => Stack(
@@ -698,41 +704,11 @@ class ScheduleWidget extends StatelessWidget {
       builder: (_, __) => buildEntries(),
     );
   }
-
-  _ScheduleWidgetLayoutProfile _resolveLayoutProfile(double width, int days) {
-    final compactPhone = isCompactLayout(
-      width: width,
-      days: days,
-      showTimeLabels: showTimeLabels,
-    );
-
-    if (compactPhone) {
-      return const _ScheduleWidgetLayoutProfile(
-        compactPhone: true,
-        dayLabelsHeight: 52,
-        timeLabelsWidth: 46,
-        overlapColumnGap: 0.8,
-        eventVerticalGap: 1.2,
-        dayLabelHorizontalPadding: 2,
-        dayBoundaryInset: 0.0,
-      );
-    }
-
-    return const _ScheduleWidgetLayoutProfile(
-      compactPhone: false,
-      dayLabelsHeight: 72,
-      timeLabelsWidth: _defaultTimeLabelsWidth,
-      overlapColumnGap: _defaultOverlapColumnGap,
-      eventVerticalGap: _defaultEventVerticalGap,
-      dayLabelHorizontalPadding: 4,
-      dayBoundaryInset: 1.0,
-    );
-  }
 }
 
 class _AnimatedScheduleEntryLayer extends StatelessWidget {
   final ScheduleRenderData renderData;
-  final _ScheduleWidgetLayoutProfile layoutProfile;
+  final ScheduleGridLayout layoutProfile;
   final ValueListenable<ScheduleViewport> viewport;
   final ScheduleViewport targetViewport;
   final ScheduleEntryTapCallback onScheduleEntryTap;
@@ -821,7 +797,7 @@ class _AnimatedScheduleEntryLayer extends StatelessWidget {
 class _ScheduleEntryLayoutDelegate extends MultiChildLayoutDelegate {
   final List<_PreparedEntrySlot> slots;
   final int columns;
-  final _ScheduleWidgetLayoutProfile layoutProfile;
+  final ScheduleGridLayout layoutProfile;
   final ValueListenable<ScheduleViewport> viewport;
 
   _ScheduleEntryLayoutDelegate({
@@ -851,7 +827,7 @@ class _ScheduleEntryLayoutDelegate extends MultiChildLayoutDelegate {
     required Size size,
     required _PreparedEntrySlot slot,
     required int columns,
-    required _ScheduleWidgetLayoutProfile layoutProfile,
+    required ScheduleGridLayout layoutProfile,
     required ScheduleViewport viewport,
   }) {
     final columnWidth = size.width / columns;
@@ -916,7 +892,37 @@ class _PreparedEntrySlot {
   const _PreparedEntrySlot({required this.dayIndex, required this.entry});
 }
 
-class _ScheduleWidgetLayoutProfile {
+class ScheduleGridLayout {
+  static const wide = ScheduleGridLayout._(
+    compactPhone: false,
+    dayLabelsHeight: 72,
+    timeLabelsWidth: 54,
+    overlapColumnGap: 6,
+    eventVerticalGap: 4,
+    dayLabelHorizontalPadding: 4,
+    dayBoundaryInset: 1,
+  );
+
+  static const _compact = ScheduleGridLayout._(
+    compactPhone: true,
+    dayLabelsHeight: 52,
+    timeLabelsWidth: 46,
+    overlapColumnGap: 0.8,
+    eventVerticalGap: 1.2,
+    dayLabelHorizontalPadding: 2,
+    dayBoundaryInset: 0,
+  );
+
+  factory ScheduleGridLayout.forWidth({
+    required double width,
+    required int days,
+    bool showTimeLabels = false,
+  }) {
+    assert(days > 0, 'days must be positive');
+    final gutter = showTimeLabels ? wide.timeLabelsWidth : 0.0;
+    return width <= 430 || (width - gutter) / days <= 64 ? _compact : wide;
+  }
+
   final bool compactPhone;
   final double dayLabelsHeight;
   final double timeLabelsWidth;
@@ -925,7 +931,7 @@ class _ScheduleWidgetLayoutProfile {
   final double dayLabelHorizontalPadding;
   final double dayBoundaryInset;
 
-  const _ScheduleWidgetLayoutProfile({
+  const ScheduleGridLayout._({
     required this.compactPhone,
     required this.dayLabelsHeight,
     required this.timeLabelsWidth,

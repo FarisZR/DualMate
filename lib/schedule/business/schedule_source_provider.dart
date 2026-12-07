@@ -87,9 +87,7 @@ class ScheduleSourceProvider {
     if (_configurationRevision != snapshot.revision) _sourceGeneration++;
     _configurationRevision = snapshot.revision;
     timetables = snapshot.sources;
-    _currentScheduleSource =
-        sources.isEmpty ||
-            sources.values.any((source) => source is InvalidScheduleSource)
+    _currentScheduleSource = sources.isEmpty || !sources.values.first.canQuery()
         ? InvalidScheduleSource()
         : _performanceFixtureSource ?? CombinedScheduleSource(sources);
     _currentScheduleSourceType = timetables.isEmpty
@@ -123,8 +121,7 @@ class ScheduleSourceProvider {
   }
 
   Future<ScheduleSource> _scheduleSourceFromIcalUrl(String url) async {
-    var ical = IcalScheduleSource();
-    ical.setIcalUrl(url);
+    final ical = IcalScheduleSource(url);
 
     if (ical.canQuery()) {
       ScheduleSource source = ErrorReportScheduleSourceDecorator(ical);
@@ -206,6 +203,19 @@ class ScheduleSourceProvider {
       return true;
     });
     return changed;
+  }
+
+  Future<void> applyRenameMutation(Future<void> Function() write) =>
+      _configurationMutex.protect(() async {
+        _sourceGeneration++;
+        await write();
+        await _setupScheduleSourceLocked();
+      });
+
+  /// Updates the in-memory timetable snapshot while the caller already holds
+  /// [_configurationMutex] via [withConfiguration].
+  void setTimetablesInsideConfiguration(List<TimetableConfiguration> updated) {
+    timetables = updated;
   }
 
   TimetableConfiguration? _sourceForEntry(
