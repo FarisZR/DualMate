@@ -124,7 +124,8 @@ class _MainPageState extends State<MainPage> {
         builder: (BuildContext context, value, Widget? child) {
           final body = _buildSectionStack(context);
           final drawerEntries = _buildDrawerEntries();
-          if (PlatformUtil.isTablet()) {
+          if (PlatformUtil.isTablet(context)) {
+            if (_isDrawerOpen.value) _isDrawerOpen.value = false;
             return buildTabletLayout(context, body, drawerEntries);
           }
           return buildPhoneLayout(context, body, drawerEntries);
