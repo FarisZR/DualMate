@@ -19,6 +19,7 @@ internal class WidgetDatabase(context: Context) {
     ): WidgetQueryResult<T> {
         try {
             open()?.use { database ->
+                database.rawQuery("PRAGMA busy_timeout = 5000", null).use { }
                 val bounds = arrayOf(startMillis.toString(), endMillis.toString())
                 database.rawQuery(sql, bounds).use { cursor ->
                     val rows = ArrayList<T>()

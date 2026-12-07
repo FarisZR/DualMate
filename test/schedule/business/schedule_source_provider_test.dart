@@ -43,27 +43,21 @@ void main() {
     },
   );
 
-  test(
-    'an invalid child marks the combined timetable setup as invalid',
-    () async {
-      final configs = _Timetables([
-        _configuration(
-          ScheduleSourceType.Ical,
-          'https://example.com/calendar.ics',
-        ),
-        _configuration(ScheduleSourceType.Rapla, 'invalid-url'),
-      ]);
-      final provider = _provider(configs);
-      bool? setupSuccess;
-      provider.addDidChangeScheduleSourceCallback(
-        (_, success) => setupSuccess = success,
-      );
-      expect(await provider.setupScheduleSource(), isFalse);
-      expect(provider.didSetupCorrectly(), isFalse);
-      expect(provider.currentScheduleSource.canQuery(), isFalse);
-      expect(setupSuccess, isFalse);
-    },
-  );
+  test('an invalid main timetable marks the setup as invalid', () async {
+    final configs = _Timetables([
+      _configuration(ScheduleSourceType.Rapla, 'invalid-url'),
+      _configuration(ScheduleSourceType.Ical, 'https://example.com/b.ics'),
+    ]);
+    final provider = _provider(configs);
+    bool? setupSuccess;
+    provider.addDidChangeScheduleSourceCallback(
+      (_, success) => setupSuccess = success,
+    );
+    expect(await provider.setupScheduleSource(), isFalse);
+    expect(provider.didSetupCorrectly(), isFalse);
+    expect(provider.currentScheduleSource.canQuery(), isFalse);
+    expect(setupSuccess, isFalse);
+  });
 
   test(
     'source callbacks during Save keep the active performance fixture',

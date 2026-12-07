@@ -28,15 +28,23 @@ class TimetableConfiguration {
     } else {
       next.add(title);
     }
-    return TimetableConfiguration(
-      id: id,
-      label: label,
-      type: type,
-      value: value,
-      includeAll: includeAll,
-      exceptions: next,
-    );
+    return _withSelection(includeAll, next);
   }
+
+  TimetableConfiguration includingAllModules() =>
+      _withSelection(true, const {});
+
+  TimetableConfiguration _withSelection(
+    bool includeAll,
+    Set<String> exceptions,
+  ) => TimetableConfiguration(
+    id: id,
+    label: label,
+    type: type,
+    value: value,
+    includeAll: includeAll,
+    exceptions: exceptions,
+  );
 
   Map<String, Object> toRow(int position) => {
     'id': id,

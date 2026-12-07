@@ -50,6 +50,7 @@ class _MainPageState extends State<MainPage> {
   int _activationGeneration = 0;
   final ValueNotifier<int> _currentEntryIndex = ValueNotifier<int>(0);
   final ValueNotifier<bool> _isDrawerOpen = ValueNotifier<bool>(false);
+  final GlobalKey<ScaffoldState> _phoneScaffoldKey = GlobalKey<ScaffoldState>();
   final Map<int, Widget> _sectionCache = <int, Widget>{};
   final Set<int> _loadedSections = <int>{};
   final Set<int> _preparedSections = <int>{};
@@ -178,9 +179,19 @@ class _MainPageState extends State<MainPage> {
           _pointerLeases.remove(event.pointer)?.release(),
       child: NotificationListener<ScrollNotification>(
         onNotification: _handleScrollNotification,
-        child: PopScope(
-          canPop: true,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: _isDrawerOpen,
+          builder: (context, isDrawerOpen, child) => PopScope<Object?>(
+            canPop: !isDrawerOpen,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop && isDrawerOpen) {
+                _phoneScaffoldKey.currentState?.closeDrawer();
+              }
+            },
+            child: child!,
+          ),
           child: Scaffold(
+            key: _phoneScaffoldKey,
             onDrawerChanged: (isOpen) {
               if (_isDrawerOpen.value == isOpen) {
                 return;
@@ -454,9 +465,8 @@ class _MainPageState extends State<MainPage> {
     _appLaunchDialogsShown = true;
     _interactionCoordinator.schedule('startup.appLaunchDialogs', () async {
       if (!mounted) return;
-      await AppLaunchDialog(
-        KiwiContainer().resolve(),
-      ).showAppLaunchDialogs(context);
+      await AppLaunchDialog(KiwiContainer().resolve())
+          .showAppLaunchDialogs(context);
     }, delay: const Duration(milliseconds: 1200));
   }
 }

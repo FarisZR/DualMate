@@ -12,7 +12,13 @@ Future<void> main() async {
   test('ical correctly read all entries', () async {
     var parser = IcalParser();
 
-    var schedule = parser.parseIcal(icalFile).schedule;
+    var schedule = parser
+        .parseIcal(
+          icalFile,
+          from: DateTime(2019, 4, 1),
+          to: DateTime(2019, 4, 8),
+        )
+        .schedule;
 
     expect(schedule.entries.length, 3);
 

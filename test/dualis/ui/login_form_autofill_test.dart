@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/dualis/model/credentials.dart';
 import 'package:dualmate/dualis/ui/widgets/login_form_widget.dart';
@@ -7,6 +9,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  _missingFieldTests();
   testWidgets('Dualis login exposes both credentials to Android autofill', (
     tester,
   ) async {
@@ -134,9 +137,79 @@ void main() {
   }
 }
 
+void _missingFieldTests() {
+  testWidgets(
+    'saved credentials arriving late clear the missing-field errors',
+    (tester) async {
+      final pending = Completer<Credentials>();
+      await tester.pumpWidget(
+        _app(onLogin: (_) async => true, onLoad: () => pending.future),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byType(TextButton));
+      await tester.pump();
+      expect(find.text('Enter your username.'), findsOneWidget);
+      expect(find.text('Enter your password.'), findsOneWidget);
+
+      pending.complete(Credentials('student', ''));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enter your username.'), findsNothing);
+      expect(find.text('Enter your password.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'login focuses the first missing field and submits once both are filled',
+    (tester) async {
+      var attempts = 0;
+      await tester.pumpWidget(
+        _app(
+          onLogin: (_) async {
+            attempts++;
+            return true;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(TextButton));
+      await tester.pumpAndSettle();
+
+      expect(attempts, 0);
+      expect(find.text('Enter your username.'), findsOneWidget);
+      expect(find.text('Enter your password.'), findsOneWidget);
+      expect(find.text('Login failed'), findsNothing);
+      final fields = tester
+          .widgetList<TextField>(find.byType(TextField))
+          .toList();
+      expect(fields.first.focusNode!.hasFocus, isTrue);
+
+      await tester.enterText(find.byType(TextField).first, 'student');
+      await tester.tap(find.byType(TextButton));
+      await tester.pumpAndSettle();
+
+      expect(attempts, 0);
+      expect(find.text('Enter your username.'), findsNothing);
+      expect(find.text('Enter your password.'), findsOneWidget);
+      expect(fields.last.focusNode!.hasFocus, isTrue);
+
+      await tester.enterText(find.byType(TextField).last, 'secret');
+      await tester.pump();
+      expect(find.text('Enter your password.'), findsNothing);
+
+      await tester.tap(find.byType(TextButton));
+      await tester.pumpAndSettle();
+      expect(attempts, 1);
+    },
+  );
+}
+
 Widget _app({
   required OnLogin onLogin,
   bool remember = false,
+  OnLoadCredentials? onLoad,
   OnSaveCredentials? onSave,
   OnClearCredentials? onClear,
 }) {
@@ -153,7 +226,7 @@ Widget _app({
         title: const Text('Dualis login'),
         loginFailedText: 'Login failed',
         onLogin: onLogin,
-        onLoadCredentials: () async => Credentials('', ''),
+        onLoadCredentials: onLoad ?? () async => Credentials('', ''),
         getDoSaveCredentials: () async => remember,
         onSaveCredentials: onSave ?? (_) async {},
         onClearCredentials: onClear ?? () async {},
