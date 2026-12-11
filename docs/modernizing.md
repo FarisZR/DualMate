@@ -8,7 +8,7 @@ This document summarizes the design decisions, issues fixed, and the reasoning p
 - **Simplified `PagerWidget`**: Removed the generic provider wrapper from `PagerWidget`. It now only switches pages. This avoids hidden provider boundaries that can break lookups for nested widgets.
 - **Safe default initialization**: `DateManagementViewModel` now initializes `_currentSelectedYear` and `_currentDateDatabase` before async preference loading to prevent late-init crashes.
 - **Mounted checks around async `setState()`**: The Dualis login form now guards `setState()` after async work to avoid lifecycle race conditions.
-- Both Material 3 themes use `ColorScheme.fromSeed` with DualMate red. The timetable keeps its neutral background and event colors. See [the Android UI update](solutions/ui/material-expressive-android-20261211.md).
+- Both Material 3 themes use `ColorScheme.fromSeed`. Android 12 and newer seed it with the system accent color; older versions use DualMate red. The timetable keeps its neutral background and event colors. See [the Android UI update](solutions/ui/material-expressive-android-20261211.md).
 
 ## Issues Fixed and How
 ### 1) Navigator observer assertion crash

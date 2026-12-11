@@ -77,6 +77,8 @@ The location button above the menu opens the same picker as Settings. A selectio
 
 The single-select chips below the date use `CanteenFilter` to filter meals in memory without querying the network or database. The row scrolls horizontally when the labels need more room. Swipe the menu below the chips to change days.
 
+The date above the location button opens a menu of every day with a menu. The previous and next buttons beside it move one available day at a time, and quick repeated taps each count. While a week refreshes, or after a refresh fails, the current menu stays visible. When an earlier week's menu finishes loading, the selected day does not change.
+
 ## Widget
 
 - Android widget shows today’s meals.
