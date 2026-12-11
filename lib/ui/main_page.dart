@@ -11,6 +11,16 @@ import 'package:flutter/material.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:provider/provider.dart';
 
+/// Top-bar actions forwarded by [MainPage] to sections that own their AppBar.
+class MainBarScope extends InheritedWidget {
+  final List<Widget> actions;
+  const MainBarScope({super.key, required this.actions, required super.child});
+  static MainBarScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MainBarScope>();
+  @override
+  bool updateShouldNotify(MainBarScope oldWidget) => true;
+}
+
 /// Adaptive primary navigation. Sections are mounted on first use and retained.
 class MainPage extends StatefulWidget {
   final String? initialRoute;
@@ -109,6 +119,13 @@ class _MainPageState extends State<MainPage> {
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.of(context).pushNamed('settings'),
           );
+          final sectionOwnsAppBar =
+              currentEntry.ownsAppBar && _loadedSections.contains(index);
+          final trailingActions = [
+            if (_loadedSections.contains(index))
+              ...currentEntry.appBarActions(context),
+            if (!useRail || !showNavigation) settings,
+          ];
           return PopScope<Object?>(
             canPop: index == 0,
             onPopInvokedWithResult: (didPop, _) {
@@ -126,46 +143,58 @@ class _MainPageState extends State<MainPage> {
               child: NotificationListener<ScrollNotification>(
                 onNotification: _handleScrollNotification,
                 child: Scaffold(
-                  appBar: AppBar(
-                    automaticallyImplyLeading: false,
-                    title: Text(currentEntry.title(context)),
-                    actions: [
-                      if (_loadedSections.contains(index))
-                        ...currentEntry.appBarActions(context),
-                      if (!useRail || !showNavigation) settings,
-                    ],
-                  ),
+                  appBar: sectionOwnsAppBar
+                      ? null
+                      : AppBar(
+                          automaticallyImplyLeading: false,
+                          notificationPredicate: (n) =>
+                              n.metrics.axis == Axis.vertical,
+                          title: Text(currentEntry.title(context)),
+                          actions: trailingActions,
+                        ),
                   body: SafeArea(
                     top: false,
                     bottom: false,
                     child: Row(
                       children: [
                         if (useRail && showNavigation)
-                          NavigationRail(
-                            scrollable: true,
-                            labelType: NavigationRailLabelType.all,
-                            trailingAtBottom: true,
-                            trailing: Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: settings,
-                            ),
-                            selectedIndex: index,
-                            onDestinationSelected: _selectSection,
-                            destinations: [
-                              for (final entry in destinations)
-                                NavigationRailDestination(
-                                  icon: KeyedSubtree(
-                                    key: ValueKey('destination_${entry.route}'),
-                                    child: entry.icon(context),
+                          SafeArea(
+                            top: sectionOwnsAppBar,
+                            right: false,
+                            bottom: false,
+                            child: NavigationRail(
+                              scrollable: true,
+                              labelType: NavigationRailLabelType.all,
+                              trailingAtBottom: true,
+                              trailing: Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: settings,
+                              ),
+                              selectedIndex: index,
+                              onDestinationSelected: _selectSection,
+                              destinations: [
+                                for (final entry in destinations)
+                                  NavigationRailDestination(
+                                    icon: KeyedSubtree(
+                                      key: ValueKey('destination_${entry.route}'),
+                                      child: entry.icon(context),
+                                    ),
+                                    selectedIcon: KeyedSubtree(
+                                      key: ValueKey('destination_${entry.route}'),
+                                      child: entry.selectedIcon(context),
+                                    ),
+                                    label: Text(entry.navigationLabel(context)),
                                   ),
-                                  label: Text(entry.navigationLabel(context)),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         Expanded(
                           key: const ValueKey('section_content'),
-                          child: RepaintBoundary(
-                            child: _buildSectionStack(context),
+                          child: MainBarScope(
+                            actions: trailingActions,
+                            child: RepaintBoundary(
+                              child: _buildSectionStack(context),
+                            ),
                           ),
                         ),
                       ],
@@ -182,6 +211,7 @@ class _MainPageState extends State<MainPage> {
                               NavigationDestination(
                                 key: ValueKey('destination_${entry.route}'),
                                 icon: entry.icon(context),
+                                selectedIcon: entry.selectedIcon(context),
                                 label: entry.navigationLabel(context),
                                 tooltip: entry.title(context),
                               ),
@@ -222,7 +252,11 @@ class _MainPageState extends State<MainPage> {
       index,
       () => KeyedSubtree(
         key: ValueKey<String>("main_section_${_entries[index].route}"),
-        child: _entries[index].activate(context),
+        child: _entries[index].ownsAppBar
+            ? ScrollNotificationObserver(
+                child: Builder(builder: _entries[index].activate),
+              )
+            : Builder(builder: _entries[index].activate),
       ),
     );
   }

@@ -14,9 +14,11 @@ import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 class DateManagementNavigationEntry
     extends NavigationEntry<DateManagementViewModel> {
   @override
-  Widget icon(BuildContext context) {
-    return Icon(Icons.date_range);
-  }
+  Widget icon(BuildContext context) => const Icon(Icons.event_note_outlined);
+
+  @override
+  Widget selectedIcon(BuildContext context) =>
+      const Icon(Icons.event_note_rounded);
 
   @override
   String title(BuildContext context) {
@@ -93,9 +95,7 @@ class DateManagementNavigationEntry
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(body: DateManagementPage());
-  }
+  Widget build(BuildContext context) => DateManagementPage();
 
   @override
   String get route => "date_management";

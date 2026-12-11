@@ -44,9 +44,10 @@ void main() {
     );
     await tester.pump();
 
-    final tabBar = tester.widget<TabBar>(find.byType(TabBar));
-    expect(tabBar.tabs, hasLength(2));
-    await tester.tap(find.text('Exams'));
+      expect(find.byType(TabBar), findsNothing);
+      expect(find.byKey(const ValueKey('page_tab_0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('page_tab_1')), findsOneWidget);
+      await tester.tap(find.text('Exams'));
     expect(preferencesAccess.writes, isEmpty);
 
     await tester.pumpAndSettle();
@@ -97,7 +98,7 @@ void main() {
     );
     await tester.pump();
 
-    tester.widget<TabBar>(find.byType(TabBar)).controller!.animateTo(1);
+    await tester.tap(find.byKey(const ValueKey('page_tab_1')));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
 
@@ -133,9 +134,8 @@ void main() {
     );
     await tester.pump();
 
-    final tabBar = tester.widget<TabBar>(find.byType(TabBar));
-    tabBar.controller!.animateTo(1);
-    tabBar.controller!.animateTo(0);
+    await tester.tap(find.byKey(const ValueKey('page_tab_1')));
+    await tester.tap(find.byKey(const ValueKey('page_tab_0')));
     expect(preferencesAccess.writes, isEmpty);
 
     await tester.pump();

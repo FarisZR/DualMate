@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
-    'system accent customizes both modes without changing the timetable canvas',
+    'system accent customizes both modes with harmonized Material 3 surfaces',
     () {
       for (final mode in [AppTheme.Light, AppTheme.Dark]) {
         final standard = ColorPalettes.buildTheme(mode);
@@ -14,11 +14,10 @@ void main() {
           systemAccent: const Color(0xff14629f),
         );
         expect(custom.colorScheme.primary, isNot(standard.colorScheme.primary));
-        expect(
-          custom.scaffoldBackgroundColor,
-          standard.scaffoldBackgroundColor,
-        );
+        expect(custom.scaffoldBackgroundColor, custom.colorScheme.surface);
         expect(custom.brightness, standard.brightness);
+        expect(custom.appBarTheme.backgroundColor, isNull);
+        expect(custom.appBarTheme.scrolledUnderElevation, isNull);
       }
     },
   );
@@ -52,10 +51,10 @@ void main() {
     final light = ColorPalettes.buildTheme(AppTheme.Light);
     final dark = ColorPalettes.buildTheme(AppTheme.Dark);
 
-    expect(light.dividerColor, const Color(0xFFD8D8D8));
-    expect(light.dividerTheme.color, const Color(0xFFD8D8D8));
-    expect(dark.dividerColor, const Color(0xFF3A3A3A));
-    expect(dark.dividerTheme.color, const Color(0xFF3A3A3A));
+    expect(light.dividerColor, light.colorScheme.outlineVariant);
+    expect(light.dividerTheme.color, light.colorScheme.outlineVariant);
+    expect(dark.dividerColor, dark.colorScheme.outlineVariant);
+    expect(dark.dividerTheme.color, dark.colorScheme.outlineVariant);
 
     late BorderSide resolvedBorder;
     await tester.pumpWidget(
@@ -70,6 +69,6 @@ void main() {
       ),
     );
 
-    expect(resolvedBorder.color, const Color(0xFF3A3A3A));
+    expect(resolvedBorder.color, dark.colorScheme.outlineVariant);
   });
 }

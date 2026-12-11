@@ -14,9 +14,15 @@ class ScheduleNavigationEntry extends NavigationEntry<ScheduleViewModel> {
       L.of(context).scheduleNavigationLabel;
 
   @override
-  Widget icon(BuildContext context) {
-    return const Icon(Icons.calendar_month_outlined);
-  }
+  Widget icon(BuildContext context) =>
+      const Icon(Icons.calendar_month_outlined);
+
+  @override
+  Widget selectedIcon(BuildContext context) =>
+      const Icon(Icons.calendar_month_rounded);
+
+  @override
+  bool get ownsAppBar => true;
 
   @override
   ScheduleViewModel initViewModel() {

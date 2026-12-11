@@ -210,17 +210,12 @@ class _DateManagementPageState extends State<DateManagementPage> {
                     children: <Widget>[
                       if (headerModel.useDhMineForDates)
                         DateFilterOptions(viewModel: headerModel),
-                      Stack(
-                        children: <Widget>[
-                          const Divider(),
-                          _DatesLoadingIndicatorTransition(
-                            showLoading:
-                                headerModel.isLoading ||
-                                (!headerModel.useDhMineForDates &&
-                                    headerModel.isLoadingNextRaplaPage &&
-                                    headerModel.importantEventSections.isEmpty),
-                          ),
-                        ],
+                      _DatesLoadingIndicatorTransition(
+                        showLoading:
+                            headerModel.isLoading ||
+                            (!headerModel.useDhMineForDates &&
+                                headerModel.isLoadingNextRaplaPage &&
+                                headerModel.importantEventSections.isEmpty),
                       ),
                     ],
                   );

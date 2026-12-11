@@ -208,36 +208,28 @@ void main() {
         await tester.pumpWidget(_wrapWithApp(model, locale: Locale(locale)));
         await _pumpFor(tester, const Duration(milliseconds: 900));
         final viewport = tester.getRect(find.byType(PageView));
-        final previous = find.byTooltip(
-          locale == 'en' ? 'Previous menu' : 'Vorheriger Speiseplan',
+        final earlierChip = find.byKey(
+          ValueKey<String>('canteen_day_chip_${earlier.toIso8601String()}'),
         );
-        final next = find.byTooltip(
-          locale == 'en' ? 'Next menu' : 'Nächster Speiseplan',
+        final todayChip = find.byKey(
+          ValueKey<String>('canteen_day_chip_${today.toIso8601String()}'),
         );
-        expect(
-          tester
-              .widget<IconButton>(
-                find.widgetWithIcon(IconButton, Icons.chevron_left),
-              )
-              .onPressed,
-          isNull,
-        );
+        expect(earlierChip, findsNothing);
+        expect(todayChip, findsOneWidget);
         menus[earlier] = _buildWeekMenusWithSingleDayMeal(earlier, earlier);
         await provider.refreshWeek(earlier);
         await tester.pumpAndSettle();
         expect(_hasVisibleText(tester, _mealNameFor(today), viewport), isTrue);
-        await tester.tap(previous);
+        await tester.tap(earlierChip);
         await tester.pumpAndSettle();
         expect(
           _hasVisibleText(tester, _mealNameFor(earlier), viewport),
           isTrue,
         );
-        await tester.tap(next);
+        await tester.tap(todayChip);
         await tester.pumpAndSettle();
         expect(_hasVisibleText(tester, _mealNameFor(today), viewport), isTrue);
-        await tester.tap(find.byKey(const ValueKey('canteen_choose_day')));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byType(MenuItemButton).first);
+        await tester.tap(earlierChip);
         await tester.pumpAndSettle();
         expect(
           _hasVisibleText(tester, _mealNameFor(earlier), viewport),
@@ -251,7 +243,7 @@ void main() {
     );
   }
 
-  testWidgets('quick repeated day presses each move one day', (tester) async {
+  testWidgets('quick repeated day taps land on the tapped day', (tester) async {
     final today = _testToday;
     final week = toStartOfDay(toMonday(today));
     final provider = _FakeCanteenProvider({
@@ -267,23 +259,22 @@ void main() {
     await tester.pumpWidget(_wrapWithApp(model));
     await _pumpFor(tester, const Duration(milliseconds: 900));
     final viewport = tester.getRect(find.byType(PageView));
-    final next = find.byTooltip('Next menu');
-    final previous = find.byTooltip('Previous menu');
+    Finder chipFor(DateTime d) => find.byKey(
+      ValueKey<String>('canteen_day_chip_${toStartOfDay(d).toIso8601String()}'),
+    );
 
-    await tester.tap(next);
+    await tester.tap(chipFor(addDays(today, 1)));
     await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(next);
+    await tester.tap(chipFor(addDays(today, 2)));
     await tester.pumpAndSettle();
     expect(
       _hasVisibleText(tester, _mealNameFor(addDays(today, 2)), viewport),
       isTrue,
     );
 
-    await tester.tap(previous);
+    await tester.tap(chipFor(addDays(today, 1)));
     await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(previous);
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(previous);
+    await tester.tap(chipFor(addDays(today, -1)));
     await tester.pumpAndSettle();
     expect(
       _hasVisibleText(tester, _mealNameFor(addDays(today, -1)), viewport),

@@ -9,9 +9,9 @@ import 'package:dualmate/canteen/ui/widgets/select_canteen_location_dialog.dart'
 import 'package:dualmate/canteen/ui/widgets/meal_card.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/logging/performance_telemetry.dart';
-import 'package:dualmate/common/ui/widgets/period_buttons.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
+import 'package:dualmate/ui/main_page.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -46,137 +46,245 @@ int? findCanteenDayIndexByKey(Key key, List<DateTime> visibleDays) {
 }
 
 class _CanteenHeader extends StatelessWidget {
-  final DateFormat dateFormat;
+  final DateFormat monthFormat;
   final ValueListenable<DateTime> selectedDate;
 
-  final void Function(DateTime, List<DateTime>, {bool animate}) onSelect;
   const _CanteenHeader({
-    required this.dateFormat,
+    required this.monthFormat,
     required this.selectedDate,
-    required this.onSelect,
   });
 
   @override
   Widget build(BuildContext context) {
     return PropertyChangeConsumer<CanteenViewModel, String>(
-      properties: const [
-        'selectedLocation',
-        CanteenViewModel.weekStateProperty,
-      ],
+      properties: const ['selectedLocation'],
       builder: (context, model, _) {
         if (model == null) return const SizedBox();
+        final theme = Theme.of(context);
+        final colors = theme.colorScheme;
         final location = model.selectedLocation;
         final subtitle = location.subtitle;
-        final locationText = subtitle == null || subtitle.isEmpty
-            ? location.name
-            : '${location.name} - $subtitle';
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ValueListenableBuilder<DateTime>(
-                valueListenable: selectedDate,
-                builder: (context, date, _) {
-                  final days = model.visibleContentDays;
-                  final index = days.indexOf(date);
-                  final l = L.of(context);
-                  final text = Text(
-                    dateFormat.format(date),
-                    style: Theme.of(context).textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                  );
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: MenuAnchor(
-                          menuChildren: [
-                            for (final day in days)
-                              MenuItemButton(
-                                trailingIcon: day == date
-                                    ? const Icon(Icons.check_rounded)
-                                    : null,
-                                onPressed: () =>
-                                    onSelect(day, model.visibleContentDays),
-                                child: Text(
-                                  MaterialLocalizations.of(context)
-                                      .formatFullDate(day),
-                                ),
-                              ),
-                          ],
-                          builder: (context, controller, _) => TextButton(
-                            key: const ValueKey('canteen_choose_day'),
-                            style: TextButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              alignment: Alignment.centerLeft,
-                            ),
-                            onPressed: days.length <= 1
-                                ? null
-                                : () => controller.isOpen
-                                      ? controller.close()
-                                      : controller.open(),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(child: text),
-                                if (days.length > 1)
-                                  const Icon(Icons.expand_more_rounded),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      PeriodButtons(
-                        previousLabel: l.canteenPreviousDay,
-                        nextLabel: l.canteenNextDay,
-                        onPrevious: index <= 0
-                            ? null
-                            : () => onSelect(
-                                days[index - 1],
-                                days,
-                                animate: true,
-                              ),
-                        onNext: index < 0 || index >= days.length - 1
-                            ? null
-                            : () => onSelect(
-                                days[index + 1],
-                                days,
-                                animate: true,
-                              ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-              Tooltip(
-                message: L.of(context).settingsSetupCanteenLocation,
-                child: TextButton(
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    alignment: Alignment.centerLeft,
-                  ),
-                  onPressed: () =>
-                      SelectCanteenLocationDialog(model.locationService)
-                          .show(context),
-                  child: Row(
+        final locationText = subtitle != null && subtitle.isNotEmpty
+            ? subtitle
+            : location.name;
+        final bar = MainBarScope.maybeOf(context);
+        return AppBar(
+          automaticallyImplyLeading: false,
+          primary: bar != null,
+          titleSpacing: 16,
+          notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+          title: Tooltip(
+            message: L.of(context).settingsSetupCanteenLocation,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => SelectCanteenLocationDialog(
+                model.locationService,
+              ).show(context),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.location_on_outlined, size: 18),
-                      const SizedBox(width: 4),
                       Flexible(
                         child: Text(
                           locationText,
-                          maxLines: 2,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                      const Icon(Icons.expand_more_rounded, size: 20),
+                      const Icon(Icons.expand_more_rounded, size: 22),
                     ],
                   ),
-                ),
+                  ValueListenableBuilder<DateTime>(
+                    valueListenable: selectedDate,
+                    builder: (context, date, _) => Text(
+                      monthFormat.format(date),
+                      maxLines: 1,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
+          actions: [...?bar?.actions],
+        );
+      },
+    );
+  }
+}
+
+class _CanteenDayStrip extends StatefulWidget {
+  final ValueListenable<DateTime> selectedDate;
+  final void Function(DateTime, List<DateTime>, {bool animate}) onSelect;
+
+  const _CanteenDayStrip({
+    required this.selectedDate,
+    required this.onSelect,
+  });
+
+  @override
+  State<_CanteenDayStrip> createState() => _CanteenDayStripState();
+}
+
+class _CanteenDayStripState extends State<_CanteenDayStrip> {
+  static const double _itemWidth = 56;
+  static const double _gap = 6;
+  static const double _stride = _itemWidth + _gap;
+  static final Map<String, DateFormat> _weekdayFormats = <String, DateFormat>{};
+
+  final ScrollController _scrollController = ScrollController();
+  DateTime? _lastScrolledDate;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.selectedDate.addListener(_scrollToSelected);
+  }
+
+  @override
+  void dispose() {
+    widget.selectedDate.removeListener(_scrollToSelected);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToSelected() {
+    if (!mounted) return;
+    final model = Provider.of<CanteenViewModel>(context, listen: false);
+    _centerDay(widget.selectedDate.value, model.visibleContentDays);
+  }
+
+  void _centerDay(DateTime date, List<DateTime> days, {bool animate = true}) {
+    final index = days.indexWhere((d) => isAtSameDay(d, date));
+    if (index < 0 || !_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.maxScrollExtent <= 0) return;
+    final target = (index * _stride + 16 - (pos.viewportDimension - _itemWidth) / 2)
+        .clamp(0.0, pos.maxScrollExtent);
+    if ((pos.pixels - target).abs() < 4) return;
+    if (animate && !MediaQuery.disableAnimationsOf(context)) {
+      _scrollController.animateTo(
+        target,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      );
+    } else {
+      _scrollController.jumpTo(target);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final locale = L.of(context).locale.toString();
+    final weekdayFormat = _weekdayFormats.putIfAbsent(
+      locale,
+      () => DateFormat.E(locale),
+    );
+    return PropertyChangeConsumer<CanteenViewModel, String>(
+      properties: const [CanteenViewModel.weekStateProperty],
+      builder: (context, model, _) {
+        if (model == null) return const SizedBox();
+        final days = model.visibleContentDays;
+        if (days.isEmpty) return const SizedBox.shrink();
+        return ValueListenableBuilder<DateTime>(
+          valueListenable: widget.selectedDate,
+          builder: (context, selected, _) {
+            if (_lastScrolledDate == null ||
+                !isAtSameDay(_lastScrolledDate!, selected)) {
+              final initial = _lastScrolledDate == null;
+              _lastScrolledDate = selected;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _centerDay(selected, days, animate: !initial);
+              });
+            }
+            return SizedBox(
+              height: 62,
+              child: ListView.separated(
+                key: const ValueKey<String>('canteen_day_strip'),
+                controller: _scrollController,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+                itemCount: days.length,
+                separatorBuilder: (_, _) => const SizedBox(width: _gap),
+                itemBuilder: (context, index) {
+                  final day = days[index];
+                  final isSelected = isAtSameDay(day, selected);
+                  final isToday = isAtSameDay(day, model.today);
+                  final radius = BorderRadius.circular(isSelected ? 22 : 16);
+                  final fg = isSelected
+                      ? colors.onPrimaryContainer
+                      : colors.onSurface;
+                  return Semantics(
+                    button: true,
+                    selected: isSelected,
+                    label: MaterialLocalizations.of(context).formatFullDate(day),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      width: _itemWidth,
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? colors.primaryContainer
+                            : colors.surfaceContainerLow,
+                        borderRadius: radius,
+                        border: isToday && !isSelected
+                            ? Border.all(
+                                color: colors.primary.withValues(alpha: 0.45),
+                              )
+                            : null,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          key: ValueKey<String>(
+                            'canteen_day_chip_${toStartOfDay(day).toIso8601String()}',
+                          ),
+                          borderRadius: radius,
+                          onTap: () =>
+                              widget.onSelect(day, days, animate: true),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                weekdayFormat.format(day),
+                                maxLines: 1,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: isSelected
+                                      ? fg
+                                      : colors.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 1),
+                              Text(
+                                '${day.day}',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: fg,
+                                  fontWeight: isSelected || isToday
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            );
+          },
         );
       },
     );
@@ -198,7 +306,7 @@ class _CanteenFilterBar extends StatelessWidget {
           label: l.filterTitle,
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Row(
               children: [
                 for (final filter in CanteenFilter.values) ...[
@@ -293,9 +401,9 @@ class _CanteenPageState extends State<CanteenPage> {
   Widget build(BuildContext context) {
     viewModel = Provider.of<CanteenViewModel>(context, listen: false);
     final locale = L.of(context).locale.toString();
-    final dateFormat = _headerDateFormats.putIfAbsent(
+    final monthFormat = _headerDateFormats.putIfAbsent(
       locale,
-      () => DateFormat.MMMEd(locale),
+      () => DateFormat.yMMMM(locale),
     );
 
     return PropertyChangeProvider<CanteenViewModel, String>(
@@ -304,7 +412,10 @@ class _CanteenPageState extends State<CanteenPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _CanteenHeader(
-            dateFormat: dateFormat,
+            monthFormat: monthFormat,
+            selectedDate: _selectedDateNotifier,
+          ),
+          _CanteenDayStrip(
             selectedDate: _selectedDateNotifier,
             onSelect: _goToVisibleDay,
           ),
@@ -750,9 +861,14 @@ class _CanteenDayContent extends StatelessWidget {
     if (selection.meals.isEmpty) {
       child = _buildEmptyState(context, selection);
     } else {
+      final isLast = index == selection.meals.length - 1;
       child = Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: MealCard(meal: selection.meals[index]),
+        padding: EdgeInsets.only(bottom: isLast ? 0 : 2),
+        child: MealCard(
+          meal: selection.meals[index],
+          first: index == 0,
+          last: isLast,
+        ),
       );
     }
 

@@ -69,25 +69,113 @@ class _PagerWidgetState extends State<PagerWidget>
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      TabBar(
-        controller: _controller,
-        tabs: [
-          for (var i = 0; i < widget.pages.length; i++)
-            Tab(key: ValueKey('page_tab_$i'), text: widget.pages[i].text),
-        ],
-      ),
-      Expanded(
-        child: TabBarView(
-          controller: _controller,
-          children: [
-            for (final page in widget.pages) _KeptPage(builder: page.builder),
-          ],
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    const outer = Radius.circular(24);
+    const inner = Radius.circular(8);
+    return Column(
+      children: [
+        Padding(
+          key: const ValueKey<String>('pager_view_switcher'),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: AnimatedBuilder(
+            animation: _controller.animation ?? _controller,
+            builder: (context, _) {
+              final active = _controller.indexIsChanging
+                  ? _controller.index
+                  : (_controller.animation?.value.round() ?? _controller.index)
+                      .clamp(0, widget.pages.length - 1);
+              return Row(
+                children: [
+                  for (var i = 0; i < widget.pages.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 2),
+                    Expanded(
+                      child: Builder(
+                        builder: (context) {
+                          final page = widget.pages[i];
+                          final selected = i == active;
+                          final radius = BorderRadius.horizontal(
+                            left: selected || i == 0 ? outer : inner,
+                            right: selected || i == widget.pages.length - 1
+                                ? outer
+                                : inner,
+                          );
+                          final fg = selected
+                              ? colors.onSecondaryContainer
+                              : colors.onSurfaceVariant;
+                          final icon = selected
+                              ? (page.selectedIcon ?? page.icon)
+                              : page.icon;
+                          return Semantics(
+                            selected: selected,
+                            button: true,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              curve: Curves.easeOutCubic,
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? colors.secondaryContainer
+                                    : colors.surfaceContainerHigh,
+                                borderRadius: radius,
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: InkWell(
+                                  key: ValueKey('page_tab_$i'),
+                                  borderRadius: radius,
+                                  onTap: () => _controller.animateTo(i),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 11,
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (icon != null) ...[
+                                          Icon(icon, size: 18, color: fg),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        Flexible(
+                                          child: Text(
+                                            page.text,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.labelLarge
+                                                ?.copyWith(color: fg),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
         ),
-      ),
-    ],
-  );
+        Expanded(
+          child: TabBarView(
+            controller: _controller,
+            children: [
+              for (final page in widget.pages) _KeptPage(builder: page.builder),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 
   void _selectionChanged() {
     if (_controller.index == _currentPage) return;
@@ -149,6 +237,13 @@ class _KeptPageState extends State<_KeptPage>
 
 class PageDefinition {
   final String text;
+  final IconData? icon;
+  final IconData? selectedIcon;
   final WidgetBuilder builder;
-  PageDefinition({required this.text, required this.builder});
+  PageDefinition({
+    required this.text,
+    this.icon,
+    this.selectedIcon,
+    required this.builder,
+  });
 }

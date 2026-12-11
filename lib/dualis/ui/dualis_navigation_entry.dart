@@ -12,9 +12,10 @@ class DualisNavigationEntry extends NavigationEntry<StudyGradesViewModel> {
   static const int sectionIndex = 2;
 
   @override
-  Widget icon(BuildContext context) {
-    return const Icon(Icons.school_outlined);
-  }
+  Widget icon(BuildContext context) => const Icon(Icons.school_outlined);
+
+  @override
+  Widget selectedIcon(BuildContext context) => const Icon(Icons.school_rounded);
 
   @override
   String title(BuildContext context) {

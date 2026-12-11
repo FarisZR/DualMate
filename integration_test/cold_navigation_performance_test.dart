@@ -963,7 +963,7 @@ Future<void> _runFullStressJourney(
         );
         final tabs = find.descendant(
           of: find.byType(DualisPage),
-          matching: find.byType(TabBar),
+          matching: find.byKey(const ValueKey<String>('pager_view_switcher')),
         );
         await _waitFor(tester, tabs, description: 'stress Dualis tabs');
         for (final index in [1, 0]) {
@@ -1788,7 +1788,7 @@ Future<_ScenarioEvidence> _selectDestination(
 Future<_ScenarioEvidence> _switchDualisTab(WidgetTester tester) async {
   final tabs = find.descendant(
     of: find.byType(DualisPage),
-    matching: find.byType(TabBar),
+    matching: find.byKey(const ValueKey<String>('pager_view_switcher')),
   );
   await _waitFor(tester, tabs, description: 'loaded Dualis tab bar');
   final book = find.descendant(

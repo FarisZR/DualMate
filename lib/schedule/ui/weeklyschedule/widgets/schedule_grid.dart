@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/widgets.dart';
 
+/// Paints a soft Material 3 rounded-cell schedule matrix instead of sharp lines.
 class ScheduleGrid extends StatelessWidget {
+  static const double cellGap = 2.0;
+  static const double cellRadius = 8.0;
+
   final double fromHour;
   final double toHour;
   final double timeLabelsWidth;
   final double dateLabelsHeight;
   final int columns;
-  final Color gridLinesColor;
+  final Color cellColor;
 
   const ScheduleGrid(
     this.fromHour,
@@ -15,108 +18,93 @@ class ScheduleGrid extends StatelessWidget {
     this.timeLabelsWidth,
     this.dateLabelsHeight,
     this.columns,
-    this.gridLinesColor, {
+    this.cellColor, {
     super.key,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        RepaintBoundary(
-          key: const ValueKey<String>('schedule-grid-static-columns'),
-          child: CustomPaint(
-            painter: ScheduleGridVerticalLinesPainter(
-              timeLabelsWidth,
-              columns,
-              gridLinesColor,
-            ),
-          ),
+    return RepaintBoundary(
+      key: const ValueKey<String>('schedule-grid-cells'),
+      child: CustomPaint(
+        painter: ScheduleGridCellsPainter(
+          fromHour,
+          toHour,
+          timeLabelsWidth,
+          dateLabelsHeight,
+          columns,
+          cellColor,
         ),
-        RepaintBoundary(
-          key: const ValueKey<String>('schedule-grid-hour-lines'),
-          child: CustomPaint(
-            painter: ScheduleGridHorizontalLinesPainter(
-              fromHour,
-              toHour,
-              dateLabelsHeight,
-              gridLinesColor,
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
 
-class ScheduleGridVerticalLinesPainter extends CustomPainter {
-  final double timeLabelsWidth;
-  final int columns;
-  final Color gridLineColor;
+class ScheduleGridCellsPainter extends CustomPainter {
+  static const Radius _cellRadius = Radius.circular(ScheduleGrid.cellRadius);
 
-  ScheduleGridVerticalLinesPainter(
-    this.timeLabelsWidth,
-    this.columns,
-    this.gridLineColor,
-  );
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = gridLineColor
-      ..strokeWidth = 1;
-    for (var i = 0; i < columns; i++) {
-      final x =
-          ((size.width - timeLabelsWidth) / columns) * i + timeLabelsWidth;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant ScheduleGridVerticalLinesPainter oldDelegate) {
-    return timeLabelsWidth != oldDelegate.timeLabelsWidth ||
-        columns != oldDelegate.columns ||
-        gridLineColor != oldDelegate.gridLineColor;
-  }
-}
-
-class ScheduleGridHorizontalLinesPainter extends CustomPainter {
   final double fromHour;
   final double toHour;
+  final double timeLabelsWidth;
   final double dateLabelsHeight;
-  final Color gridLineColor;
+  final int columns;
+  final Color cellColor;
 
-  ScheduleGridHorizontalLinesPainter(
+  ScheduleGridCellsPainter(
     this.fromHour,
     this.toHour,
+    this.timeLabelsWidth,
     this.dateLabelsHeight,
-    this.gridLineColor,
+    this.columns,
+    this.cellColor,
   );
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = gridLineColor
-      ..strokeWidth = 1;
     final visibleHours = toHour - fromHour;
-    if (visibleHours <= 0) return;
+    if (visibleHours <= 0 || columns <= 0) return;
 
-    final visibleHeight = size.height - dateLabelsHeight;
-    final firstHourMarker = fromHour.ceil();
-    final lastHourMarker = toHour.floor();
-    for (var marker = firstHourMarker; marker <= lastHourMarker; marker++) {
-      final normalized = (marker - fromHour) / visibleHours;
-      final y = (visibleHeight * normalized) + dateLabelsHeight;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    final gridWidth = size.width - timeLabelsWidth;
+    final gridHeight = size.height - dateLabelsHeight;
+    if (gridWidth <= 0 || gridHeight <= 0) return;
+
+    final colWidth = gridWidth / columns;
+    final hourHeight = gridHeight / visibleHours;
+    const halfGap = ScheduleGrid.cellGap / 2;
+    final paint = Paint()..color = cellColor;
+
+    canvas.save();
+    canvas.clipRect(
+      Rect.fromLTWH(timeLabelsWidth, dateLabelsHeight, gridWidth, gridHeight),
+    );
+
+    final firstHour = fromHour.floor();
+    final lastHour = toHour.ceil();
+    for (var hour = firstHour; hour < lastHour; hour++) {
+      final top = dateLabelsHeight + (hour - fromHour) * hourHeight + halfGap;
+      final bottom =
+          dateLabelsHeight + (hour + 1 - fromHour) * hourHeight - halfGap;
+      if (bottom <= top) continue;
+      for (var col = 0; col < columns; col++) {
+        final left = timeLabelsWidth + col * colWidth + halfGap;
+        final right = timeLabelsWidth + (col + 1) * colWidth - halfGap;
+        if (right <= left) continue;
+        canvas.drawRRect(
+          RRect.fromLTRBR(left, top, right, bottom, _cellRadius),
+          paint,
+        );
+      }
     }
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant ScheduleGridHorizontalLinesPainter oldDelegate) {
+  bool shouldRepaint(covariant ScheduleGridCellsPainter oldDelegate) {
     return fromHour != oldDelegate.fromHour ||
         toHour != oldDelegate.toHour ||
+        timeLabelsWidth != oldDelegate.timeLabelsWidth ||
         dateLabelsHeight != oldDelegate.dateLabelsHeight ||
-        gridLineColor != oldDelegate.gridLineColor;
+        columns != oldDelegate.columns ||
+        cellColor != oldDelegate.cellColor;
   }
 }

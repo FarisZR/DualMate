@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/logging/performance_telemetry.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
 import 'package:dualmate/schedule/ui/viewmodels/schedule_view_model.dart';
@@ -8,6 +9,7 @@ import 'package:dualmate/schedule/ui/weeklyschedule/weekly_schedule_page.dart';
 import 'package:dualmate/schedule/ui/widgets/class_reminder_paused_notice.dart';
 import 'package:dualmate/schedule/ui/widgets/schedule_empty_state.dart';
 import 'package:dualmate/schedule/ui/widgets/schedule_empty_state_placeholder.dart';
+import 'package:dualmate/ui/main_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:kiwi/kiwi.dart';
@@ -85,22 +87,31 @@ class _SchedulePageState extends State<SchedulePage> {
                 viewModel.isInitializingScheduleSource ||
                 !viewModel.didAttemptSetup;
             if (!setupPending) {
-              return ScheduleEmptyState(
-                unusableTimetable: viewModel.hasUnusableTimetable,
+              return _withTitleBar(
+                context,
+                ScheduleEmptyState(
+                  unusableTimetable: viewModel.hasUnusableTimetable,
+                ),
               );
             }
             if (!hasCachedSchedule) {
-              return Padding(
-                padding: const EdgeInsets.all(32),
-                child: ScheduleEmptyStatePlaceholder(),
+              return _withTitleBar(
+                context,
+                Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: ScheduleEmptyStatePlaceholder(),
+                ),
               );
             }
           }
 
           if (!hasCachedSchedule && !hasScheduleLoadFailure) {
-            return Padding(
-              padding: const EdgeInsets.all(32),
-              child: ScheduleEmptyStatePlaceholder(),
+            return _withTitleBar(
+              context,
+              Padding(
+                padding: const EdgeInsets.all(32),
+                child: ScheduleEmptyStatePlaceholder(),
+              ),
             );
           }
 
@@ -109,6 +120,22 @@ class _SchedulePageState extends State<SchedulePage> {
           return _withReminderState(weeklyPage);
         },
       ),
+    );
+  }
+
+  Widget _withTitleBar(BuildContext context, Widget child) {
+    final bar = MainBarScope.maybeOf(context);
+    if (bar == null) return child;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppBar(
+          automaticallyImplyLeading: false,
+          title: Text(L.of(context).screenScheduleTitle),
+          actions: bar.actions,
+        ),
+        Expanded(child: child),
+      ],
     );
   }
 

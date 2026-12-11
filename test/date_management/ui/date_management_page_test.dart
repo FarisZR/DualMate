@@ -51,6 +51,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(DatesEmptyState), findsOneWidget);
+    expect(find.byType(Divider), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

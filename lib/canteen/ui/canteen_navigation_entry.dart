@@ -8,9 +8,14 @@ import 'package:kiwi/kiwi.dart';
 
 class CanteenNavigationEntry extends NavigationEntry<CanteenViewModel> {
   @override
-  Widget icon(BuildContext context) {
-    return const Icon(Icons.restaurant_rounded);
-  }
+  Widget icon(BuildContext context) => const Icon(Icons.restaurant_outlined);
+
+  @override
+  Widget selectedIcon(BuildContext context) =>
+      const Icon(Icons.restaurant_rounded);
+
+  @override
+  bool get ownsAppBar => true;
 
   @override
   CanteenViewModel initViewModel() {

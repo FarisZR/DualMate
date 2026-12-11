@@ -29,7 +29,7 @@ void main() {
       'notes': '["Kr","Ei","Erdnuss","So","Se","mit Gelatine"]',
     }).asMeal();
     await tester.pumpWidget(_app(MealCard(meal: meal)));
-    expect(find.text('Kr · Ei · Erdnuss · So · …'), findsOneWidget);
+    expect(find.textContaining('Erdnuss'), findsNothing);
 
     await tester.tap(find.byType(MealCard));
     await tester.pumpAndSettle();

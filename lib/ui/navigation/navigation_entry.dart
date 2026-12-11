@@ -15,6 +15,10 @@ abstract class NavigationEntry<T extends BaseViewModel> {
 
   Widget icon(BuildContext context);
 
+  Widget selectedIcon(BuildContext context) => icon(context);
+
+  bool get ownsAppBar => false;
+
   NavigationEntryLifecycle get lifecycle => _lifecycle;
 
   Future<void> prepare() {

@@ -35,17 +35,10 @@ Color colorScheduleEntryUnknown(BuildContext context) =>
     : const Color(0xff515151);
 
 Color colorScheduleGridGridLines(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.light
-    ? const Color(0xffd8d8d8)
-    : const Color(0xff3c3c3c);
-
-Color colorScheduleInPastOverlay(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.light
-    ? const Color(0x14000000)
-    : const Color(0x2B000000);
+    Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.45);
 
 Color colorCurrentTimeIndicator(BuildContext context) =>
-    Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.88);
+    Theme.of(context).colorScheme.primary;
 
 Color colorSuccess(BuildContext context) =>
     Theme.of(context).brightness == Brightness.light
@@ -73,24 +66,23 @@ class ColorPalettes {
     final colors = ColorScheme.fromSeed(
       seedColor: systemAccent ?? main,
       brightness: brightness,
-      // Preserve the neutral canvas behind the color-coded timetable.
-      surface: isDark ? const Color(0xFF121212) : Colors.white,
     );
-    final divider = isDark ? const Color(0xFF3A3A3A) : const Color(0xFFD8D8D8);
+    final divider = colors.outlineVariant;
     return ThemeData(
       useMaterial3: true,
       colorScheme: colors,
       dividerColor: divider,
       dividerTheme: DividerThemeData(color: divider),
       appBarTheme: AppBarThemeData(
-        backgroundColor: colors.surface,
         foregroundColor: colors.onSurface,
+        shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         systemOverlayStyle: isDark
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark,
-        scrolledUnderElevation: 0,
       ),
+      // ignore: deprecated_member_use
+      progressIndicatorTheme: const ProgressIndicatorThemeData(year2023: false),
       inputDecorationTheme: InputDecorationThemeData(
         filled: true,
         fillColor: colors.surfaceContainerHigh,
