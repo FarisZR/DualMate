@@ -11,6 +11,8 @@ abstract class NavigationEntry<T extends BaseViewModel> {
 
   String title(BuildContext context);
 
+  String navigationLabel(BuildContext context) => title(context);
+
   Widget icon(BuildContext context);
 
   NavigationEntryLifecycle get lifecycle => _lifecycle;

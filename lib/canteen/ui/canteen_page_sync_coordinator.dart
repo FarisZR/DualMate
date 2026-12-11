@@ -35,9 +35,9 @@ DateTime resolveCanteenPageSyncTarget({
   if (visibleDays.isNotEmpty && currentPage != null) {
     final roundedPage = currentPage.round().clamp(0, visibleDays.length - 1);
     final controllerTarget = visibleDays[roundedPage];
-    final selectedIsFallback =
-        selectedDate == null || isAtSameDay(selectedDate, baseDate);
-    if (selectedIsFallback && !isAtSameDay(controllerTarget, baseDate)) {
+    if (selectedDate == null &&
+        currentPage > 0 &&
+        !isAtSameDay(controllerTarget, baseDate)) {
       return controllerTarget;
     }
   }

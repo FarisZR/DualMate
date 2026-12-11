@@ -10,8 +10,12 @@ import 'package:property_change_notifier/property_change_notifier.dart';
 
 class ScheduleNavigationEntry extends NavigationEntry<ScheduleViewModel> {
   @override
+  String navigationLabel(BuildContext context) =>
+      L.of(context).scheduleNavigationLabel;
+
+  @override
   Widget icon(BuildContext context) {
-    return Icon(Icons.calendar_today);
+    return const Icon(Icons.calendar_month_outlined);
   }
 
   @override

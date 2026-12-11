@@ -124,7 +124,7 @@ void main() {
           await tester.tap(
             find.widgetWithText(
               FilledButton,
-              l.scheduleEmptyStateSetUrl.toUpperCase(),
+              l.scheduleEmptyStateSetUrl,
             ),
           );
           await tester.pumpAndSettle();

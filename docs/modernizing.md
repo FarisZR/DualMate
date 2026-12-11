@@ -8,7 +8,7 @@ This document summarizes the design decisions, issues fixed, and the reasoning p
 - **Simplified `PagerWidget`**: Removed the generic provider wrapper from `PagerWidget`. It now only switches pages. This avoids hidden provider boundaries that can break lookups for nested widgets.
 - **Safe default initialization**: `DateManagementViewModel` now initializes `_currentSelectedYear` and `_currentDateDatabase` before async preference loading to prevent late-init crashes.
 - **Mounted checks around async `setState()`**: The Dualis login form now guards `setState()` after async work to avoid lifecycle race conditions.
-- **Theme adjustments**: Built themes from `ThemeData.light()` and `ThemeData.dark()` with a consistent dark palette, explicit scaffold/app bar colors, and updated input decoration styles (hint/label/focus). This ensures readable hint text and a proper dark theme baseline.
+- Both Material 3 themes use `ColorScheme.fromSeed` with DualMate red. The timetable keeps its neutral background and event colors. See [the Android UI update](solutions/ui/material-expressive-android-20261211.md).
 
 ## Issues Fixed and How
 ### 1) Navigator observer assertion crash
@@ -50,7 +50,7 @@ This document summarizes the design decisions, issues fixed, and the reasoning p
 ### 7) Theme and input text readability
 **Symptom**: Missing dark theme feel; hint text looked like input text.
 **Cause**: Theme was not derived from dark base; input decoration colors were not explicitly controlled.
-**Fix**: Build theme from light/dark base, set dark surfaces, and explicitly set `hintStyle`, `labelStyle`, and focused/disabled border styles.
+**Fix**: Generate a scheme for the selected brightness and use `surfaceContainerHigh` for filled fields. Material handles label, focus and disabled colors.
 **Why**: Ensures consistent dark theme and improved contrast.
 
 ### 8) Startup and Schedule Performance Optimization

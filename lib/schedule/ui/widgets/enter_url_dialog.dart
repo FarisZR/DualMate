@@ -24,6 +24,7 @@ abstract class EnterUrlDialog {
 
   AlertDialog _buildDialog(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: Text(title(context)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -94,7 +95,7 @@ abstract class EnterUrlDialog {
   List<Widget> _buildButtons(BuildContext context) {
     return <Widget>[
       TextButton(
-        child: Text(L.of(context).dialogCancel.toUpperCase()),
+        child: Text(L.of(context).dialogCancel),
         onPressed: () {
           Navigator.of(context).pop();
         },
@@ -105,7 +106,7 @@ abstract class EnterUrlDialog {
           builder: (BuildContext context, ValueNotifier<bool> hasUrlError,
             Widget? child) =>
               TextButton(
-            child: Text(L.of(context).dialogOk.toUpperCase()),
+            child: Text(MaterialLocalizations.of(context).okButtonLabel),
             onPressed: hasUrlError.value
                 ? null
                 : () async {

@@ -30,8 +30,8 @@ class ScheduleEmptyState extends StatelessWidget {
               );
             },
             buttonText: unusableTimetable
-                ? l.scheduleInvalidSourceFix.toUpperCase()
-                : l.scheduleEmptyStateSetUrl.toUpperCase(),
+                ? l.scheduleInvalidSourceFix
+                : l.scheduleEmptyStateSetUrl,
           ),
         ),
         Expanded(

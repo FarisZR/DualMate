@@ -12,7 +12,6 @@ import 'package:dualmate/dualis/ui/dualis_page.dart';
 import 'package:dualmate/dualis/ui/exam_results_page/exam_results_page.dart';
 import 'package:dualmate/dualis/service/fake_data_dualis_scraper.dart';
 import 'package:dualmate/main.dart' as app;
-import 'package:dualmate/ui/navigation_drawer.dart';
 import 'package:dualmate/schedule/ui/viewmodels/weekly_schedule_view_model.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/weekly_schedule_page.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_entry_widget.dart';
@@ -414,10 +413,9 @@ Future<void> _runCanteenColdStart(
     action: () async {
       unawaited(app.main());
       await _waitForLoadedSchedule(tester);
-      await _openDrawerForSetup(tester);
-      await _selectDrawerDestination(
+      await _selectDestination(
         tester,
-        keyName: 'drawer_item_canteen',
+        keyName: 'destination_canteen',
         destination: find.byType(CanteenPage),
         destinationDescription: 'Canteen',
       );
@@ -436,10 +434,9 @@ Future<void> _runDatesColdStart(
     action: () async {
       unawaited(app.main());
       await _waitForLoadedSchedule(tester);
-      await _openDrawerForSetup(tester);
-      await _selectDrawerDestination(
+      await _selectDestination(
         tester,
-        keyName: 'drawer_item_date_management',
+        keyName: 'destination_date_management',
         destination: find.byType(DateManagementPage),
         destinationDescription: 'Dates',
       );
@@ -458,10 +455,9 @@ Future<void> _runDualisColdStart(
     action: () async {
       unawaited(app.main());
       await _waitForLoadedSchedule(tester);
-      await _openDrawerForSetup(tester);
-      await _selectDrawerDestination(
+      await _selectDestination(
         tester,
-        keyName: 'drawer_item_dualis',
+        keyName: 'destination_dualis',
         destination: find.byType(DualisPage),
         destinationDescription: 'Dualis',
       );
@@ -648,36 +644,11 @@ Future<void> _runDiagnosticScenarios(
 
   await _settleFrameSchedulerIdle(tester);
   await recorder.measure(
-    'drawer_cold_open_over_populated_schedule',
-    action: () =>
-        _openDrawerWithProgression(tester, description: 'cold drawer open'),
-  );
-  await recorder.measure(
-    'drawer_cold_close_over_populated_schedule',
-    action: () =>
-        _closeDrawerWithProgression(tester, description: 'cold drawer close'),
-  );
-  await _settleFrameSchedulerIdle(tester);
-  await recorder.measure(
-    'drawer_settled_open_over_populated_schedule',
-    action: () =>
-        _openDrawerWithProgression(tester, description: 'settled drawer open'),
-  );
-  await recorder.measure(
-    'drawer_settled_close_over_populated_schedule',
-    action: () => _closeDrawerWithProgression(
-      tester,
-      description: 'settled drawer close',
-    ),
-  );
-
-  await _openDrawerForSetup(tester);
-  await recorder.measure(
-    'drawer_close_to_canteen_and_populated_content',
+    'navigate_to_canteen_and_populated_content',
     action: () async {
-      final drawer = await _selectDrawerDestination(
+      final navigation = await _selectDestination(
         tester,
-        keyName: 'drawer_item_canteen',
+        keyName: 'destination_canteen',
         destination: find.byType(CanteenPage),
         destinationDescription: 'Canteen',
       );
@@ -686,9 +657,9 @@ Future<void> _runDiagnosticScenarios(
         settle: false,
       );
       return _combineEvidence(
-        drawer,
+        navigation,
         content,
-        description: 'drawer close, Canteen construction, and cached content',
+        description: 'Canteen construction, and cached content',
       );
     },
   );
@@ -713,13 +684,12 @@ Future<void> _runDiagnosticScenarios(
     ),
   );
 
-  await _openDrawerForSetup(tester);
   await recorder.measure(
-    'drawer_close_to_dates_and_populated_content',
+    'navigate_to_dates_and_populated_content',
     action: () async {
-      final drawer = await _selectDrawerDestination(
+      final navigation = await _selectDestination(
         tester,
-        keyName: 'drawer_item_date_management',
+        keyName: 'destination_date_management',
         destination: find.byType(DateManagementPage),
         destinationDescription: 'Dates',
       );
@@ -728,9 +698,9 @@ Future<void> _runDiagnosticScenarios(
         settle: false,
       );
       return _combineEvidence(
-        drawer,
+        navigation,
         content,
-        description: 'drawer close, Dates construction, and cached content',
+        description: 'Dates construction, and cached content',
       );
     },
   );
@@ -740,13 +710,12 @@ Future<void> _runDiagnosticScenarios(
         _flingScrollFirstDescendant(tester, find.byType(DateManagementPage)),
   );
   await _settleFrameSchedulerIdle(tester);
-  await _openDrawerForSetup(tester);
   await recorder.measure(
-    'drawer_close_to_dualis_and_populated_content',
+    'navigate_to_dualis_and_populated_content',
     action: () async {
-      final drawer = await _selectDrawerDestination(
+      final navigation = await _selectDestination(
         tester,
-        keyName: 'drawer_item_dualis',
+        keyName: 'destination_dualis',
         destination: find.byType(DualisPage),
         destinationDescription: 'Dualis',
       );
@@ -755,9 +724,9 @@ Future<void> _runDiagnosticScenarios(
         settle: false,
       );
       return _combineEvidence(
-        drawer,
+        navigation,
         content,
-        description: 'drawer close, Dualis restore, and populated modules',
+        description: 'Dualis restore, and populated modules',
       );
     },
   );
@@ -791,12 +760,7 @@ Future<void> _runFullStressJourney(
 
       Future<void> navigate(String route, Finder destination) async {
         if (destination.evaluate().isNotEmpty) return;
-        final item = find.byKey(ValueKey('drawer_item_$route')).hitTestable();
-        if (!_usesPersistentNavigation(tester)) {
-          final menu = find.byTooltip('Open navigation menu');
-          await _waitFor(tester, menu, description: 'stress navigation menu');
-          await tester.tap(menu.first);
-        }
+        final item = find.byKey(ValueKey('destination_$route')).hitTestable();
         await _waitFor(
           tester,
           item,
@@ -978,7 +942,7 @@ Future<void> _runFullStressJourney(
         await customize(round);
         await navigate('canteen', find.byType(CanteenPage));
         await burst(
-          find.byType(CanteenPage),
+          find.byKey(const ValueKey('canteen_page_view')),
           Axis.horizontal,
           16,
           'round_${round}_canteen',
@@ -999,12 +963,17 @@ Future<void> _runFullStressJourney(
         );
         final tabs = find.descendant(
           of: find.byType(DualisPage),
-          matching: find.byType(BottomNavigationBar),
+          matching: find.byType(TabBar),
         );
         await _waitFor(tester, tabs, description: 'stress Dualis tabs');
-        for (final icon in [Icons.book, Icons.dashboard]) {
+        for (final index in [1, 0]) {
           await tester.tap(
-            find.descendant(of: tabs, matching: find.byIcon(icon)).first,
+            find
+                .descendant(
+                  of: tabs,
+                  matching: find.byKey(ValueKey('page_tab_$index')),
+                )
+                .first,
           );
           await tester.pump(const Duration(milliseconds: 8));
         }
@@ -1071,10 +1040,9 @@ Future<void> _runCombinedJourney(
       await _waitForScheduleWeekState(tester, fixture.intermediateWeekStart);
       await _settleFrameSchedulerIdle(tester);
 
-      await _openDrawerForSetup(tester);
-      final canteenDrawer = await _selectDrawerDestination(
+      final canteenNavigation = await _selectDestination(
         tester,
-        keyName: 'drawer_item_canteen',
+        keyName: 'destination_canteen',
         destination: find.byType(CanteenPage),
         destinationDescription: 'Canteen',
       );
@@ -1090,10 +1058,9 @@ Future<void> _runCombinedJourney(
         description: 'combined fast Canteen backward swipe',
       );
 
-      await _openDrawerForSetup(tester);
-      final datesDrawer = await _selectDrawerDestination(
+      final datesNavigation = await _selectDestination(
         tester,
-        keyName: 'drawer_item_date_management',
+        keyName: 'destination_date_management',
         destination: find.byType(DateManagementPage),
         destinationDescription: 'Dates',
       );
@@ -1103,10 +1070,9 @@ Future<void> _runCombinedJourney(
         find.byType(DateManagementPage),
       );
 
-      await _openDrawerForSetup(tester);
-      final dualisDrawer = await _selectDrawerDestination(
+      final dualisNavigation = await _selectDestination(
         tester,
-        keyName: 'drawer_item_dualis',
+        keyName: 'destination_dualis',
         destination: find.byType(DualisPage),
         destinationDescription: 'Dualis',
       );
@@ -1122,14 +1088,14 @@ Future<void> _runCombinedJourney(
         scheduleBack,
         scheduleForwardAgain,
         scheduleForwardThird,
-        canteenDrawer,
+        canteenNavigation,
         canteenContent,
         canteenForward,
         canteenBack,
-        datesDrawer,
+        datesNavigation,
         datesContent,
         datesScroll,
-        dualisDrawer,
+        dualisNavigation,
         dualisContent,
         dualisScroll,
         dualisTab,
@@ -1143,17 +1109,10 @@ Future<void> _runCombinedJourney(
             scheduleForwardAgain.intermediateFramesRendered,
         'schedule_third_forward_progression':
             scheduleForwardThird.intermediateFramesRendered,
-        if (!_usesPersistentNavigation(tester))
-          'canteen_drawer_progression':
-              canteenDrawer.intermediateFramesRendered,
         'canteen_forward_progression':
             canteenForward.intermediateFramesRendered,
         'canteen_backward_progression': canteenBack.intermediateFramesRendered,
-        if (!_usesPersistentNavigation(tester))
-          'dates_drawer_progression': datesDrawer.intermediateFramesRendered,
         'dates_scroll_progression': datesScroll.intermediateFramesRendered,
-        if (!_usesPersistentNavigation(tester))
-          'dualis_drawer_progression': dualisDrawer.intermediateFramesRendered,
         'dualis_scroll_progression': dualisScroll.intermediateFramesRendered,
       };
 
@@ -1598,76 +1557,6 @@ Future<void> _refreshVisibleSchedule(
 // Animation progression helpers (Issue 3)
 // ---------------------------------------------------------------------------
 
-Future<_ScenarioEvidence> _openDrawerWithProgression(
-  WidgetTester tester, {
-  required String description,
-}) async {
-  final menu = find.byTooltip('Open navigation menu');
-  await _waitFor(tester, menu, description: '$description menu button');
-  await tester.tap(menu.first, warnIfMissed: false);
-  await tester.pump(_pollStep);
-
-  final drawerLeftSamples = <double>[];
-  await _pumpUntilWithCallback(
-    tester,
-    condition: () =>
-        find.byType(Drawer).evaluate().isNotEmpty &&
-        !tester.binding.hasScheduledFrame,
-    description: '$description completion',
-    onPump: () => _sampleDrawerLeft(tester, drawerLeftSamples),
-  );
-  _sampleDrawerLeft(tester, drawerLeftSamples);
-
-  final progressed = _verifyProgressiveChange(drawerLeftSamples);
-  return _ScenarioEvidence(
-    finalStateReached: find.byType(Drawer).evaluate().isNotEmpty,
-    intermediateFramesRendered: progressed,
-    finalStateDescription: progressed
-        ? '$description drawer translated progressively into view'
-        : '$description drawer position samples: $drawerLeftSamples',
-    animationChecks: <String, bool>{'drawer_translation': progressed},
-  );
-}
-
-Future<_ScenarioEvidence> _closeDrawerWithProgression(
-  WidgetTester tester, {
-  required String description,
-}) async {
-  final drawer = find.byType(Drawer);
-  await _waitFor(tester, drawer, description: '$description open drawer');
-  final drawerLeftSamples = <double>[];
-  _sampleDrawerLeft(tester, drawerLeftSamples);
-
-  final screenRect = tester.getRect(find.byType(Scaffold).first);
-  await tester.tapAt(Offset(screenRect.right - 8, screenRect.center.dy));
-  await tester.pump(_pollStep);
-  await _pumpUntilWithCallback(
-    tester,
-    condition: () =>
-        find.byType(Drawer).evaluate().isEmpty &&
-        !tester.binding.hasScheduledFrame,
-    description: '$description completion',
-    onPump: () => _sampleDrawerLeft(tester, drawerLeftSamples),
-  );
-
-  final progressed = _verifyProgressiveChange(drawerLeftSamples);
-  return _ScenarioEvidence(
-    finalStateReached: find.byType(Drawer).evaluate().isEmpty,
-    intermediateFramesRendered: progressed,
-    finalStateDescription: progressed
-        ? '$description drawer translated progressively out of view'
-        : '$description drawer position samples: $drawerLeftSamples',
-    animationChecks: <String, bool>{'drawer_translation': progressed},
-  );
-}
-
-void _sampleDrawerLeft(WidgetTester tester, List<double> samples) {
-  final drawer = find.byType(Drawer);
-  if (drawer.evaluate().isNotEmpty) {
-    samples.add(tester.getTopLeft(drawer.first).dx);
-  }
-}
-
 Future<_ScenarioEvidence> _waitForCanteenContentWithProgression(
   WidgetTester tester, {
   bool settle = true,
@@ -1865,32 +1754,9 @@ _ScenarioEvidence _combineEvidence(
 }
 
 // ---------------------------------------------------------------------------
-// Drawer helpers
-// ---------------------------------------------------------------------------
+// Primary navigation
 
-bool _usesPersistentNavigation(WidgetTester tester) => find
-    .byWidgetPredicate(
-      (widget) => widget is MyNavigationDrawer && !widget.isInDrawer,
-    )
-    .evaluate()
-    .isNotEmpty;
-
-Future<void> _openDrawerForSetup(WidgetTester tester) async {
-  if (_usesPersistentNavigation(tester)) return;
-  if (find.byType(Drawer).evaluate().isNotEmpty) return;
-  final menu = find.byTooltip('Open navigation menu');
-  await _waitFor(tester, menu, description: 'setup drawer menu button');
-  await tester.tap(menu.first, warnIfMissed: false);
-  await _pumpUntil(
-    tester,
-    condition: () =>
-        find.byType(Drawer).evaluate().isNotEmpty &&
-        !tester.binding.hasScheduledFrame,
-    description: 'setup drawer open',
-  );
-}
-
-Future<_ScenarioEvidence> _selectDrawerDestination(
+Future<_ScenarioEvidence> _selectDestination(
   WidgetTester tester, {
   required String keyName,
   required Finder destination,
@@ -1900,62 +1766,34 @@ Future<_ScenarioEvidence> _selectDrawerDestination(
   await _waitFor(
     tester,
     item,
-    description: '$destinationDescription drawer item',
+    description: '$destinationDescription navigation item',
   );
 
-  if (_usesPersistentNavigation(tester)) {
-    await tester.tap(item);
-    await tester.pump(_pollStep);
-    await _waitFor(
-      tester,
-      destination,
-      description: '$destinationDescription persistent navigation',
-    );
-    return _ScenarioEvidence(
-      finalStateReached: destination.evaluate().isNotEmpty,
-      intermediateFramesRendered: false,
-      finalStateDescription:
-          '$destinationDescription selected from the permanent tablet navigation panel; no drawer animation applies',
-      animationChecks: const {'persistent_destination_visible': true},
-    );
-  }
-
-  final drawerLeftSamples = <double>[];
-  _sampleDrawerLeft(tester, drawerLeftSamples);
-  await tester.tap(item, warnIfMissed: false);
+  await tester.tap(item);
   await tester.pump(_pollStep);
-  await _pumpUntilWithCallback(
+  await _waitFor(
     tester,
-    condition: () =>
-        find.byType(Drawer).evaluate().isEmpty &&
-        destination.evaluate().isNotEmpty,
-    description: 'drawer close and $destinationDescription construction',
-    onPump: () => _sampleDrawerLeft(tester, drawerLeftSamples),
+    destination,
+    description: '$destinationDescription navigation',
   );
-
-  final progressed = _verifyProgressiveChange(drawerLeftSamples);
   return _ScenarioEvidence(
-    finalStateReached:
-        find.byType(Drawer).evaluate().isEmpty &&
-        destination.evaluate().isNotEmpty,
-    intermediateFramesRendered: progressed,
-    finalStateDescription: progressed
-        ? 'drawer translated closed while $destinationDescription appeared'
-        : 'drawer position samples while opening $destinationDescription: '
-              '$drawerLeftSamples',
-    animationChecks: <String, bool>{'drawer_translation': progressed},
+    finalStateReached: destination.evaluate().isNotEmpty,
+    intermediateFramesRendered: false,
+    finalStateDescription:
+        '$destinationDescription selected from primary navigation',
+    animationChecks: const {'persistent_destination_visible': true},
   );
 }
 
 Future<_ScenarioEvidence> _switchDualisTab(WidgetTester tester) async {
   final tabs = find.descendant(
     of: find.byType(DualisPage),
-    matching: find.byType(BottomNavigationBar),
+    matching: find.byType(TabBar),
   );
   await _waitFor(tester, tabs, description: 'loaded Dualis tab bar');
   final book = find.descendant(
     of: tabs.first,
-    matching: find.byIcon(Icons.book),
+    matching: find.byKey(const ValueKey('page_tab_1')),
   );
   await _waitFor(tester, book, description: 'Dualis exam tab');
   await tester.tap(book.first, warnIfMissed: false);
@@ -2194,12 +2032,6 @@ class _ScenarioRecorder {
     required Future<_ScenarioEvidence> Function() action,
     bool animated = true,
   }) async {
-    if (_usesPersistentNavigation(tester) &&
-        scenarioId.startsWith('drawer_') &&
-        scenarioId.endsWith('_over_populated_schedule')) {
-      _inapplicableScenarios[scenarioId] = 'Permanent tablet navigation has no drawer opening/closing animation.';
-      return;
-    }
     // The engine may deliver old FrameTiming batches up to roughly one second
     // late. Flush them before the first scenario, then fully drain every
     // scenario before registering the next callback.

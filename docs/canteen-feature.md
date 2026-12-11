@@ -73,7 +73,9 @@ To avoid frame drops while loading a new week:
 - The selected mensa remains the single active cache source for the page, widget, and background updater.
 
 ### Filters
-The filter dropdown (top-right) uses `CanteenFilter` to filter the list in-memory, without re-querying the network or database.
+The location button above the menu opens the same picker as Settings. A selection takes effect when the student confirms it.
+
+The single-select chips below the date use `CanteenFilter` to filter meals in memory without querying the network or database. The row scrolls horizontally when the labels need more room. Swipe the menu below the chips to change days.
 
 ## Widget
 

@@ -45,8 +45,7 @@ class EnterDualisCredentialsDialog {
     }
 
     return AlertDialog(
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      surfaceTintColor: Colors.transparent,
+      scrollable: true,
       title: Text(L.of(context).onboardingDualisPageTitle),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -73,7 +72,7 @@ class EnterDualisCredentialsDialog {
   List<Widget> _buildButtons(BuildContext context) {
     return <Widget>[
       TextButton(
-        child: Text(L.of(context).dialogOk.toUpperCase()),
+        child: Text(MaterialLocalizations.of(context).okButtonLabel),
         onPressed: () async {
           final nextUsername = _usernameEditingController.text;
           final previousSourceIdentity =

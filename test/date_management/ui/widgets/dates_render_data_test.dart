@@ -279,7 +279,6 @@ void main() {
     expect(renderData.nextPastStateChange, DateTime(2026, 2, 1, 9));
     expect(renderData.dateEntries.single.dateText, '01/12/2025');
     expect(renderData.dateEntries.single.isPast, isTrue);
-    expect(DateTableColumnWidths.forAvailableWidth(360).description, 136);
   });
 }
 

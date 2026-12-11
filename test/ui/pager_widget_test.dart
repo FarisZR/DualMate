@@ -32,12 +32,10 @@ void main() {
           pages: [
             PageDefinition(
               text: 'Overview',
-              icon: const Icon(Icons.dashboard),
               builder: (_) => const Text('overview_content'),
             ),
             PageDefinition(
               text: 'Exams',
-              icon: const Icon(Icons.book),
               builder: (_) => const Text('exams_content'),
             ),
           ],
@@ -46,25 +44,20 @@ void main() {
     );
     await tester.pump();
 
-    final bottomNavigationBar = tester.widget<BottomNavigationBar>(
-      find.byType(BottomNavigationBar),
-    );
-    bottomNavigationBar.onTap!(1);
+    final tabBar = tester.widget<TabBar>(find.byType(TabBar));
+    expect(tabBar.tabs, hasLength(2));
+    await tester.tap(find.text('Exams'));
     expect(preferencesAccess.writes, isEmpty);
 
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('exams_content'), findsOneWidget);
     expect(preferencesAccess.writes, hasLength(1));
     expect(preferencesAccess.writes.single.key, 'dualis_pager_active_page');
     expect(preferencesAccess.writes.single.value, 1);
 
-    final switchedBackNavigationBar = tester.widget<BottomNavigationBar>(
-      find.byType(BottomNavigationBar),
-    );
-    switchedBackNavigationBar.onTap!(0);
-    expect(preferencesAccess.writes, hasLength(1));
+    await tester.fling(find.byType(TabBarView), const Offset(580, 0), 1500);
 
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('overview_content'), findsOneWidget);
 
     expect(
@@ -92,12 +85,10 @@ void main() {
           pages: [
             PageDefinition(
               text: 'Overview',
-              icon: const Icon(Icons.dashboard),
               builder: (_) => const Text('overview_content'),
             ),
             PageDefinition(
               text: 'Exams',
-              icon: const Icon(Icons.book),
               builder: (_) => const Text('exams_content'),
             ),
           ],
@@ -106,9 +97,7 @@ void main() {
     );
     await tester.pump();
 
-    tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar)).onTap!(
-      1,
-    );
+    tester.widget<TabBar>(find.byType(TabBar)).controller!.animateTo(1);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
 
@@ -132,12 +121,10 @@ void main() {
           pages: [
             PageDefinition(
               text: 'Overview',
-              icon: const Icon(Icons.dashboard),
               builder: (_) => const Text('overview_content'),
             ),
             PageDefinition(
               text: 'Exams',
-              icon: const Icon(Icons.book),
               builder: (_) => const Text('exams_content'),
             ),
           ],
@@ -146,11 +133,9 @@ void main() {
     );
     await tester.pump();
 
-    final navigationBar = tester.widget<BottomNavigationBar>(
-      find.byType(BottomNavigationBar),
-    );
-    navigationBar.onTap!(1);
-    navigationBar.onTap!(0);
+    final tabBar = tester.widget<TabBar>(find.byType(TabBar));
+    tabBar.controller!.animateTo(1);
+    tabBar.controller!.animateTo(0);
     expect(preferencesAccess.writes, isEmpty);
 
     await tester.pump();

@@ -106,7 +106,13 @@ void main() {
 
     expect(find.text('1.7'), findsOneWidget);
     expect(find.text('1.8'), findsOneWidget);
-    expect(find.text('96.0 / 210.0'), findsOneWidget);
+    expect(find.text('96 / 210'), findsOneWidget);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      96 / 210,
+    );
 
     final failedRefresh = viewModel.loadStudyGrades();
     await tester.pump();
@@ -130,7 +136,13 @@ void main() {
     );
     expect(find.text('1.7'), findsOneWidget);
     expect(find.text('1.8'), findsOneWidget);
-    expect(find.text('96.0 / 210.0'), findsOneWidget);
+    expect(find.text('96 / 210'), findsOneWidget);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      96 / 210,
+    );
   });
 
   testWidgets('shows loading placeholder while semester modules are fetched', (

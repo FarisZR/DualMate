@@ -25,15 +25,16 @@ class MealCard extends StatelessWidget {
           NumberFormat.currency(locale: locale, symbol: "€", decimalDigits: 2),
     );
 
-    final cardColor = theme.brightness == Brightness.light
-        ? const Color(0xFFE6E6E8)
-        : const Color(0xFF2A2A2A);
-
-    return Card(
-      elevation: 0,
-      color: cardColor,
+    final colors = theme.colorScheme;
+    return Card.filled(
+      color: colors.surfaceContainerLow,
+      margin: EdgeInsets.zero,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(20)),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
+        button: hasNotes,
         onTapHint: hasNotes ? L.of(context).canteenMealDetailsHint : null,
         child: InkWell(
           onTap: hasNotes ? () => _showDetails(context) : null,
@@ -43,39 +44,73 @@ class MealCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    MealTypeBadge(mealTypes: meal.mealTypes),
-                    const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(meal.name, style: theme.textTheme.titleMedium),
-                          const SizedBox(height: 4),
+                          if (meal.mealTypes.isNotEmpty)
+                            MealTypeBadge(mealTypes: meal.mealTypes),
                           Text(
                             _localizedMealCategory(context, meal.category),
-                            style: theme.textTheme.bodySmall,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 12, right: 4),
-                      child: Text(
-                        priceFormatter.format(meal.price),
-                        style: theme.textTheme.titleSmall,
+                    const SizedBox(width: 8),
+                    DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: colors.primaryContainer,
+                        shape: const StadiumBorder(),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        child: Text(
+                          priceFormatter.format(meal.price),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: colors.onPrimaryContainer,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                Text(
+                  meal.name,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 if (hasNotes) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _notesText(),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _notesText(),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Icon(
+                        Icons.info_outline_rounded,
+                        size: 20,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ],
                   ),
                 ],
               ],
@@ -90,6 +125,7 @@ class MealCard extends StatelessWidget {
     return showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
+      useSafeArea: true,
       showDragHandle: true,
       isScrollControlled: true,
       builder: (context) => _MealDetailsSheet(meal: meal),

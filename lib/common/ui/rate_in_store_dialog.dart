@@ -61,21 +61,21 @@ class RateInStoreDialog {
       overflowSpacing: 8,
       children: <Widget>[
         TextButton(
-          child: Text(L.of(context).rateDialogDoNotRateButton.toUpperCase()),
+          child: Text(L.of(context).rateDialogDoNotRateButton),
           onPressed: () {
             _rateNever();
             Navigator.of(context).pop();
           },
         ),
         TextButton(
-          child: Text(L.of(context).rateDialogRateLaterButton.toUpperCase()),
+          child: Text(L.of(context).rateDialogRateLaterButton),
           onPressed: () {
             _rateLater();
             Navigator.of(context).pop();
           },
         ),
         TextButton(
-          child: Text(L.of(context).rateDialogRateNowButton.toUpperCase()),
+          child: Text(L.of(context).rateDialogRateNowButton),
           onPressed: () {
             _rateNow();
             Navigator.of(context).pop();

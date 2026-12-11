@@ -190,6 +190,10 @@ class _DateManagementPageState extends State<DateManagementPage> {
           PropertyChangeConsumer<DateManagementViewModel, String>(
             properties: const [
               "useDhMineForDates",
+              "showFutureDates",
+              "showPassedDates",
+              "currentDateDatabase",
+              "currentSelectedYear",
               "isLoading",
               "isLoadingNextRaplaPage",
               "importantEventSections",
@@ -295,7 +299,7 @@ class _DateManagementPageState extends State<DateManagementPage> {
         padding: const EdgeInsets.all(16),
         child: BannerWidget(
           message: L.of(context).dateManagementRaplaMissing,
-          buttonText: L.of(context).scheduleEmptyStateSetUrl.toUpperCase(),
+          buttonText: L.of(context).scheduleEmptyStateSetUrl,
           onButtonTap: () async {
             await SelectSourceDialog(
               KiwiContainer().resolve(),

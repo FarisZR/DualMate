@@ -24,7 +24,7 @@ void main() {
     );
 
     expect(find.textContaining("link can't be opened"), findsOneWidget);
-    expect(find.text('CHECK LINK'), findsOneWidget);
+    expect(find.text('Check link'), findsOneWidget);
     expect(find.textContaining('did not configure'), findsNothing);
   });
 
@@ -32,6 +32,6 @@ void main() {
     await tester.pumpWidget(_app(const ScheduleEmptyState()));
 
     expect(find.textContaining('did not configure'), findsOneWidget);
-    expect(find.text('CONFIGURE'), findsOneWidget);
+    expect(find.text('Configure'), findsOneWidget);
   });
 }

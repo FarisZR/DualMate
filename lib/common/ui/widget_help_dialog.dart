@@ -29,6 +29,7 @@ class WidgetHelpDialog {
       barrierDismissible: false,
       builder: (BuildContext context) {
         return AlertDialog(
+      scrollable: true,
           buttonPadding: const EdgeInsets.all(0),
           actionsPadding: const EdgeInsets.all(0),
           contentPadding: const EdgeInsets.all(0),
@@ -56,7 +57,7 @@ class WidgetHelpDialog {
       overflowSpacing: 8,
       children: <Widget>[
         TextButton(
-          child: Text(L.of(context).dialogOk.toUpperCase()),
+          child: Text(MaterialLocalizations.of(context).okButtonLabel),
           onPressed: () {
             Navigator.of(context).pop();
           },

@@ -91,12 +91,10 @@ class _DualisPageState extends State<DualisPage> with WidgetsBindingObserver {
                 pages: <PageDefinition>[
                   PageDefinition(
                     text: L.of(context).pageDualisOverview,
-                    icon: const Icon(Icons.dashboard),
                     builder: (BuildContext context) => StudyOverviewPage(),
                   ),
                   PageDefinition(
                     text: L.of(context).pageDualisExams,
-                    icon: const Icon(Icons.book),
                     builder: (BuildContext context) => ExamResultsPage(),
                   ),
                 ],

@@ -19,6 +19,7 @@ import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_render_data
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_widget.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:dualmate/common/ui/widgets/period_buttons.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:kiwi/kiwi.dart';
@@ -1041,54 +1042,26 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     final weekRange =
         '${formatters.day.format(weekStart)} - ${formatters.day.format(weekEnd)}';
 
+    final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: Theme.of(context).dividerColor.withValues(alpha: 0.3),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Row(children:[
+        Expanded(
+          child:Column(
+            crossAxisAlignment:CrossAxisAlignment.start,
+            children:[
+              Text(formatters.month.format(weekStart),style:theme.textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w600)),
+              Text(weekRange,style:theme.textTheme.bodyMedium?.copyWith(color:theme.colorScheme.onSurfaceVariant)),
+            ],
           ),
         ),
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    formatters.month.format(weekStart),
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    weekRange,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).textTheme.bodySmall?.color
-                          ?.withValues(alpha: 0.75),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.chevron_left),
-              tooltip: L.of(context).schedulePreviousWeek,
-              visualDensity: VisualDensity.compact,
-              onPressed: _previousWeek,
-            ),
-            IconButton(
-              icon: const Icon(Icons.chevron_right),
-              tooltip: L.of(context).scheduleNextWeek,
-              visualDensity: VisualDensity.compact,
-              onPressed: _nextWeek,
-            ),
-          ],
+        PeriodButtons(
+          previousLabel:L.of(context).schedulePreviousWeek,
+          nextLabel:L.of(context).scheduleNextWeek,
+          onPrevious:_previousWeek,
+          onNext:_nextWeek,
         ),
-      ),
+      ]),
     );
   }
 

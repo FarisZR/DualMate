@@ -63,7 +63,7 @@ void main() {
     expect(textFields[1].controller!.text, 'filled-password');
     expect(textFields[1].obscureText, isTrue);
 
-    await tester.tap(find.byType(TextButton));
+    await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
     expect(submitted!.username, 'filled-user');
     expect(submitted!.password, 'filled-password');
@@ -89,7 +89,7 @@ void main() {
           await tester.enterText(find.byType(TextField).last, 'password');
           tester.testTextInput.log.clear();
 
-          await tester.tap(find.byType(TextButton));
+          await tester.tap(find.byType(FilledButton));
           await tester.pumpAndSettle();
 
           final finishes = tester.testTextInput.log.where(
@@ -119,7 +119,7 @@ void main() {
         await tester.enterText(find.byType(TextField).first, 'unverified-user');
         if (submit) {
           await tester.enterText(find.byType(TextField).last, 'wrong-password');
-          await tester.tap(find.byType(TextButton));
+          await tester.tap(find.byType(FilledButton));
           await tester.pumpAndSettle();
         }
         tester.testTextInput.log.clear();
@@ -147,7 +147,7 @@ void _missingFieldTests() {
       );
       await tester.pump();
 
-      await tester.tap(find.byType(TextButton));
+      await tester.tap(find.byType(FilledButton));
       await tester.pump();
       expect(find.text('Enter your username.'), findsOneWidget);
       expect(find.text('Enter your password.'), findsOneWidget);
@@ -174,7 +174,7 @@ void _missingFieldTests() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(TextButton));
+      await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
 
       expect(attempts, 0);
@@ -187,7 +187,7 @@ void _missingFieldTests() {
       expect(fields.first.focusNode!.hasFocus, isTrue);
 
       await tester.enterText(find.byType(TextField).first, 'student');
-      await tester.tap(find.byType(TextButton));
+      await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
 
       expect(attempts, 0);
@@ -199,7 +199,7 @@ void _missingFieldTests() {
       await tester.pump();
       expect(find.text('Enter your password.'), findsNothing);
 
-      await tester.tap(find.byType(TextButton));
+      await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
       expect(attempts, 1);
     },

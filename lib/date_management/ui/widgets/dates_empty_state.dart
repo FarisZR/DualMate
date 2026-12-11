@@ -31,7 +31,7 @@ class DatesEmptyState extends StatelessWidget {
                 await onSetupCompleted!();
               }
             },
-            buttonText: L.of(context).scheduleEmptyStateSetUrl.toUpperCase(),
+            buttonText: L.of(context).scheduleEmptyStateSetUrl,
           ),
         ),
         Expanded(

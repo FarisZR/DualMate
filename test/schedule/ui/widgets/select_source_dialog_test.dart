@@ -44,6 +44,7 @@ void main() {
       await tester.tap(find.text('Open source dialog'));
       await tester.pumpAndSettle();
 
+      expect(find.byType(BottomSheet), findsOneWidget);
       await tester.tap(find.text('Dualis'));
       await tester.pumpAndSettle();
 
@@ -79,6 +80,7 @@ void main() {
       await tester.tap(find.text('Open source dialog'));
       await tester.pumpAndSettle();
 
+      expect(find.byType(BottomSheet), findsOneWidget);
       await tester.tap(find.text('Dualis'));
       await tester.pumpAndSettle();
 

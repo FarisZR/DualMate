@@ -11,8 +11,46 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  _drawerBackTest();
-  testWidgets('does not mount a cold section during drawer close', (
+  _navigationBackTest();
+  testWidgets(
+    'direct navigation mounts a section once and preserves it on return',
+    (tester) async {
+      _usePhoneViewport(tester);
+      final coordinator = InteractionIdleCoordinator();
+      final schedule = _FakeEntry('schedule');
+      final heavy = _FakeEntry('heavy');
+
+      await tester.pumpWidget(
+        _buildApp(
+          MainPage(
+            initialRoute: 'schedule',
+            showAppLaunchDialogs: false,
+            entries: [schedule, heavy],
+            interactionCoordinator: coordinator,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump();
+      await tester.pump();
+      expect(schedule.buildCount, 1);
+
+      await tester.tap(find.byKey(const ValueKey<String>('destination_heavy')));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(heavy.buildCount, 1);
+      await tester.tap(find.byKey(const ValueKey('destination_schedule')));
+      await tester.pumpAndSettle();
+      expect(schedule.buildCount, 1);
+      await tester.pump();
+      await tester.pump();
+      expect(heavy.buildCount, 1);
+
+      coordinator.dispose();
+    },
+  );
+
+  testWidgets('visible destinations do not prepare cold sections', (
     tester,
   ) async {
     _usePhoneViewport(tester);
@@ -33,47 +71,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pump();
     await tester.pump();
-    expect(schedule.buildCount, 1);
-
-    await tester.tap(find.byTooltip('Open navigation menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('drawer_item_heavy')));
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(heavy.buildCount, 0);
-
-    await tester.pump(const Duration(milliseconds: 700));
-    await tester.pump();
-    await tester.pump();
-    expect(heavy.buildCount, 1);
-
-    coordinator.dispose();
-  });
-
-  testWidgets('opening the drawer does not prepare every cold section', (
-    tester,
-  ) async {
-    _usePhoneViewport(tester);
-    final coordinator = InteractionIdleCoordinator();
-    final schedule = _FakeEntry('schedule');
-    final heavy = _FakeEntry('heavy');
-
-    await tester.pumpWidget(
-      _buildApp(
-        MainPage(
-          initialRoute: 'schedule',
-          showAppLaunchDialogs: false,
-          entries: [schedule, heavy],
-          interactionCoordinator: coordinator,
-        ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.pump();
-    await tester.pump();
-
-    await tester.tap(find.byTooltip('Open navigation menu'));
-    await tester.pumpAndSettle();
 
     expect(heavy.preparationStarted, isFalse);
     expect(heavy.buildCount, 0);
@@ -104,9 +101,7 @@ void main() {
     await tester.pump();
     expect(schedule.buildCount, 1);
 
-    await tester.tap(find.byTooltip('Open navigation menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('drawer_item_heavy')));
+    await tester.tap(find.byKey(const ValueKey<String>('destination_heavy')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     for (var index = 0; index < 5; index++) {
@@ -160,8 +155,8 @@ void main() {
   });
 }
 
-void _drawerBackTest() {
-  testWidgets('Android Back closes the open drawer before leaving the app', (
+void _navigationBackTest() {
+  testWidgets('Android Back returns to schedule before leaving the app', (
     tester,
   ) async {
     _usePhoneViewport(tester);
@@ -172,7 +167,7 @@ void _drawerBackTest() {
         MainPage(
           initialRoute: 'schedule',
           showAppLaunchDialogs: false,
-          entries: [schedule],
+          entries: [schedule, _FakeEntry('heavy')],
           interactionCoordinator: coordinator,
         ),
       ),
@@ -183,16 +178,15 @@ void _drawerBackTest() {
     final route = ModalRoute.of(tester.element(find.byType(MainPage)))!;
     expect(route.popDisposition, RoutePopDisposition.bubble);
 
-    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.tap(find.byKey(const ValueKey('destination_heavy')));
     await tester.pumpAndSettle();
-    expect(find.byType(Drawer), findsOneWidget);
     expect(route.popDisposition, RoutePopDisposition.doNotPop);
 
     final handled = await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
     expect(handled, isTrue);
-    expect(find.byType(Drawer), findsNothing);
+    expect(find.byKey(const ValueKey('main_section_schedule')), findsOneWidget);
     expect(find.byType(MainPage), findsOneWidget);
     expect(route.popDisposition, RoutePopDisposition.bubble);
     coordinator.dispose();

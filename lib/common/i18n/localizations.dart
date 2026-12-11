@@ -94,7 +94,7 @@ class L {
 
   String get settingsAboutTitle => _getValue("settingsAboutTitle");
 
-  String get settingsDarkMode => _getValue("settingsDarkMode");
+  String get settingsColorMode => _getValue("settingsColorMode");
 
   String get settingsDesign => _getValue("settingsDesign");
 
@@ -175,6 +175,8 @@ class L {
 
   String get settingsNotificationsScheduleChange =>
       _getValue("settingsNotificationsScheduleChange");
+
+  String get scheduleNavigationLabel => _getValue("scheduleNavigationLabel");
 
   String get screenScheduleTitle => _getValue("screenScheduleTitle");
 
@@ -503,6 +505,7 @@ class L {
   String get donateDialogNegativeButton =>
       _getValue("donateDialogNegativeButton");
 
+  String get examPending => _getValue("examPending");
   String get examPassed => _getValue("examPassed");
 
   String get examNotPassed => _getValue("examNotPassed");
@@ -540,7 +543,8 @@ class L {
   String get canteenFilterNoPork => _getValue("canteenFilterNoPork");
   String get canteenFilterVegetarian => _getValue("canteenFilterVegetarian");
   String get canteenFilterVegan => _getValue("canteenFilterVegan");
-  String get canteenGoBack => _getValue("canteenGoBack");
+  String get canteenPreviousDay => _getValue("canteenPreviousDay");
+  String get canteenNextDay => _getValue("canteenNextDay");
   String get canteenNoMenuToday => _getValue("canteenNoMenuToday");
   String get canteenLoadError => _getValue("canteenLoadError");
   String get canteenCategoryWahlessen => _getValue("canteenCategoryWahlessen");

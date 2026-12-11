@@ -1,3 +1,4 @@
+import 'package:dualmate/ui/onboarding/widgets/onboarding_step_content.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/rapla_url_view_model.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/onboarding_view_model_base.dart';
@@ -13,80 +14,44 @@ class _RaplaUrlPageState extends State<RaplaUrlPage> {
   final TextEditingController _urlTextController = TextEditingController();
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.start,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(32, 0, 32, 0),
-          child: Center(
-            child: Text(
-              L.of(context).onboardingRaplaPageTitle,
-              style: Theme.of(context).textTheme.headlineMedium,
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(0, 16, 0, 0),
-          child: Divider(),
-        ),
-        Text(
-          L.of(context).onboardingRaplaPageDescription,
-          style: Theme.of(context).textTheme.bodyMedium,
-          textAlign: TextAlign.center,
-        ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(0, 32, 0, 0),
-            child: PropertyChangeConsumer<OnboardingStepViewModel, String>(
-              builder: (
-                BuildContext context,
-                OnboardingStepViewModel? model,
-                Set<String>? _,
-              ) {
-                if (model == null) return Container();
-                var viewModel = model as RaplaUrlViewModel;
-
-                if (_urlTextController.text != viewModel.raplaUrl)
-                  _urlTextController.text = viewModel.raplaUrl;
-
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(0, 0, 0, 16),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Expanded(
-                        child: TextField(
-                          controller: _urlTextController,
-                          decoration: InputDecoration(
-                            errorText: viewModel.urlHasError
-                                ? L.of(context).onboardingRaplaUrlInvalid
-                                : null,
-                            hintText: L.of(context).onboardingRaplaUrlHint,
-                          ),
-                          onChanged: (value) {
-                            viewModel.setRaplaUrl(value);
-                          },
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: () async {
-                          await viewModel.pasteUrl();
-                        },
-                        icon: Icon(Icons.content_paste),
-                        label: Text(
-                          L.of(context).onboardingRaplaUrlPaste.toUpperCase(),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      ],
-    );
+  void dispose() {
+    _urlTextController.dispose();
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) =>
+      PropertyChangeConsumer<OnboardingStepViewModel, String>(
+        builder: (context, model, _) {
+          if (model == null) return const SizedBox.shrink();
+          final viewModel = model as RaplaUrlViewModel;
+          final l = L.of(context);
+          if (_urlTextController.text != viewModel.raplaUrl)
+            _urlTextController.text = viewModel.raplaUrl;
+          return OnboardingStepContent(
+            title: l.onboardingRaplaPageTitle,
+            description: l.onboardingRaplaPageDescription,
+            child: TextField(
+              controller: _urlTextController,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.link_rounded),
+                suffixIcon: IconButton(
+                  tooltip: l.onboardingRaplaUrlPaste,
+                  icon: const Icon(Icons.content_paste_rounded),
+                  onPressed: viewModel.pasteUrl,
+                ),
+                errorMaxLines: 3,
+                errorText: viewModel.urlHasError
+                    ? l.onboardingRaplaUrlInvalid
+                    : null,
+                hintText: l.onboardingRaplaUrlHint,
+              ),
+              onChanged: viewModel.setRaplaUrl,
+            ),
+          );
+        },
+      );
 }

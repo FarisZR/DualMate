@@ -46,11 +46,11 @@ class ExactAlarmPermissionDialog {
       overflowSpacing: 8,
       children: <Widget>[
         TextButton(
-          child: Text(L.of(context).exactAlarmPermissionLater.toUpperCase()),
+          child: Text(L.of(context).exactAlarmPermissionLater),
           onPressed: () => Navigator.pop(context, true),
         ),
         TextButton(
-          child: Text(L.of(context).exactAlarmPermissionAllow.toUpperCase()),
+          child: Text(L.of(context).exactAlarmPermissionAllow),
           onPressed: () async {
             await _widgetHelper.requestExactAlarmPermission();
             if (context.mounted) Navigator.pop(context);

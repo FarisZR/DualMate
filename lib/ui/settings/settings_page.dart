@@ -4,12 +4,12 @@ import 'package:dualmate/common/application_constants.dart';
 import 'package:dualmate/common/appstart/notification_settings_state.dart';
 import 'package:dualmate/common/background/task_callback.dart';
 import 'package:dualmate/common/background/work_scheduler_service.dart';
-import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/notification_api.dart';
 import 'package:dualmate/common/ui/viewmodels/root_view_model.dart';
-import 'package:dualmate/common/ui/widgets/title_list_tile.dart';
+import 'package:dualmate/common/ui/widgets/grouped_list.dart';
+import 'package:dualmate/ui/settings/about_sheet.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/ui/notification/next_day_information_notification.dart';
 import 'package:dualmate/schedule/ui/schedule_page.dart';
@@ -72,214 +72,149 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    var widgets = <Widget>[];
-
-    widgets.addAll(buildScheduleSourceSettings(context));
-    widgets.addAll(buildCanteenSettings(context));
-    widgets.addAll(buildDesignSettings(context));
-    widgets.addAll(buildDeveloperSettings(context));
-    widgets.addAll(buildNotificationSettings(context));
-    widgets.addAll(buildAboutSettings(context));
-    widgets.add(buildDisclaimer(context));
-
+    final l = L.of(context);
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        actionsIconTheme: Theme.of(context).iconTheme,
-        elevation: 0,
-        iconTheme: Theme.of(context).iconTheme,
-        title: Text(L.of(context).settingsPageTitle),
-        toolbarTextStyle: Theme.of(context).textTheme.bodyMedium,
-        titleTextStyle: Theme.of(context).textTheme.titleLarge,
-      ),
       body: PropertyChangeProvider<SettingsViewModel, String>(
         value: settingsViewModel,
-        child: ListView(children: widgets),
-      ),
-    );
-  }
-
-  Widget buildDisclaimer(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Text(
-        L.of(context).disclaimer,
-        style: Theme.of(context).textTheme.labelSmall,
-      ),
-    );
-  }
-
-  List<Widget> buildAboutSettings(BuildContext context) {
-    return [
-      TitleListTile(title: L.of(context).settingsAboutTitle),
-      ListTile(
-        title: Text(L.of(context).settingsAbout),
-        onTap: () => _showAboutDialog(context),
-      ),
-      ListTile(
-        title: Text(L.of(context).settingsViewSourceCode),
-        onTap: () {
-          launchUrl(Uri.parse(ApplicationSourceCodeUrl));
-        },
-      ),
-      const Divider(),
-    ];
-  }
-
-  /// Shows an about dialog that mirrors Flutter's [AboutDialog] but adds a
-  /// privacy policy action button next to the "View licenses" button.
-  void _showAboutDialog(BuildContext context) {
-    final theme = Theme.of(context);
-    final localizations = MaterialLocalizations.of(context);
-    final useUpperCase = !theme.useMaterial3;
-    String label(String text) => useUpperCase ? text.toUpperCase() : text;
-
-    showDialog<void>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          scrollable: true,
-          content: ListBody(
-            children: <Widget>[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  IconTheme(
-                    data: theme.iconTheme,
-                    child: Image.asset("assets/app_icon.png", width: 75),
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                      child: ListBody(
-                        children: <Widget>[
-                          Text(
-                            L.of(dialogContext).applicationName,
-                            style: theme.textTheme.headlineSmall,
+        child: CustomScrollView(
+          slivers: [
+            SliverAppBar.large(pinned: true, title: Text(l.settingsPageTitle)),
+            SliverSafeArea(
+              top: false,
+              sliver: SliverToBoxAdapter(
+                child: Center(
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      children: [
+                        buildScheduleSourceSettings(context),
+                        buildCanteenSettings(context),
+                        buildDesignSettings(context),
+                        if (kDebugMode) buildDeveloperSettings(context),
+                        buildNotificationSettings(context),
+                        GroupedList(
+                          title: l.settingsAboutTitle,
+                          children: [
+                            ListTile(
+                              leading: const Icon(Icons.info_outline_rounded),
+                              title: Text(l.settingsAbout),
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: () => showAboutSheet(context),
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.code_rounded),
+                              title: Text(l.settingsViewSourceCode),
+                              trailing: const Icon(Icons.open_in_new_rounded),
+                              onTap: () => launchUrl(
+                                Uri.parse(ApplicationSourceCodeUrl),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+                          child: Text(
+                            l.disclaimer,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
                           ),
-                          Text(
-                            ApplicationVersion,
-                            style: theme.textTheme.bodyMedium,
-                          ),
-                          const SizedBox(height: 18),
-                          Text(
-                            L.of(dialogContext).applicationLegalese,
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
-            ],
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () =>
-                  launchUrl(Uri.parse(ApplicationPrivacyPolicyUrl)),
-              child: Text(label(L.of(dialogContext).settingsPrivacyPolicy)),
-            ),
-            TextButton(
-              onPressed: () {
-                showLicensePage(
-                  context: dialogContext,
-                  applicationName: L.of(dialogContext).applicationName,
-                  applicationVersion: ApplicationVersion,
-                  applicationIcon: Image.asset(
-                    "assets/app_icon.png",
-                    width: 75,
-                  ),
-                  applicationLegalese: L.of(dialogContext).applicationLegalese,
-                );
-              },
-              child: Text(label(localizations.viewLicensesButtonLabel)),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(label(localizations.closeButtonLabel)),
             ),
           ],
-        );
-      },
+        ),
+      ),
     );
   }
 
-  List<Widget> buildScheduleSourceSettings(BuildContext context) {
-    final widgets = <Widget>[
-      TitleListTile(title: L.of(context).settingsScheduleSourceTitle),
-      PropertyChangeConsumer<SettingsViewModel, String>(
-        properties: const ["useDhMineForDates"],
-        builder:
-            (
-              BuildContext context,
-              SettingsViewModel? model,
-              Set<String>? properties,
-            ) {
-              if (model == null) return Container();
-              return SwitchListTile(
-                title: Text(L.of(context).settingsUseDhMineDates),
-                onChanged: model.setUseDhMineForDates,
-                value: model.useDhMineForDates,
-              );
-            },
-      ),
-      PropertyChangeConsumer<SettingsViewModel, String>(
-        properties: const ["prettifySchedule"],
-        builder:
-            (
-              BuildContext context,
-              SettingsViewModel? model,
-              Set<String>? properties,
-            ) {
-              if (model == null) return Container();
-              return SwitchListTile(
-                title: Text(L.of(context).settingsPrettifySchedule),
-                onChanged: model.setPrettifySchedule,
-                value: model.prettifySchedule,
-              );
-            },
-      ),
-    ];
-
-    widgets.add(const Divider());
-    return widgets;
+  Widget buildScheduleSourceSettings(BuildContext context) {
+    return GroupedList(
+      title: L.of(context).settingsScheduleSourceTitle,
+      children: [
+        PropertyChangeConsumer<SettingsViewModel, String>(
+          properties: const ["useDhMineForDates"],
+          builder:
+              (
+                BuildContext context,
+                SettingsViewModel? model,
+                Set<String>? properties,
+              ) {
+                if (model == null) return Container();
+                return SwitchListTile(
+                  secondary: const Icon(Icons.event_note_rounded),
+                  title: Text(L.of(context).settingsUseDhMineDates),
+                  onChanged: model.setUseDhMineForDates,
+                  value: model.useDhMineForDates,
+                );
+              },
+        ),
+        PropertyChangeConsumer<SettingsViewModel, String>(
+          properties: const ["prettifySchedule"],
+          builder:
+              (
+                BuildContext context,
+                SettingsViewModel? model,
+                Set<String>? properties,
+              ) {
+                if (model == null) return Container();
+                return SwitchListTile(
+                  secondary: const Icon(Icons.auto_fix_high_rounded),
+                  title: Text(L.of(context).settingsPrettifySchedule),
+                  onChanged: model.setPrettifySchedule,
+                  value: model.prettifySchedule,
+                );
+              },
+        ),
+      ],
+    );
   }
 
-  List<Widget> buildCanteenSettings(BuildContext context) {
-    return [
-      TitleListTile(title: L.of(context).settingsCanteenTitle),
-      PropertyChangeConsumer<SettingsViewModel, String>(
-        properties: const ['selectedCanteenLocation'],
-        builder:
-            (
-              BuildContext context,
-              SettingsViewModel? model,
-              Set<String>? properties,
-            ) {
-              if (model == null) return Container();
-              final location = model.selectedCanteenLocation;
-              return ListTile(
-                title: Text(L.of(context).settingsSetupCanteenLocation),
-                subtitle: Text(
-                  location.subtitle == null
-                      ? location.name
-                      : '${location.name} - ${location.subtitle}',
-                ),
-                onTap: () async {
-                  await SelectCanteenLocationDialog(
-                    KiwiContainer().resolve<CanteenLocationService>(),
-                  ).show(context);
-                  await model.reloadSelectedCanteenLocation();
-                },
-              );
-            },
-      ),
-      const Divider(),
-    ];
+  Widget buildCanteenSettings(BuildContext context) {
+    return GroupedList(
+      title: L.of(context).settingsCanteenTitle,
+      children: [
+        PropertyChangeConsumer<SettingsViewModel, String>(
+          properties: const ['selectedCanteenLocation'],
+          builder:
+              (
+                BuildContext context,
+                SettingsViewModel? model,
+                Set<String>? properties,
+              ) {
+                if (model == null) return Container();
+                final location = model.selectedCanteenLocation;
+                return ListTile(
+                  leading: const Icon(Icons.restaurant_rounded),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  title: Text(L.of(context).settingsSetupCanteenLocation),
+                  subtitle: Text(
+                    location.subtitle == null
+                        ? location.name
+                        : '${location.name} - ${location.subtitle}',
+                  ),
+                  onTap: () async {
+                    await SelectCanteenLocationDialog(
+                      KiwiContainer().resolve<CanteenLocationService>(),
+                    ).show(context);
+                    await model.reloadSelectedCanteenLocation();
+                  },
+                );
+              },
+        ),
+      ],
+    );
   }
 
-  List<Widget> buildNotificationSettings(BuildContext context) {
+  Widget buildNotificationSettings(BuildContext context) {
     final service = _resolveWorkSchedulerServiceOrNull();
     final controlsReady =
         _notificationSettingsState.isReady &&
@@ -306,89 +241,85 @@ class _SettingsPageState extends State<SettingsPage> {
         statusIndicator = null;
     }
 
-    return [
-      TitleListTile(
-        title: L.of(context).settingsNotificationsTitle,
-        trailing: statusIndicator,
-      ),
-      PropertyChangeConsumer<SettingsViewModel, String>(
-        properties: const ["notifyAboutNextDay", "notificationControlsReady"],
-        builder:
-            (
-              BuildContext context,
-              SettingsViewModel? model,
-              Set<String>? properties,
-            ) {
-              if (model == null) return Container();
-              return SwitchListTile(
-                title: Text(L.of(context).settingsNotificationsNextDay),
-                onChanged: controlsReady ? model.setNotifyAboutNextDay : null,
-                value: model.notifyAboutNextDay,
-              );
-            },
-      ),
-      PropertyChangeConsumer<SettingsViewModel, String>(
-        properties: const [
-          "notifyAboutScheduleChanges",
-          "notificationControlsReady",
-        ],
-        builder:
-            (
-              BuildContext context,
-              SettingsViewModel? model,
-              Set<String>? properties,
-            ) {
-              if (model == null) return Container();
-              return SwitchListTile(
-                title: Text(L.of(context).settingsNotificationsScheduleChange),
-                onChanged: controlsReady
-                    ? model.setNotifyAboutScheduleChanges
-                    : null,
-                value: model.notifyAboutScheduleChanges,
-              );
-            },
-      ),
-      const Divider(),
-    ];
+    return GroupedList(
+      title: L.of(context).settingsNotificationsTitle,
+      trailing: statusIndicator,
+      children: [
+        PropertyChangeConsumer<SettingsViewModel, String>(
+          properties: const ["notifyAboutNextDay", "notificationControlsReady"],
+          builder:
+              (
+                BuildContext context,
+                SettingsViewModel? model,
+                Set<String>? properties,
+              ) {
+                if (model == null) return Container();
+                return SwitchListTile(
+                  secondary: const Icon(Icons.bedtime_outlined),
+                  title: Text(L.of(context).settingsNotificationsNextDay),
+                  onChanged: controlsReady ? model.setNotifyAboutNextDay : null,
+                  value: model.notifyAboutNextDay,
+                );
+              },
+        ),
+        PropertyChangeConsumer<SettingsViewModel, String>(
+          properties: const [
+            "notifyAboutScheduleChanges",
+            "notificationControlsReady",
+          ],
+          builder:
+              (
+                BuildContext context,
+                SettingsViewModel? model,
+                Set<String>? properties,
+              ) {
+                if (model == null) return Container();
+                return SwitchListTile(
+                  secondary: const Icon(Icons.edit_calendar_outlined),
+                  title: Text(
+                    L.of(context).settingsNotificationsScheduleChange,
+                  ),
+                  onChanged: controlsReady
+                      ? model.setNotifyAboutScheduleChanges
+                      : null,
+                  value: model.notifyAboutScheduleChanges,
+                );
+              },
+        ),
+      ],
+    );
   }
 
-  List<Widget> buildDesignSettings(BuildContext context) {
-    return [
-      TitleListTile(title: L.of(context).settingsDesign),
-      PropertyChangeConsumer<RootViewModel, String>(
-        properties: const ["appTheme"],
-        builder:
-            (
-              BuildContext context,
-              RootViewModel? model,
-              Set<String>? properties,
-            ) {
-              if (model == null) return Container();
-              return ListTile(
-                title: Text(L.of(context).settingsDarkMode),
-                onTap: () async {
-                  await SelectThemeDialog(model).show(context);
-                },
-                subtitle: Text(
-                  {
-                        AppTheme.Dark: L.of(context).selectThemeDark,
-                        AppTheme.Light: L.of(context).selectThemeLight,
-                        AppTheme.System: L.of(context).selectThemeSystem,
-                      }[model.appTheme] ??
-                      "",
-                ),
-              );
-            },
-      ),
-      const Divider(),
-    ];
+  Widget buildDesignSettings(BuildContext context) {
+    return GroupedList(
+      title: L.of(context).settingsDesign,
+      children: [
+        PropertyChangeConsumer<RootViewModel, String>(
+          properties: const ["appTheme"],
+          builder:
+              (
+                BuildContext context,
+                RootViewModel? model,
+                Set<String>? properties,
+              ) {
+                if (model == null) return Container();
+                return ListTile(
+                  leading: const Icon(Icons.contrast_rounded),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  title: Text(L.of(context).settingsColorMode),
+                  onTap: () => showThemePicker(context, model),
+                  subtitle: Text(themeLabel(L.of(context), model.appTheme)),
+                );
+              },
+        ),
+      ],
+    );
   }
 
-  List<Widget> buildDeveloperSettings(BuildContext context) {
-    if (!kDebugMode) return [];
-
-    return [
-      PropertyChangeConsumer<SettingsViewModel, String>(
+  Widget buildDeveloperSettings(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: PropertyChangeConsumer<SettingsViewModel, String>(
         properties: const ["developerOptions", "showPerformanceOverlay"],
         builder:
             (
@@ -397,17 +328,23 @@ class _SettingsPageState extends State<SettingsPage> {
               Set<String>? properties,
             ) {
               if (model == null || !model.isDeveloperOptionsEnabled) {
-                return ListTile(
-                  title: Text(L.of(context).settingsDeveloperTitle),
-                  subtitle: Text(L.of(context).settingsDeveloperSubtitle),
-                  onTap: model?.incrementDeveloperTapCount,
+                return GroupedList(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.developer_mode_rounded),
+                      title: Text(L.of(context).settingsDeveloperTitle),
+                      subtitle: Text(L.of(context).settingsDeveloperSubtitle),
+                      onTap: model?.incrementDeveloperTapCount,
+                    ),
+                  ],
                 );
               }
 
-              return Column(
+              return GroupedList(
+                title: L.of(context).settingsDeveloperTitle,
                 children: [
-                  TitleListTile(title: L.of(context).settingsDeveloperTitle),
                   SwitchListTile(
+                    secondary: const Icon(Icons.speed_rounded),
                     title: Text(L.of(context).settingsPerformanceOverlay),
                     onChanged: model.setShowPerformanceOverlay,
                     value: model.showPerformanceOverlay,
@@ -436,8 +373,7 @@ class _SettingsPageState extends State<SettingsPage> {
               );
             },
       ),
-      const Divider(),
-    ];
+    );
   }
 
   @override

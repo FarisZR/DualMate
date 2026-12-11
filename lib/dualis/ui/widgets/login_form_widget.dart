@@ -114,12 +114,13 @@ class _LoginFormState extends State<LoginForm> {
                 decoration: InputDecoration(
                   enabled: !_isLoading,
                   hintText: L.of(context).loginUsername,
-                  icon: Icon(Icons.alternate_email),
+                  prefixIcon: const Icon(Icons.alternate_email),
                   errorText: _usernameMissing
                       ? L.of(context).loginUsernameRequired
                       : null,
                 ),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: _passwordEditingController,
                 focusNode: _passwordFocusNode,
@@ -142,7 +143,7 @@ class _LoginFormState extends State<LoginForm> {
                 decoration: InputDecoration(
                   enabled: !_isLoading,
                   hintText: L.of(context).loginPassword,
-                  icon: Icon(Icons.lock_outline),
+                  prefixIcon: const Icon(Icons.lock_outline),
                   errorText: _passwordMissing
                       ? L.of(context).loginPasswordRequired
                       : _loginFailed
@@ -168,21 +169,16 @@ class _LoginFormState extends State<LoginForm> {
             value: _storeCredentials,
           ),
         ),
-        Container(
-          height: 80,
-          child: Align(
-            alignment: Alignment.topRight,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(0, 24, 0, 0),
-              child: _isLoading
-                  ? const CircularProgressIndicator()
-                  : TextButton.icon(
-                      onPressed: _submit,
-                      icon: Icon(Icons.chevron_right),
-                      label: Text(L.of(context).loginButton.toUpperCase()),
-                    ),
-            ),
-          ),
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : FilledButton(
+                  onPressed: _submit,
+                  child: Text(L.of(context).loginButton),
+                ),
         ),
       ],
     );

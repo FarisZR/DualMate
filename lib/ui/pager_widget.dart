@@ -4,175 +4,151 @@ import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:kiwi/kiwi.dart';
 
-///
-/// This widget uses a [List<PageDefinition>] instance and displays a bottom
-/// bar which displays the individual pages and allows navigating to them.
-///
-/// If the [PageDefinition] has a viewModel it provides it using a
-/// [ChangeNotifierProvider]
-///
-/// When a [pagesId] is provided, the active page is saved
-///
+/// Sibling views within one destination. Taps and swipes share a controller.
 class PagerWidget extends StatefulWidget {
   final List<PageDefinition> pages;
   final String? pagesId;
   final ValueNotifier<int?>? forcedPage;
 
   const PagerWidget({
-    Key? key,
+    super.key,
     required this.pages,
     this.pagesId,
     this.forcedPage,
-  }) : super(key: key);
+  });
 
   @override
-  _PagerWidgetState createState() => _PagerWidgetState();
+  State<PagerWidget> createState() => _PagerWidgetState();
 }
 
-class _PagerWidgetState extends State<PagerWidget> {
+class _PagerWidgetState extends State<PagerWidget>
+    with TickerProviderStateMixin {
   final PreferencesProvider preferencesProvider = KiwiContainer().resolve();
-
+  late TabController _controller;
   int _currentPage = 0;
-  final Set<int> _loadedPages = <int>{};
-  final Map<int, Widget> _pageCache = {};
+  bool _hasSelection = false;
   int? _pendingPageToPersist;
-  bool _pagePersistenceScheduled = false;
 
   @override
   void initState() {
     super.initState();
-
-    loadActivePage();
-    _loadedPages.add(_currentPage);
+    _createController();
     widget.forcedPage?.addListener(_handleForcedPage);
     _handleForcedPage();
+    unawaited(_restorePage());
   }
 
-  @override
-  void dispose() {
-    widget.forcedPage?.removeListener(_handleForcedPage);
-    super.dispose();
+  void _createController() {
+    _controller = TabController(
+      length: widget.pages.length,
+      vsync: this,
+      initialIndex: _currentPage,
+    )..addListener(_selectionChanged);
   }
 
   @override
   void didUpdateWidget(covariant PagerWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.pages, widget.pages)) {
-      _pageCache.clear();
-      _loadedPages
-        ..clear()
-        ..add(_currentPage);
+    if (widget.pages.length != oldWidget.pages.length) {
+      _controller.dispose();
+      _currentPage = _currentPage.clamp(0, widget.pages.length - 1);
+      _createController();
+    }
+    if (widget.forcedPage != oldWidget.forcedPage) {
+      oldWidget.forcedPage?.removeListener(_handleForcedPage);
+      widget.forcedPage?.addListener(_handleForcedPage);
+      _handleForcedPage();
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(
-        index: _currentPage,
-        children: List.generate(
-          widget.pages.length,
-          (index) => _buildPage(context, index),
+  void dispose() {
+    widget.forcedPage?.removeListener(_handleForcedPage);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      TabBar(
+        controller: _controller,
+        tabs: [
+          for (var i = 0; i < widget.pages.length; i++)
+            Tab(key: ValueKey('page_tab_$i'), text: widget.pages[i].text),
+        ],
+      ),
+      Expanded(
+        child: TabBarView(
+          controller: _controller,
+          children: [
+            for (final page in widget.pages) _KeptPage(builder: page.builder),
+          ],
         ),
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentPage,
-        onTap: setActivePage,
-        items: buildBottomNavigationBarItems(),
-      ),
-    );
-  }
+    ],
+  );
 
-  List<BottomNavigationBarItem> buildBottomNavigationBarItems() {
-    var bottomNavigationBarItems = <BottomNavigationBarItem>[];
-
-    for (var page in widget.pages) {
-      bottomNavigationBarItems.add(
-        BottomNavigationBarItem(icon: page.icon, label: page.text),
-      );
-    }
-    return bottomNavigationBarItems;
-  }
-
-  void setActivePage(int page) {
-    if (page < 0 || page >= widget.pages.length) {
-      return;
-    }
-
-    setState(() {
-      _currentPage = page;
-      _loadedPages.add(page);
-    });
-    if (widget.pagesId != null) {
-      _schedulePagePersistence(page);
-    }
-  }
-
-  void _schedulePagePersistence(int page) {
-    _pendingPageToPersist = page;
-    if (_pagePersistenceScheduled) {
-      return;
-    }
-
-    _pagePersistenceScheduled = true;
+  void _selectionChanged() {
+    if (_controller.index == _currentPage) return;
+    _currentPage = _controller.index;
+    _hasSelection = true;
+    final id = widget.pagesId;
+    if (id == null) return;
+    final scheduled = _pendingPageToPersist != null;
+    _pendingPageToPersist = _currentPage;
+    if (scheduled) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _pagePersistenceScheduled = false;
-      final pageToPersist = _pendingPageToPersist;
+      final page = _pendingPageToPersist;
       _pendingPageToPersist = null;
-      final pagesId = widget.pagesId;
-      if (pageToPersist == null || pagesId == null) {
-        return;
-      }
-
-      unawaited(
-        preferencesProvider.set("${pagesId}_active_page", pageToPersist),
-      );
+      if (page != null)
+        unawaited(preferencesProvider.set("${id}_active_page", page));
     });
   }
 
-  Future<void> loadActivePage() async {
-    if (widget.pagesId == null) return;
-
-    var selectedPage = await preferencesProvider.get<int>(
-      "${widget.pagesId}_active_page",
-    );
-
-    if (selectedPage != null &&
-        selectedPage > 0 &&
-        selectedPage < widget.pages.length) {
-      setState(() {
-        _currentPage = selectedPage;
-        _loadedPages.add(selectedPage);
-      });
-    }
+  Future<void> _restorePage() async {
+    final id = widget.pagesId;
+    if (id == null) return;
+    final page = await preferencesProvider.get<int>("${id}_active_page");
+    if (!mounted ||
+        _hasSelection ||
+        page == null ||
+        page < 0 ||
+        page >= widget.pages.length)
+      return;
+    _currentPage = page;
+    _controller.index = page;
   }
 
-  void _handleForcedPage() async {
-    final forced = widget.forcedPage?.value;
-    if (forced == null) return;
-    setActivePage(forced);
+  void _handleForcedPage() {
+    final page = widget.forcedPage?.value;
+    if (page == null || page < 0 || page >= widget.pages.length) return;
+    _hasSelection = true;
+    _controller.index = page;
     widget.forcedPage?.value = null;
   }
+}
 
-  Widget _buildPage(BuildContext context, int index) {
-    if (!_loadedPages.contains(index)) {
-      return const SizedBox.shrink();
-    }
-    return _pageCache.putIfAbsent(
-      index,
-      () => widget.pages[index].builder(context),
-    );
+class _KeptPage extends StatefulWidget {
+  const _KeptPage({required this.builder});
+  final WidgetBuilder builder;
+  @override
+  State<_KeptPage> createState() => _KeptPageState();
+}
+
+class _KeptPageState extends State<_KeptPage>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.builder(context);
   }
 }
 
 class PageDefinition {
-  final Widget icon;
   final String text;
   final WidgetBuilder builder;
-
-  PageDefinition({
-    required this.icon,
-    required this.text,
-    required this.builder,
-  });
+  PageDefinition({required this.text, required this.builder});
 }

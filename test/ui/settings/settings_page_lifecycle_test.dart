@@ -204,7 +204,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('about dialog shows privacy policy link and View licenses', (
+  testWidgets('settings groups expose the theme picker and current selection', (
+    tester,
+  ) async {
+    final root = RootViewModel(KiwiContainer().resolve());
+    await root.loadFromPreferences();
+    await tester.pumpWidget(_wrapWithApp(root, SettingsPage()));
+    await tester.pumpAndSettle();
+    expect(find.byType(SliverAppBar), findsOneWidget);
+    await tester.ensureVisible(find.text('Color mode'));
+    await tester.tap(find.text('Color mode'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    expect(root.appTheme, AppTheme.Dark);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Dark'), findsOneWidget);
+  });
+
+  testWidgets(
+    'German settings and About scroll on a narrow phone with large text',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 660);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final root = RootViewModel(KiwiContainer().resolve());
+      await root.loadFromPreferences();
+      await tester.pumpWidget(
+        _wrapWithApp(root, SettingsPage(), locale: const Locale('de')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Farbmodus'), findsOneWidget);
+      final about = find.text('Über DualMate');
+      await tester.ensureVisible(about);
+      await tester.pumpAndSettle();
+      await tester.tap(about);
+      await tester.pumpAndSettle();
+      final policy = find.text('Datenschutzerklärung');
+      await tester.ensureVisible(policy);
+      await tester.pumpAndSettle();
+      expect(policy.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('about sheet shows privacy policy link and View licenses', (
     tester,
   ) async {
     final rootViewModel = RootViewModel(KiwiContainer().resolve());
@@ -222,9 +268,12 @@ void main() {
       200.0,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('About this app'));
     await tester.pumpAndSettle();
 
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text(ApplicationVersion), findsOneWidget);
     expect(find.text('Privacy policy'), findsOneWidget);
     expect(find.text('View licenses'), findsOneWidget);
 
@@ -237,10 +286,15 @@ void main() {
   });
 }
 
-Widget _wrapWithApp(RootViewModel rootViewModel, Widget child) {
+Widget _wrapWithApp(
+  RootViewModel rootViewModel,
+  Widget child, {
+  Locale? locale,
+}) {
   return PropertyChangeProvider<RootViewModel, String>(
     value: rootViewModel,
     child: MaterialApp(
+      locale: locale,
       localizationsDelegates: const [
         LocalizationDelegate(),
         GlobalMaterialLocalizations.delegate,
@@ -316,6 +370,9 @@ class _FakePreferencesProvider implements PreferencesProvider {
 
   @override
   Future<AppTheme> appTheme() async => AppTheme.System;
+
+  @override
+  Future<void> setAppTheme(AppTheme theme) async {}
 
   @override
   Future<bool> isFirstStart() async => false;

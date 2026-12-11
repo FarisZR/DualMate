@@ -3,20 +3,15 @@ import 'dart:async';
 import 'package:dualmate/common/appstart/interaction_idle_coordinator.dart';
 import 'package:dualmate/common/logging/performance_telemetry.dart';
 import 'package:dualmate/common/ui/app_launch_dialogs.dart';
-import 'package:dualmate/common/util/platform_util.dart';
+import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/ui/navigation/main_section_controller.dart';
 import 'package:dualmate/ui/navigation/navigation_entry.dart';
 import 'package:dualmate/ui/navigation/router.dart';
-import 'package:dualmate/ui/navigation_drawer.dart';
 import 'package:flutter/material.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:provider/provider.dart';
 
-///
-/// This is the main page widget. It defines the structure of the scaffold,
-/// navigation drawer and provides a nested navigator for the content.
-/// To navigate to a new route inside this widget use the [NavigatorKey.mainKey]
-///
+/// Adaptive primary navigation. Sections are mounted on first use and retained.
 class MainPage extends StatefulWidget {
   final String? initialRoute;
   final bool showAppLaunchDialogs;
@@ -36,21 +31,12 @@ class MainPage extends StatefulWidget {
 }
 
 class _MainPageState extends State<MainPage> {
-  static const Duration _drawerCloseNavigationDelay = Duration(
-    milliseconds: 260,
-  );
   static const Duration _initialSectionLoadDelay = Duration(milliseconds: 220);
 
   late final InteractionIdleCoordinator _interactionCoordinator;
   bool _appLaunchDialogsShown = false;
-  int? _pendingDrawerNavigationIndex;
   Timer? _initialSectionLoadTimer;
-  Timer? _pendingNavigationTimer;
-  int _pendingNavigationGeneration = 0;
-  int _activationGeneration = 0;
   final ValueNotifier<int> _currentEntryIndex = ValueNotifier<int>(0);
-  final ValueNotifier<bool> _isDrawerOpen = ValueNotifier<bool>(false);
-  final GlobalKey<ScaffoldState> _phoneScaffoldKey = GlobalKey<ScaffoldState>();
   final Map<int, Widget> _sectionCache = <int, Widget>{};
   final Set<int> _loadedSections = <int>{};
   final Set<int> _preparedSections = <int>{};
@@ -58,9 +44,6 @@ class _MainPageState extends State<MainPage> {
       <int, InteractionIdleTask>{};
   final Map<int, InteractionLease> _pointerLeases = <int, InteractionLease>{};
   final Set<String> _activeScrollInteractions = <String>{};
-  InteractionLease? _drawerAnimationLease;
-  Timer? _drawerAnimationTimer;
-
   List<NavigationEntry> get _entries => widget.entries ?? navigationEntries;
 
   NavigationEntry get currentEntry => _entries[_currentEntryIndex.value];
@@ -94,7 +77,6 @@ class _MainPageState extends State<MainPage> {
       _handleExternalRouteRequest,
     );
     _initialSectionLoadTimer?.cancel();
-    _cancelPendingNavigation(clearPendingIndex: true);
     for (final task in _preparationTasks.values) {
       task.cancel();
     }
@@ -106,10 +88,6 @@ class _MainPageState extends State<MainPage> {
       _interactionCoordinator.endInteraction(interactionId);
     }
     _activeScrollInteractions.clear();
-    _drawerAnimationTimer?.cancel();
-    _drawerAnimationLease?.release();
-    _drawerAnimationLease = null;
-    _isDrawerOpen.dispose();
     _currentEntryIndex.dispose();
     super.dispose();
   }
@@ -122,13 +100,97 @@ class _MainPageState extends State<MainPage> {
       value: _currentEntryIndex,
       child: Consumer<ValueNotifier<int>>(
         builder: (BuildContext context, value, Widget? child) {
-          final body = _buildSectionStack(context);
-          final drawerEntries = _buildDrawerEntries();
-          if (PlatformUtil.isTablet(context)) {
-            if (_isDrawerOpen.value) _isDrawerOpen.value = false;
-            return buildTabletLayout(context, body, drawerEntries);
-          }
-          return buildPhoneLayout(context, body, drawerEntries);
+          final index = value.value;
+          final useRail = MediaQuery.sizeOf(context).width >= 600;
+          final destinations = _entries;
+          final showNavigation = destinations.length > 1;
+          final settings = IconButton(
+            tooltip: L.of(context).settingsPageTitle,
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context).pushNamed('settings'),
+          );
+          return PopScope<Object?>(
+            canPop: index == 0,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop && index != 0) _selectSection(0);
+            },
+            child: Listener(
+              onPointerDown: (event) {
+                _pointerLeases[event.pointer] = _interactionCoordinator
+                    .beginInteraction('pointer.${event.pointer}');
+              },
+              onPointerUp: (event) =>
+                  _pointerLeases.remove(event.pointer)?.release(),
+              onPointerCancel: (event) =>
+                  _pointerLeases.remove(event.pointer)?.release(),
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _handleScrollNotification,
+                child: Scaffold(
+                  appBar: AppBar(
+                    automaticallyImplyLeading: false,
+                    title: Text(currentEntry.title(context)),
+                    actions: [
+                      if (_loadedSections.contains(index))
+                        ...currentEntry.appBarActions(context),
+                      if (!useRail || !showNavigation) settings,
+                    ],
+                  ),
+                  body: SafeArea(
+                    top: false,
+                    bottom: false,
+                    child: Row(
+                      children: [
+                        if (useRail && showNavigation)
+                          NavigationRail(
+                            scrollable: true,
+                            labelType: NavigationRailLabelType.all,
+                            trailingAtBottom: true,
+                            trailing: Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: settings,
+                            ),
+                            selectedIndex: index,
+                            onDestinationSelected: _selectSection,
+                            destinations: [
+                              for (final entry in destinations)
+                                NavigationRailDestination(
+                                  icon: KeyedSubtree(
+                                    key: ValueKey('destination_${entry.route}'),
+                                    child: entry.icon(context),
+                                  ),
+                                  label: Text(entry.navigationLabel(context)),
+                                ),
+                            ],
+                          ),
+                        Expanded(
+                          key: const ValueKey('section_content'),
+                          child: RepaintBoundary(
+                            child: _buildSectionStack(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  bottomNavigationBar: useRail || !showNavigation
+                      ? null
+                      : NavigationBar(
+                          height: 72,
+                          selectedIndex: index,
+                          onDestinationSelected: _selectSection,
+                          destinations: [
+                            for (final entry in destinations)
+                              NavigationDestination(
+                                key: ValueKey('destination_${entry.route}'),
+                                icon: entry.icon(context),
+                                label: entry.navigationLabel(context),
+                                tooltip: entry.title(context),
+                              ),
+                          ],
+                        ),
+                ),
+              ),
+            ),
+          );
         },
       ),
     );
@@ -165,141 +227,6 @@ class _MainPageState extends State<MainPage> {
     );
   }
 
-  Widget buildPhoneLayout(
-    BuildContext context,
-    Widget body,
-    List<DrawerNavigationEntry> drawerEntries,
-  ) {
-    return Listener(
-      onPointerDown: (event) {
-        _pointerLeases[event.pointer] = _interactionCoordinator
-            .beginInteraction('pointer.${event.pointer}');
-      },
-      onPointerUp: (event) => _pointerLeases.remove(event.pointer)?.release(),
-      onPointerCancel: (event) =>
-          _pointerLeases.remove(event.pointer)?.release(),
-      child: NotificationListener<ScrollNotification>(
-        onNotification: _handleScrollNotification,
-        child: ValueListenableBuilder<bool>(
-          valueListenable: _isDrawerOpen,
-          builder: (context, isDrawerOpen, child) => PopScope<Object?>(
-            canPop: !isDrawerOpen,
-            onPopInvokedWithResult: (didPop, _) {
-              if (!didPop && isDrawerOpen) {
-                _phoneScaffoldKey.currentState?.closeDrawer();
-              }
-            },
-            child: child!,
-          ),
-          child: Scaffold(
-            key: _phoneScaffoldKey,
-            onDrawerChanged: (isOpen) {
-              if (_isDrawerOpen.value == isOpen) {
-                return;
-              }
-              _isDrawerOpen.value = isOpen;
-              _trackDrawerAnimation();
-              if (!isOpen) {
-                _applyPendingDrawerNavigation();
-              }
-            },
-            appBar: AppBar(
-              backgroundColor: Colors.transparent,
-              actionsIconTheme: Theme.of(context).iconTheme,
-              elevation: 0,
-              iconTheme: Theme.of(context).iconTheme,
-              title: Text(currentEntry.title(context)),
-              actions: _loadedSections.contains(_currentEntryIndex.value)
-                  ? currentEntry.appBarActions(context)
-                  : const <Widget>[],
-              toolbarTextStyle: Theme.of(context).textTheme.bodyMedium,
-              titleTextStyle: Theme.of(context).textTheme.titleLarge,
-            ),
-            body: ValueListenableBuilder<bool>(
-              valueListenable: _isDrawerOpen,
-              child: body,
-              builder: (context, isDrawerOpen, child) {
-                return RepaintBoundary(
-                  child: TickerMode(
-                    enabled: !isDrawerOpen,
-                    child: child ?? const SizedBox.shrink(),
-                  ),
-                );
-              },
-            ),
-            drawer: RepaintBoundary(
-              child: MyNavigationDrawer(
-                selectedIndex: _currentEntryIndex.value,
-                onTap: _onNavigationTapped,
-                entries: drawerEntries,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget buildTabletLayout(
-    BuildContext context,
-    Widget body,
-    List<DrawerNavigationEntry> drawerEntries,
-  ) {
-    return Listener(
-      onPointerDown: (event) {
-        _pointerLeases[event.pointer] = _interactionCoordinator
-            .beginInteraction('pointer.${event.pointer}');
-      },
-      onPointerUp: (event) => _pointerLeases.remove(event.pointer)?.release(),
-      onPointerCancel: (event) =>
-          _pointerLeases.remove(event.pointer)?.release(),
-      child: NotificationListener<ScrollNotification>(
-        onNotification: _handleScrollNotification,
-        child: Scaffold(
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            actionsIconTheme: Theme.of(context).iconTheme,
-            elevation: 0,
-            iconTheme: Theme.of(context).iconTheme,
-            title: Text(currentEntry.title(context)),
-            actions: _loadedSections.contains(_currentEntryIndex.value)
-                ? currentEntry.appBarActions(context)
-                : const <Widget>[],
-            toolbarTextStyle: Theme.of(context).textTheme.bodyMedium,
-            titleTextStyle: Theme.of(context).textTheme.titleLarge,
-          ),
-          body: Row(
-            children: [
-              SizedBox(
-                height: double.infinity,
-                width: 250,
-                child: MyNavigationDrawer(
-                  selectedIndex: _currentEntryIndex.value,
-                  onTap: _onNavigationTapped,
-                  entries: drawerEntries,
-                  isInDrawer: false,
-                ),
-              ),
-              Container(color: Theme.of(context).dividerColor, width: 1),
-              Expanded(child: RepaintBoundary(child: body), flex: 3),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  List<DrawerNavigationEntry> _buildDrawerEntries() {
-    return <DrawerNavigationEntry>[
-      for (final entry in _entries)
-        DrawerNavigationEntry(
-          entry.icon(context),
-          entry.title(context),
-          entry.route,
-        ),
-    ];
-  }
-
   bool _handleScrollNotification(ScrollNotification notification) {
     final interactionId =
         'scroll.${identityHashCode(notification.context ?? notification.metrics)}';
@@ -315,63 +242,13 @@ class _MainPageState extends State<MainPage> {
     return false;
   }
 
-  void _trackDrawerAnimation() {
-    _drawerAnimationTimer?.cancel();
-    _drawerAnimationLease?.release();
-    final lease = _interactionCoordinator.beginInteraction('drawer.animation');
-    _drawerAnimationLease = lease;
-    _drawerAnimationTimer = Timer(_drawerCloseNavigationDelay, () {
-      lease.release();
-      if (identical(_drawerAnimationLease, lease)) {
-        _drawerAnimationLease = null;
-      }
-    });
-  }
-
-  void _onNavigationTapped(int index, bool fromDrawer) {
-    if (index < 0 || index >= _entries.length) return;
+  void _selectSection(int index) {
+    if (index == _currentEntryIndex.value && _loadedSections.contains(index))
+      return;
     PerformanceTelemetry.instance.markNavEvent(
-      name: "drawer.tab.${_entries[index].route}",
+      name: 'navigation.${_entries[index].route}',
     );
-
-    if (fromDrawer) {
-      _cancelPendingNavigation();
-      _pendingDrawerNavigationIndex = index;
-      return;
-    }
-
     _requestSectionActivation(index);
-  }
-
-  void _applyPendingDrawerNavigation() {
-    final pendingIndex = _pendingDrawerNavigationIndex;
-    _pendingDrawerNavigationIndex = null;
-    if (pendingIndex == null || pendingIndex == _currentEntryIndex.value) {
-      return;
-    }
-
-    _cancelPendingNavigation();
-    final generation = _pendingNavigationGeneration;
-    final preparation = _prepareSection(pendingIndex);
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || generation != _pendingNavigationGeneration) {
-        return;
-      }
-
-      _pendingNavigationTimer = Timer(_drawerCloseNavigationDelay, () {
-        if (!mounted || generation != _pendingNavigationGeneration) {
-          return;
-        }
-        unawaited(
-          _activateAfterPreparation(
-            pendingIndex,
-            preparation,
-            ++_activationGeneration,
-          ),
-        );
-      });
-    });
   }
 
   void _setCurrentEntryFromRoute(String? route) {
@@ -389,29 +266,10 @@ class _MainPageState extends State<MainPage> {
   void _requestSectionActivation(int index) {
     if (index < 0 || index >= _entries.length) return;
     _initialSectionLoadTimer?.cancel();
-    _cancelPendingNavigation(clearPendingIndex: true);
-    final generation = ++_activationGeneration;
-    final preparation = _prepareSection(index);
-    unawaited(_activateAfterPreparation(index, preparation, generation));
-  }
-
-  Future<void> _activateAfterPreparation(
-    int index,
-    Future<void> preparation,
-    int generation,
-  ) async {
-    // Preparation is opportunistic. It may complete before activation, or it
-    // may continue on the section-owned view model after the page is mounted.
-    // Navigation must never wait on a network-backed preparation future.
-    unawaited(preparation.catchError((_) {}));
-
-    if (!mounted || generation != _activationGeneration) return;
-    await _interactionCoordinator.waitForIdle();
-    if (!mounted || generation != _activationGeneration) return;
-
-    if (_loadedSections.add(index)) {
-      setState(() {});
-    }
+    // Navigation must never wait for network-backed preparation, or for a
+    // fling in the previous section to settle. Preparation itself stays idle.
+    unawaited(_prepareSection(index).catchError((_) {}));
+    if (_loadedSections.add(index)) setState(() {});
     _currentEntryIndex.value = index;
   }
 
@@ -444,15 +302,6 @@ class _MainPageState extends State<MainPage> {
       ),
     );
     return task.future;
-  }
-
-  void _cancelPendingNavigation({bool clearPendingIndex = false}) {
-    _pendingNavigationGeneration += 1;
-    _pendingNavigationTimer?.cancel();
-    _pendingNavigationTimer = null;
-    if (clearPendingIndex) {
-      _pendingDrawerNavigationIndex = null;
-    }
   }
 
   void _handleExternalRouteRequest() {

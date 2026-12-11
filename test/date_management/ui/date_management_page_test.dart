@@ -303,53 +303,67 @@ void main() {
     viewModel.dispose();
   });
 
-  testWidgets('uses lazy fixed-width DH-Mine rows for long data', (
-    WidgetTester tester,
-  ) async {
-    final entries = List<DateEntry>.generate(
-      100,
-      (index) => DateEntry(
-        description: 'DH-Mine date $index with a long description',
-        year: '2026',
-        comment: '',
-        databaseName: 'Termine_Horb_INF',
-        start: DateTime(2026, 8, 1, 8).add(Duration(days: index)),
-        end: DateTime(2026, 8, 1, 10).add(Duration(days: index)),
-        room: '',
-      ),
-    );
-    final viewModel = _buildViewModel(
-      useDhMineForDates: true,
-      raplaUrl: '',
-      dateEntries: entries,
-    );
+  testWidgets(
+    'DH-Mine filters are directly actionable and long date lists stay lazy',
+    (WidgetTester tester) async {
+      final entries = List<DateEntry>.generate(
+        100,
+        (index) => DateEntry(
+          description: 'DH-Mine date $index with a long description',
+          year: '2026',
+          comment: '',
+          databaseName: 'Termine_Horb_INF',
+          start: DateTime(2026, 8, 1, 8).add(Duration(days: index)),
+          end: DateTime(2026, 8, 1, 10).add(Duration(days: index)),
+          room: '',
+        ),
+      );
+      final viewModel = _buildViewModel(
+        useDhMineForDates: true,
+        raplaUrl: '',
+        dateEntries: entries,
+      );
 
-    await tester.pumpWidget(_wrapWithApp(viewModel));
-    await tester.pump(const Duration(milliseconds: 420));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(_wrapWithApp(viewModel));
+      await tester.pump(const Duration(milliseconds: 420));
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('dhmine_dates_list')), findsOneWidget);
-    expect(find.byType(DataTable), findsNothing);
-    expect(find.byType(SingleChildScrollView), findsNothing);
-    expect(find.text('DH-Mine date 99 with a long description'), findsNothing);
+      expect(find.byKey(const Key('dhmine_dates_list')), findsOneWidget);
+      expect(find.byType(DataTable), findsNothing);
+      expect(find.byType(DropdownButton<String>), findsNothing);
+      expect(find.byType(FilterChip), findsNWidgets(2));
+      await tester.tap(find.widgetWithText(FilterChip, 'Show passed'));
+      await tester.pumpAndSettle();
+      expect(viewModel.showPassedDates, isTrue);
+      expect(
+        tester
+            .widget<Text>(find.text('DH-Mine date 0 with a long description'))
+            .maxLines,
+        isNull,
+      );
+      expect(
+        find.text('DH-Mine date 99 with a long description'),
+        findsNothing,
+      );
 
-    await tester.scrollUntilVisible(
-      find.text('DH-Mine date 99 with a long description'),
-      500,
-      scrollable: find.descendant(
-        of: find.byKey(const Key('dhmine_dates_list')),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    expect(
-      find.text('DH-Mine date 99 with a long description'),
-      findsOneWidget,
-    );
+      await tester.scrollUntilVisible(
+        find.text('DH-Mine date 99 with a long description'),
+        500,
+        scrollable: find.descendant(
+          of: find.byKey(const Key('dhmine_dates_list')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(
+        find.text('DH-Mine date 99 with a long description'),
+        findsOneWidget,
+      );
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    viewModel.dispose();
-  });
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      viewModel.dispose();
+    },
+  );
 
   testWidgets(
     'keeps loading indicator through the loading-to-content transition',

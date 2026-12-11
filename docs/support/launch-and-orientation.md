@@ -12,8 +12,9 @@ The app no longer uses a custom splash screen. Orientation is adaptive: phones a
 - Phone-sized displays are portrait-only because landscape leaves too little usable app space.
 - Tablet and large-screen displays support normal portrait and landscape behavior.
 - The app bases the orientation policy on the real Flutter display size, not the possibly letterboxed `MediaQuery` size.
-- Tablet layout uses the navigation drawer alongside content.
-- Phone layout uses the standard app bar and drawer.
+- Windows 600dp wide or wider show a navigation rail beside the content, with Settings at the bottom of the rail.
+- Narrower windows show a bottom navigation bar, with Settings in the app bar.
+- Android Back from any other section returns to Schedule before it leaves the app.
 
 ## Troubleshooting
 - If the app shows a blank screen longer than expected, check startup logs for blocking work during initialization.

@@ -77,6 +77,8 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
   static const MethodChannel _navigationChannel = MethodChannel(
     'com.fariszr.dualmate/navigation',
   );
+  static const _themeChannel = MethodChannel('com.fariszr.dualmate/theme');
+  Color? _systemAccent;
   String? _pendingRoute;
   PerformanceTelemetryTask? _startupTask;
   bool _perfOverlayLoaded = false;
@@ -89,6 +91,7 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
     );
     WidgetsBinding.instance.addObserver(this);
     _navigationChannel.setMethodCallHandler(_handleNavigationCall);
+    unawaited(_refreshSystemAccent());
     _fetchLaunchRoute();
     _fetchLaunchPayload();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -119,6 +122,7 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     unawaited(_setAppAttended(_isAttendedState(state)));
     if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshSystemAccent());
       _fetchLaunchRoute();
       _fetchLaunchPayload();
       final container = KiwiContainer();
@@ -143,6 +147,19 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
   @override
   void didChangePlatformBrightness() {
     _rootViewModel?.refreshSystemTheme();
+  }
+
+  Future<void> _refreshSystemAccent() async {
+    try {
+      final argb = await _themeChannel.invokeMethod<int>('getSystemAccent');
+      final accent = argb == null ? null : Color(argb);
+      if (mounted && accent != _systemAccent)
+        setState(() => _systemAccent = accent);
+    } on MissingPluginException {
+      // No Android host in widget tests.
+    } on PlatformException {
+      // Keep the existing palette if a device cannot supply an accent.
+    }
   }
 
   Future<void> _fetchLaunchRoute() async {
@@ -436,7 +453,10 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
               return ValueListenableBuilder<bool>(
                 valueListenable: PerformanceOverlayController.enabled,
                 builder: (context, perfEnabled, _) => MaterialApp(
-                  theme: ColorPalettes.buildTheme(model.appTheme),
+                  theme: ColorPalettes.buildTheme(
+                    model.appTheme,
+                    systemAccent: _systemAccent,
+                  ),
                   showPerformanceOverlay: perfEnabled,
                   initialRoute: model.isOnboarding
                       ? "onboarding"

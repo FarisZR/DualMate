@@ -4,6 +4,48 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'system accent customizes both modes without changing the timetable canvas',
+    () {
+      for (final mode in [AppTheme.Light, AppTheme.Dark]) {
+        final standard = ColorPalettes.buildTheme(mode);
+        final custom = ColorPalettes.buildTheme(
+          mode,
+          systemAccent: const Color(0xff14629f),
+        );
+        expect(custom.colorScheme.primary, isNot(standard.colorScheme.primary));
+        expect(
+          custom.scaffoldBackgroundColor,
+          standard.scaffoldBackgroundColor,
+        );
+        expect(custom.brightness, standard.brightness);
+      }
+    },
+  );
+
+  for (final mode in [AppTheme.Light, AppTheme.Dark]) {
+    test('Material surfaces and selected controls are distinct in $mode', () {
+      final theme = ColorPalettes.buildTheme(mode);
+      final colors = theme.colorScheme;
+      expect(colors.surfaceContainer, isNot(colors.surface));
+      expect(colors.primaryContainer, isNot(colors.primary));
+      for (final (foreground, background) in [
+        (colors.primary, colors.surface),
+        (colors.onPrimaryContainer, colors.primaryContainer),
+        (colors.onSurfaceVariant, colors.surfaceContainer),
+      ]) {
+        final values = [
+          foreground.computeLuminance(),
+          background.computeLuminance(),
+        ]..sort();
+        expect(
+          (values.last + .05) / (values.first + .05),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+    });
+  }
+
   testWidgets('uses subdued divider colors throughout light and dark themes', (
     tester,
   ) async {
