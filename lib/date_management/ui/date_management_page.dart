@@ -542,16 +542,15 @@ class _DateManagementPageState extends State<DateManagementPage> {
     BuildContext context,
     ImportantEvent event,
   ) {
-    showModalBottomSheet(
-      useRootNavigator: true,
-      context: context,
-      isScrollControlled: true,
-      clipBehavior: Clip.antiAlias,
-      builder: (context) => ScheduleEntryDetailBottomSheet(
-        scheduleEntry: event.toScheduleEntry(),
-      ),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28.0)),
+    final sourceProvider = Provider.of<DateManagementViewModel>(
+      context,
+      listen: false,
+    ).timetableSourceProvider;
+    unawaited(
+      showScheduleEntryDetailSheet(
+        context,
+        entry: event.toScheduleEntry(),
+        sourceProvider: sourceProvider,
       ),
     );
   }

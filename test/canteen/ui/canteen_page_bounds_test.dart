@@ -137,7 +137,7 @@ void main() {
   );
 
   testWidgets(
-    'dietary choices remain reachable when labels exceed the phone width',
+    'dietary filter chips toggle on and off without an All chip',
     (tester) async {
       tester.view.physicalSize = const Size(411, 914);
       tester.view.devicePixelRatio = 1;
@@ -149,14 +149,21 @@ void main() {
       });
       await tester.pumpWidget(_wrapWithApp(model));
       await _pumpFor(tester, const Duration(milliseconds: 900));
-      final chips = find.byType(ChoiceChip);
-      expect(chips, findsNWidgets(CanteenFilter.values.length));
+      final chips = find.byType(FilterChip);
+      expect(chips, findsNWidgets(CanteenFilter.values.length - 1));
+      expect(find.widgetWithText(FilterChip, 'All'), findsNothing);
       await tester.ensureVisible(chips.last);
       await tester.pumpAndSettle();
       expect(tester.getRect(chips.last).right, lessThanOrEqualTo(411));
       await tester.tap(chips.last);
       await tester.pumpAndSettle();
       expect(model.filter, CanteenFilter.vegan);
+      await tester.tap(find.widgetWithText(FilterChip, 'Vegetarian'));
+      await tester.pumpAndSettle();
+      expect(model.filter, CanteenFilter.vegetarian);
+      await tester.tap(find.widgetWithText(FilterChip, 'Vegetarian'));
+      await tester.pumpAndSettle();
+      expect(model.filter, CanteenFilter.all);
     },
   );
 
@@ -177,7 +184,7 @@ void main() {
     await _pumpFor(tester, const Duration(milliseconds: 900));
     expect(find.text(_mealNameFor(_testToday)), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Vegan'));
+    await tester.tap(find.widgetWithText(FilterChip, 'Vegan'));
     expect(model.filter, CanteenFilter.vegan);
     await _pumpFor(tester, const Duration(milliseconds: 600));
 

@@ -1,5 +1,11 @@
+import 'dart:async';
+import 'dart:developer' as developer;
+
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/common/util/date_utils.dart';
+import 'package:dualmate/native/widget/widget_helper.dart';
+import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/reminders/class_reminder.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
@@ -8,6 +14,155 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:kiwi/kiwi.dart';
+
+Future<bool?> showScheduleEntryDetailSheet(
+  BuildContext context, {
+  required ScheduleEntry entry,
+  required ScheduleSourceProvider sourceProvider,
+  ClassReminderController? reminderController,
+}) => showModalBottomSheet<bool>(
+  useRootNavigator: true,
+  context: context,
+  isScrollControlled: true,
+  clipBehavior: Clip.antiAlias,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(28.0)),
+  ),
+  builder: (_) => ScheduleEntryDetailBottomSheet(
+    scheduleEntry: entry,
+    reminderController: reminderController,
+    onHideClass: () => _setEntryHidden(
+      context,
+      entry,
+      sourceProvider: sourceProvider,
+      reminderController: reminderController,
+      hidden: true,
+    ),
+  ),
+);
+
+ScaffoldFeatureController<SnackBar, SnackBarClosedReason>
+showScheduleUndoSnackBar(
+  BuildContext context,
+  String message,
+  VoidCallback onUndo, {
+  double? width,
+  Duration duration = const Duration(seconds: 4),
+}) {
+  final theme = Theme.of(context);
+  final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+  return messenger.showSnackBar(
+    SnackBar(
+      behavior: SnackBarBehavior.floating,
+      width: width,
+      duration: duration,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      content: Text(message),
+      action: SnackBarAction(
+        label: L.of(context).scheduleEntryDetailUndo,
+        textColor: theme.brightness == Brightness.dark
+            ? theme.colorScheme.onSurface
+            : ColorPalettes.main[700],
+        onPressed: onUndo,
+      ),
+    ),
+  );
+}
+
+void syncScheduleSideEffects({
+  ClassReminderController? reminderController,
+  bool widgets = true,
+  bool reminders = true,
+}) {
+  final container = KiwiContainer();
+  if (widgets && container.isRegistered<WidgetHelper>()) {
+    unawaited(
+      _sync('widgets', () => container.resolve<WidgetHelper>().requestWidgetRefresh()),
+    );
+  }
+  if (!reminders) return;
+  final controller =
+      reminderController ??
+      (container.isRegistered<ClassReminderController>()
+          ? container.resolve<ClassReminderController>()
+          : null);
+  if (controller == null) return;
+  unawaited(
+    _sync('reminders', () async {
+      await controller.waitForSourceChange();
+      await controller.reconcileUpcoming(waitForCompletion: true);
+    }),
+  );
+}
+
+Future<bool> _setEntryHidden(
+  BuildContext context,
+  ScheduleEntry entry, {
+  required ScheduleSourceProvider sourceProvider,
+  ClassReminderController? reminderController,
+  required bool hidden,
+}) async {
+  try {
+    if (!await sourceProvider.setModuleIncluded(entry, !hidden)) return false;
+  } catch (error, trace) {
+    developer.log(
+      'Failed to update module visibility',
+      name: 'schedule_entry_detail_bottom_sheet',
+      error: error,
+      stackTrace: trace,
+    );
+    if (!hidden && context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(L.of(context).timetableSaveError)));
+    }
+    return false;
+  }
+
+  syncScheduleSideEffects(
+    reminderController: reminderController,
+    reminders: !hidden || !context.mounted,
+  );
+  if (hidden && context.mounted) {
+    final controller = showScheduleUndoSnackBar(
+      context,
+      L.of(context).scheduleEntryDetailClassHidden.replaceAll('{className}', entry.title),
+      () => unawaited(
+        _setEntryHidden(
+          context,
+          entry,
+          sourceProvider: sourceProvider,
+          reminderController: reminderController,
+          hidden: false,
+        ),
+      ),
+    );
+    unawaited(
+      controller.closed.then((reason) {
+        if (reason != SnackBarClosedReason.action) {
+          syncScheduleSideEffects(
+            reminderController: reminderController,
+            widgets: false,
+          );
+        }
+      }),
+    );
+  }
+  return true;
+}
+
+Future<void> _sync(String target, Future<void> Function() action) async {
+  try {
+    await action();
+  } catch (error, trace) {
+    developer.log(
+      'Failed to sync $target after visibility change',
+      name: 'schedule_entry_detail_bottom_sheet',
+      error: error,
+      stackTrace: trace,
+    );
+  }
+}
 
 /// Expandable detail sheet for a schedule entry.
 ///

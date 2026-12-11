@@ -3,11 +3,9 @@ import 'dart:math';
 import 'dart:developer' as developer;
 
 import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/common/ui/widgets/error_display.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
-import 'package:dualmate/native/widget/widget_helper.dart';
 import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
@@ -251,131 +249,11 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     BuildContext context,
     ScheduleEntry entry,
   ) async {
-    await showModalBottomSheet<bool>(
-      useRootNavigator: true,
-      context: context,
-      isScrollControlled: true,
-      clipBehavior: Clip.antiAlias,
-      builder: (_) => ScheduleEntryDetailBottomSheet(
-        scheduleEntry: entry,
-        onHideClass: () => _setClassHidden(entry, hidden: true),
-      ),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28.0)),
-      ),
-    );
-  }
-
-  Future<bool> _setClassHidden(
-    ScheduleEntry entry, {
-    required bool hidden,
-  }) async {
-    try {
-      final changed = await viewModel.scheduleSourceProvider.setModuleIncluded(
-        entry,
-        !hidden,
-      );
-      if (!changed) return false;
-    } catch (error, trace) {
-      developer.log(
-        'Failed to update module visibility',
-        name: 'weekly_schedule_page',
-        error: error,
-        stackTrace: trace,
-      );
-      if (!hidden && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(L.of(context).timetableSaveError)),
-        );
-      }
-      return false;
-    }
-
-    _requestWidgetRefresh();
-    if (hidden && mounted) {
-      _showClassHiddenSnackBar(entry);
-    } else {
-      unawaited(_reconcileRemindersAfterVisibilityChange());
-    }
-    return true;
-  }
-
-  void _requestWidgetRefresh() {
-    unawaited(
-      _runVisibilitySync('widgets', () async {
-        final container = KiwiContainer();
-        if (container.isRegistered<WidgetHelper>()) {
-          await container.resolve<WidgetHelper>().requestWidgetRefresh();
-        }
-      }),
-    );
-  }
-
-  Future<void> _reconcileRemindersAfterVisibilityChange() =>
-      _runVisibilitySync('reminders', () async {
-        final reminders = _reminderController;
-        if (reminders == null) return;
-        await reminders.waitForSourceChange();
-        await reminders.reconcileUpcoming(waitForCompletion: true);
-      });
-
-  Future<void> _runVisibilitySync(
-    String target,
-    Future<void> Function() action,
-  ) async {
-    try {
-      await action();
-    } catch (error, trace) {
-      developer.log(
-        'Failed to sync $target after visibility change',
-        name: 'weekly_schedule_page',
-        error: error,
-        stackTrace: trace,
-      );
-    }
-  }
-
-  ScaffoldFeatureController<SnackBar, SnackBarClosedReason> _showUndoSnackBar(
-    String message,
-    VoidCallback onUndo, {
-    double? width,
-    Duration duration = const Duration(seconds: 4),
-  }) {
-    final theme = Theme.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    return messenger.showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        width: width,
-        duration: duration,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        content: Text(message),
-        action: SnackBarAction(
-          label: L.of(context).scheduleEntryDetailUndo,
-          textColor: theme.brightness == Brightness.dark
-              ? theme.colorScheme.onSurface
-              : ColorPalettes.main[700],
-          onPressed: onUndo,
-        ),
-      ),
-    );
-  }
-
-  void _showClassHiddenSnackBar(ScheduleEntry entry) {
-    final controller = _showUndoSnackBar(
-      L.of(context).scheduleEntryDetailClassHidden.replaceAll(
-        '{className}',
-        entry.title,
-      ),
-      () => unawaited(_setClassHidden(entry, hidden: false)),
-    );
-    unawaited(
-      controller.closed.then((reason) {
-        if (reason != SnackBarClosedReason.action) {
-          unawaited(_reconcileRemindersAfterVisibilityChange());
-        }
-      }),
+    await showScheduleEntryDetailSheet(
+      context,
+      entry: entry,
+      sourceProvider: viewModel.scheduleSourceProvider,
+      reminderController: _reminderController,
     );
   }
 
@@ -393,7 +271,8 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
             '{count}',
             '${renames.length}',
           );
-    _showUndoSnackBar(
+    showScheduleUndoSnackBar(
+      context,
       message,
       () => unawaited(
         _runRenameAction(
@@ -415,8 +294,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     try {
       await action();
       if (sync) {
-        _requestWidgetRefresh();
-        unawaited(_reconcileRemindersAfterVisibilityChange());
+        syncScheduleSideEffects(reminderController: _reminderController);
       }
     } catch (error, trace) {
       developer.log(

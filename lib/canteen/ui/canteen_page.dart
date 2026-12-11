@@ -292,6 +292,12 @@ class _CanteenDayStripState extends State<_CanteenDayStrip> {
 }
 
 class _CanteenFilterBar extends StatelessWidget {
+  static const _filters = [
+    CanteenFilter.noPork,
+    CanteenFilter.vegetarian,
+    CanteenFilter.vegan,
+  ];
+
   const _CanteenFilterBar();
 
   @override
@@ -309,19 +315,19 @@ class _CanteenFilterBar extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Row(
               children: [
-                for (final filter in CanteenFilter.values) ...[
-                  if (filter != CanteenFilter.all) const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: Text(switch (filter) {
-                      CanteenFilter.all => l.canteenFilterAll,
+                for (var i = 0; i < _filters.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  FilterChip(
+                    label: Text(switch (_filters[i]) {
                       CanteenFilter.noPork => l.canteenFilterNoPork,
                       CanteenFilter.vegetarian => l.canteenFilterVegetarian,
                       CanteenFilter.vegan => l.canteenFilterVegan,
+                      CanteenFilter.all => l.canteenFilterAll,
                     }),
-                    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                    shape: const StadiumBorder(),
-                    selected: model.filter == filter,
-                    onSelected: (_) => model.setFilter(filter),
+                    selected: model.filter == _filters[i],
+                    onSelected: (selected) => model.setFilter(
+                      selected ? _filters[i] : CanteenFilter.all,
+                    ),
                   ),
                 ],
               ],

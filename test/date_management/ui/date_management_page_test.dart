@@ -89,6 +89,52 @@ void main() {
     viewModel.dispose();
   });
 
+  testWidgets('hides a Rapla event from its detail sheet with undo', (
+    WidgetTester tester,
+  ) async {
+    final viewModel = _buildViewModel(
+      useDhMineForDates: false,
+      raplaUrl: 'https://rapla.dhbw-stuttgart.de/rapla?key=abc',
+      importantEvents: _sampleEvents(),
+    );
+
+    await tester.pumpWidget(_wrapWithApp(viewModel));
+    await tester.pump(const Duration(milliseconds: 420));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Exam A'), findsOneWidget);
+    await tester.tap(find.text('Exam A'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ScheduleEntryDetailBottomSheet), findsOneWidget);
+    final hideButton = find.byKey(const ValueKey('hide-class-button'));
+    expect(hideButton, findsOneWidget);
+
+    await tester.tap(hideButton);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ScheduleEntryDetailBottomSheet), findsNothing);
+    expect(
+      viewModel.timetableSourceProvider.timetables.single.includes('Exam A'),
+      isFalse,
+    );
+    expect(find.text('Exam A'), findsNothing);
+    expect(find.text('Undo'), findsOneWidget);
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+
+    expect(
+      viewModel.timetableSourceProvider.timetables.single.includes('Exam A'),
+      isTrue,
+    );
+    expect(find.text('Exam A'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    viewModel.dispose();
+  });
+
   testWidgets('pull to refresh triggers updateDates in rapla mode', (
     WidgetTester tester,
   ) async {
@@ -642,15 +688,16 @@ class _FakeDateEntryRepository extends DateEntryRepository {
 }
 
 class _FakeRaplaImportantEventsProvider extends RaplaImportantEventsProvider {
+  final ScheduleSourceProvider _sources;
   final List<ImportantEvent> _events;
   final Future<void>? _loading;
 
   _FakeRaplaImportantEventsProvider(
     PreferencesProvider preferencesProvider,
-    ScheduleSourceProvider sources,
+    this._sources,
     this._events,
     this._loading,
-  ) : super(_FakeScheduleProvider(preferencesProvider, sources), sources);
+  ) : super(_FakeScheduleProvider(preferencesProvider, _sources), _sources);
 
   @override
   Future<List<ImportantEvent>> getCachedImportantEvents(
@@ -660,7 +707,15 @@ class _FakeRaplaImportantEventsProvider extends RaplaImportantEventsProvider {
     if (_loading != null) {
       await _loading;
     }
-    return _events;
+    final timetables = _sources.timetables;
+    if (timetables.isEmpty) return _events;
+    return _events.where((event) {
+      final target = timetables.firstWhere(
+        (source) => source.id == event.sourceIdentity,
+        orElse: () => timetables.first,
+      );
+      return target.includes(event.title);
+    }).toList();
   }
 
   @override
