@@ -28,6 +28,12 @@ hidden until the selection changed.
   destination selected.
 - Schedule and Canteen own a single contextual `AppBar` (forwarding shared
   actions via `MainBarScope`) to avoid stacked duplicate headers.
+  Keep Dualis and Dates titles and actions inside each cached destination's
+  [fade through](https://pub.dev/documentation/animations/latest/animations/FadeThroughTransition-class.html)
+  so they transition with the content. The navigation bar or rail stays in
+  place. Give each section its own scroll observer for app bar elevation.
+- Use `inversePrimary` for the timetable error snackbar's browser action so
+  it matches Retry against the inverted surface in both themes.
 - Redesign the weekly schedule on an edge-to-edge `surfaceContainerLow` canvas
   with `8dp`-rounded `surfaceContainerLowest` hour cells separated by `2dp`
   gaps, aligned flush with event blocks, centered day headers with a circular

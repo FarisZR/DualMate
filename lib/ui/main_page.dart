@@ -65,7 +65,14 @@ class _MainPageState extends State<MainPage>
   final Set<String> _activeScrollInteractions = <String>{};
   List<NavigationEntry> get _entries => widget.entries ?? navigationEntries;
 
-  NavigationEntry get currentEntry => _entries[_currentEntryIndex.value];
+  bool _showRail(BuildContext context) =>
+      _entries.length > 1 && MediaQuery.sizeOf(context).width >= 600;
+
+  Widget _settingsButton(BuildContext context) => IconButton(
+    tooltip: L.of(context).settingsPageTitle,
+    icon: const Icon(Icons.settings_outlined),
+    onPressed: () => Navigator.of(context).pushNamed('settings'),
+  );
 
   @override
   void initState() {
@@ -127,33 +134,8 @@ class _MainPageState extends State<MainPage>
       child: Consumer<ValueNotifier<int>>(
         builder: (BuildContext context, value, Widget? child) {
           final index = value.value;
-          final useRail = MediaQuery.sizeOf(context).width >= 600;
           final destinations = _entries;
-          final showNavigation = destinations.length > 1;
-          final settings = IconButton(
-            tooltip: L.of(context).settingsPageTitle,
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.of(context).pushNamed('settings'),
-          );
-          final showRail = useRail && showNavigation;
-          final sectionOwnsAppBar =
-              currentEntry.ownsAppBar && _loadedSections.contains(index);
-          final trailingActions = [
-            if (_loadedSections.contains(index))
-              ...currentEntry.appBarActions(context),
-            if (!showRail) settings,
-          ];
-          AppBar buildSectionAppBar({bool primary = true}) => AppBar(
-            key: ValueKey<int>(index),
-            automaticallyImplyLeading: false,
-            primary: primary,
-            notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
-            title: Text(
-              currentEntry.title(context),
-              style: sectionTitleStyle(context),
-            ),
-            actions: trailingActions,
-          );
+          final showRail = _showRail(context);
           return PopScope<Object?>(
             canPop: index == 0,
             onPopInvokedWithResult: (didPop, _) {
@@ -171,9 +153,6 @@ class _MainPageState extends State<MainPage>
               child: NotificationListener<ScrollNotification>(
                 onNotification: _handleScrollNotification,
                 child: Scaffold(
-                  appBar: showRail || sectionOwnsAppBar
-                      ? null
-                      : buildSectionAppBar(),
                   body: SafeArea(
                     top: false,
                     bottom: false,
@@ -190,7 +169,7 @@ class _MainPageState extends State<MainPage>
                               trailingAtBottom: true,
                               trailing: Padding(
                                 padding: const EdgeInsets.only(bottom: 12),
-                                child: settings,
+                                child: _settingsButton(context),
                               ),
                               selectedIndex: index,
                               onDestinationSelected: (i) =>
@@ -217,29 +196,12 @@ class _MainPageState extends State<MainPage>
                           ),
                         Expanded(
                           key: const ValueKey('section_content'),
-                          child: ScrollNotificationObserver(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (showRail && !sectionOwnsAppBar)
-                                  buildSectionAppBar(),
-                                Expanded(
-                                  key: const ValueKey('section_stack_slot'),
-                                  child: MainBarScope(
-                                    actions: trailingActions,
-                                    child: RepaintBoundary(
-                                      child: _buildSectionStack(context),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                          child: RepaintBoundary(child: _buildSectionStack()),
                         ),
                       ],
                     ),
                   ),
-                  bottomNavigationBar: useRail || !showNavigation
+                  bottomNavigationBar: showRail || destinations.length < 2
                       ? null
                       : NavigationBar(
                           height: 72,
@@ -266,7 +228,7 @@ class _MainPageState extends State<MainPage>
     );
   }
 
-  Widget _buildSectionStack(BuildContext context) {
+  Widget _buildSectionStack() {
     if (!_loadedSections.contains(_currentEntryIndex.value)) {
       return const Center(
         child: ExpressiveLoadingIndicator(
@@ -300,7 +262,7 @@ class _MainPageState extends State<MainPage>
                   fillColor: Colors.transparent,
                   child: TickerMode(
                     enabled: active,
-                    child: _buildSection(context, index),
+                    child: _buildSection(index),
                   ),
                 ),
               ),
@@ -311,18 +273,49 @@ class _MainPageState extends State<MainPage>
     );
   }
 
-  Widget _buildSection(BuildContext context, int index) {
-    return _sectionCache.putIfAbsent(
-      index,
-      () => KeyedSubtree(
-        key: ValueKey<String>("main_section_${_entries[index].route}"),
-        child: _entries[index].ownsAppBar
-            ? ScrollNotificationObserver(
-                child: Builder(builder: _entries[index].activate),
-              )
-            : Builder(builder: _entries[index].activate),
-      ),
-    );
+  Widget _buildSection(int index) {
+    return _sectionCache.putIfAbsent(index, () {
+      final entry = _entries[index];
+      final page = KeyedSubtree(
+        key: ValueKey<String>('main_section_${entry.route}'),
+        child: Builder(builder: entry.activate),
+      );
+      // Keep the title, actions and scroll elevation with their own page.
+      return ScrollNotificationObserver(
+        child: Builder(
+          builder: (context) {
+            final actions = [
+              ...entry.appBarActions(context),
+              if (!_showRail(context)) _settingsButton(context),
+            ];
+            if (entry.ownsAppBar) {
+              return MainBarScope(actions: actions, child: page);
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppBar(
+                  automaticallyImplyLeading: false,
+                  notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+                  title: Text(
+                    entry.title(context),
+                    style: sectionTitleStyle(context),
+                  ),
+                  actions: actions,
+                ),
+                Expanded(
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    child: page,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    });
   }
 
   bool _handleScrollNotification(ScrollNotification notification) {

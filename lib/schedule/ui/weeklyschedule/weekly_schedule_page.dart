@@ -142,6 +142,9 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.inversePrimary,
+                  ),
                   child: Text(strings.scheduleQueryFailedOpenInBrowser),
                   onPressed: () {
                     if (!mounted || viewModel.currentDateStart != weekStart) {

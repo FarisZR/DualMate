@@ -47,6 +47,19 @@ void main() {
         find.byType(FadeThroughTransition).last,
       );
       expect(incoming.animation.value, inExclusiveRange(0, 1));
+      for (final route in ['schedule', 'heavy']) {
+        final transition = find.ancestor(
+          of: find.byKey(ValueKey('main_section_$route')),
+          matching: find.byType(FadeThroughTransition),
+        );
+        expect(
+          find.descendant(
+            of: transition,
+            matching: find.widgetWithText(AppBar, route),
+          ),
+          findsOneWidget,
+        );
+      }
       bool ticking(String route) => TickerMode.valuesOf(
         tester.element(
           find.byKey(ValueKey('main_section_$route'), skipOffstage: false),
