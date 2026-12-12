@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:dualmate/common/logging/performance_telemetry.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
 import 'package:dualmate/schedule/ui/viewmodels/schedule_view_model.dart';
@@ -7,9 +9,9 @@ import 'package:dualmate/schedule/ui/viewmodels/weekly_schedule_view_model.dart'
 import 'package:dualmate/schedule/ui/weeklyschedule/weekly_schedule_page.dart';
 import 'package:dualmate/schedule/ui/widgets/class_reminder_paused_notice.dart';
 import 'package:dualmate/schedule/ui/widgets/schedule_empty_state.dart';
-import 'package:dualmate/schedule/ui/widgets/schedule_empty_state_placeholder.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
+import 'package:dualmate/ui/main_page.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:provider/provider.dart';
 
@@ -80,27 +82,22 @@ class _SchedulePageState extends State<SchedulePage> {
           final hasScheduleLoadFailure =
               weeklyViewModel.updateFailed || weeklyViewModel.initializeFailed;
 
-          if (!viewModel.didSetupProperly) {
-            final setupPending =
-                viewModel.isInitializingScheduleSource ||
-                !viewModel.didAttemptSetup;
-            if (!setupPending) {
-              return ScheduleEmptyState(
+          final setupPending =
+              viewModel.isInitializingScheduleSource ||
+              !viewModel.didAttemptSetup;
+          if (!viewModel.didSetupProperly && !setupPending) {
+            return _withTitleBar(
+              context,
+              ScheduleEmptyState(
                 unusableTimetable: viewModel.hasUnusableTimetable,
-              );
-            }
-            if (!hasCachedSchedule) {
-              return Padding(
-                padding: const EdgeInsets.all(32),
-                child: ScheduleEmptyStatePlaceholder(),
-              );
-            }
+              ),
+            );
           }
-
-          if (!hasCachedSchedule && !hasScheduleLoadFailure) {
-            return Padding(
-              padding: const EdgeInsets.all(32),
-              child: ScheduleEmptyStatePlaceholder(),
+          if (!hasCachedSchedule &&
+              (!viewModel.didSetupProperly || !hasScheduleLoadFailure)) {
+            return _withTitleBar(
+              context,
+              const Center(child: ExpressiveLoadingIndicator()),
             );
           }
 
@@ -109,6 +106,25 @@ class _SchedulePageState extends State<SchedulePage> {
           return _withReminderState(weeklyPage);
         },
       ),
+    );
+  }
+
+  Widget _withTitleBar(BuildContext context, Widget child) {
+    final bar = MainBarScope.maybeOf(context);
+    if (bar == null) return child;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppBar(
+          automaticallyImplyLeading: false,
+          title: Text(
+            L.of(context).screenScheduleTitle,
+            style: sectionTitleStyle(context),
+          ),
+          actions: bar.actions,
+        ),
+        Expanded(child: child),
+      ],
     );
   }
 
@@ -196,15 +212,9 @@ class _SchedulePageState extends State<SchedulePage> {
         return;
       }
       _weeklyInitTimer = null;
-      SchedulerBinding.instance.scheduleTask<void>(
-        () async {
-          if (!mounted || !_isScheduleSectionVisible) return;
-          _weeklyInitializationStarted = true;
-          await weeklyScheduleViewModel.initialize();
-        },
-        Priority.idle,
-        debugLabel: 'schedule.weeklyInit',
-      );
+      // A looping loading indicator can keep the scheduler busy indefinitely.
+      _weeklyInitializationStarted = true;
+      unawaited(weeklyScheduleViewModel.initialize());
     });
   }
 }
@@ -225,59 +235,39 @@ class ClassReminderPauseAwareContent extends StatelessWidget {
       animation: controller,
       child: child,
       builder: (context, schedule) {
-        final remindersPaused = controller.remindersPaused;
-        final showMissedReminder =
-            !remindersPaused && controller.hasLikelyMissedReminder;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ClipRect(
-              child: AnimatedAlign(
+        final Widget? notice;
+        if (controller.remindersPaused) {
+          notice = ClassReminderPausedNotice(
+            onFixPermissions: controller.openReliablePermissionSettings,
+          );
+        } else if (controller.hasLikelyMissedReminder) {
+          notice = ClassReminderLikelyMissedNotice(
+            onOpenBatterySettings:
+                controller.openBatterySettingsForMissedReminder,
+            onDismiss: controller.dismissLikelyMissedReminder,
+          );
+        } else {
+          notice = null;
+        }
+        return SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AnimatedSize(
                 duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOutCubic,
                 alignment: Alignment.topCenter,
-                heightFactor: remindersPaused ? 1 : 0,
-                child: IgnorePointer(
-                  ignoring: !remindersPaused,
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 120),
-                    opacity: remindersPaused ? 1 : 0,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: ClassReminderPausedNotice(
-                        onFixPermissions:
-                            controller.openReliablePermissionSettings,
+                child: notice == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: notice,
                       ),
-                    ),
-                  ),
-                ),
               ),
-            ),
-            ClipRect(
-              child: AnimatedAlign(
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.topCenter,
-                heightFactor: showMissedReminder ? 1 : 0,
-                child: IgnorePointer(
-                  ignoring: !showMissedReminder,
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 120),
-                    opacity: showMissedReminder ? 1 : 0,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: ClassReminderLikelyMissedNotice(
-                        onOpenBatterySettings:
-                            controller.openBatterySettingsForMissedReminder,
-                        onDismiss: controller.dismissLikelyMissedReminder,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Expanded(child: schedule!),
-          ],
+              Expanded(child: schedule!),
+            ],
+          ),
         );
       },
     );

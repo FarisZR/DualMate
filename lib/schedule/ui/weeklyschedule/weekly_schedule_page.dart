@@ -3,11 +3,10 @@ import 'dart:math';
 import 'dart:developer' as developer;
 
 import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/ui/colors.dart';
+import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:dualmate/common/ui/widgets/error_display.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
-import 'package:dualmate/native/widget/widget_helper.dart';
 import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
@@ -17,6 +16,7 @@ import 'package:dualmate/schedule/ui/weeklyschedule/schedule_entry_detail_bottom
 import 'package:dualmate/schedule/ui/weeklyschedule/timetable_rename_review_sheet.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_render_data.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_widget.dart';
+import 'package:dualmate/ui/main_page.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -202,14 +202,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     _didBindViewModel = true;
   }
 
-  void _previousWeek() {
-    unawaited(_animateToPage(_currentPageIndex - 1));
-  }
-
-  void _nextWeek() {
-    unawaited(_animateToPage(_currentPageIndex + 1));
-  }
-
   void _goToToday() {
     if (!_pagerInitialized) {
       _ensurePagerInitialized();
@@ -258,131 +250,11 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     BuildContext context,
     ScheduleEntry entry,
   ) async {
-    await showModalBottomSheet<bool>(
-      useRootNavigator: true,
-      context: context,
-      isScrollControlled: true,
-      clipBehavior: Clip.antiAlias,
-      builder: (_) => ScheduleEntryDetailBottomSheet(
-        scheduleEntry: entry,
-        onHideClass: () => _setClassHidden(entry, hidden: true),
-      ),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28.0)),
-      ),
-    );
-  }
-
-  Future<bool> _setClassHidden(
-    ScheduleEntry entry, {
-    required bool hidden,
-  }) async {
-    try {
-      final changed = await viewModel.scheduleSourceProvider.setModuleIncluded(
-        entry,
-        !hidden,
-      );
-      if (!changed) return false;
-    } catch (error, trace) {
-      developer.log(
-        'Failed to update module visibility',
-        name: 'weekly_schedule_page',
-        error: error,
-        stackTrace: trace,
-      );
-      if (!hidden && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(L.of(context).timetableSaveError)),
-        );
-      }
-      return false;
-    }
-
-    _requestWidgetRefresh();
-    if (hidden && mounted) {
-      _showClassHiddenSnackBar(entry);
-    } else {
-      unawaited(_reconcileRemindersAfterVisibilityChange());
-    }
-    return true;
-  }
-
-  void _requestWidgetRefresh() {
-    unawaited(
-      _runVisibilitySync('widgets', () async {
-        final container = KiwiContainer();
-        if (container.isRegistered<WidgetHelper>()) {
-          await container.resolve<WidgetHelper>().requestWidgetRefresh();
-        }
-      }),
-    );
-  }
-
-  Future<void> _reconcileRemindersAfterVisibilityChange() =>
-      _runVisibilitySync('reminders', () async {
-        final reminders = _reminderController;
-        if (reminders == null) return;
-        await reminders.waitForSourceChange();
-        await reminders.reconcileUpcoming(waitForCompletion: true);
-      });
-
-  Future<void> _runVisibilitySync(
-    String target,
-    Future<void> Function() action,
-  ) async {
-    try {
-      await action();
-    } catch (error, trace) {
-      developer.log(
-        'Failed to sync $target after visibility change',
-        name: 'weekly_schedule_page',
-        error: error,
-        stackTrace: trace,
-      );
-    }
-  }
-
-  ScaffoldFeatureController<SnackBar, SnackBarClosedReason> _showUndoSnackBar(
-    String message,
-    VoidCallback onUndo, {
-    double? width,
-    Duration duration = const Duration(seconds: 4),
-  }) {
-    final theme = Theme.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    messenger.hideCurrentSnackBar();
-    return messenger.showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        width: width,
-        duration: duration,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        content: Text(message),
-        action: SnackBarAction(
-          label: L.of(context).scheduleEntryDetailUndo,
-          textColor: theme.brightness == Brightness.dark
-              ? theme.colorScheme.onSurface
-              : ColorPalettes.main[700],
-          onPressed: onUndo,
-        ),
-      ),
-    );
-  }
-
-  void _showClassHiddenSnackBar(ScheduleEntry entry) {
-    final controller = _showUndoSnackBar(
-      L.of(context).scheduleEntryDetailClassHidden.replaceAll(
-        '{className}',
-        entry.title,
-      ),
-      () => unawaited(_setClassHidden(entry, hidden: false)),
-    );
-    unawaited(
-      controller.closed.then((reason) {
-        if (reason != SnackBarClosedReason.action) {
-          unawaited(_reconcileRemindersAfterVisibilityChange());
-        }
-      }),
+    await showScheduleEntryDetailSheet(
+      context,
+      entry: entry,
+      sourceProvider: viewModel.scheduleSourceProvider,
+      reminderController: _reminderController,
     );
   }
 
@@ -400,7 +272,8 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
             '{count}',
             '${renames.length}',
           );
-    _showUndoSnackBar(
+    showScheduleUndoSnackBar(
+      context,
       message,
       () => unawaited(
         _runRenameAction(
@@ -422,8 +295,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     try {
       await action();
       if (sync) {
-        _requestWidgetRefresh();
-        unawaited(_reconcileRemindersAfterVisibilityChange());
+        syncScheduleSideEffects(reminderController: _reminderController);
       }
     } catch (error, trace) {
       developer.log(
@@ -446,7 +318,9 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
 
     return PropertyChangeProvider<WeeklyScheduleViewModel, String>(
       value: viewModel,
-      child: RefreshIndicator(
+      child: ColoredBox(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        child: RefreshIndicator(
         onRefresh: () => viewModel.refreshVisibleWeek(),
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -512,28 +386,30 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                           child: Stack(
                             children: <Widget>[
                               Padding(
-                                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                                child:
-                                    PropertyChangeConsumer<
-                                      WeeklyScheduleViewModel,
-                                      String
-                                    >(
-                                      properties: const ['weekSchedule', 'now'],
-                                      builder:
-                                          (
-                                            BuildContext context,
-                                            WeeklyScheduleViewModel? model,
-                                            Set<String>? properties,
-                                          ) {
-                                            if (model == null) {
-                                              return const SizedBox.shrink();
-                                            }
-                                            return _buildAnimatedScheduleViewport(
-                                              context,
-                                              model,
-                                            );
-                                          },
-                                    ),
+                                padding: const EdgeInsets.only(
+                                  right: 6,
+                                  bottom: 4,
+                                ),
+                                child: PropertyChangeConsumer<
+                                  WeeklyScheduleViewModel,
+                                  String
+                                >(
+                                  properties: const ['weekSchedule', 'now'],
+                                  builder:
+                                      (
+                                        BuildContext context,
+                                        WeeklyScheduleViewModel? model,
+                                        Set<String>? properties,
+                                      ) {
+                                        if (model == null) {
+                                          return const SizedBox.shrink();
+                                        }
+                                        return _buildAnimatedScheduleViewport(
+                                          context,
+                                          model,
+                                        );
+                                      },
+                                ),
                               ),
                               PropertyChangeConsumer<
                                 WeeklyScheduleViewModel,
@@ -668,6 +544,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
             );
           },
         ),
+      ),
       ),
     );
   }
@@ -936,7 +813,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   /// Width of the widest hour label at the current text scale, so "10:00"
   /// never wraps onto a second line.
   static double _hourLabelWidth(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodyMedium;
+    final style = Theme.of(context).textTheme.labelSmall;
     final scaler = MediaQuery.textScalerOf(context);
     final key = (style, scaler);
     if (_cachedHourLabelKey == key && _cachedHourLabelWidth != null) {
@@ -1041,54 +918,38 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     final weekRange =
         '${formatters.day.format(weekStart)} - ${formatters.day.format(weekEnd)}';
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerLowest,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: Theme.of(context).dividerColor.withValues(alpha: 0.3),
+    final theme = Theme.of(context);
+    final bar = MainBarScope.maybeOf(context);
+    return AppBar(
+      automaticallyImplyLeading: false,
+      primary: bar != null,
+      backgroundColor: theme.colorScheme.surfaceContainerLow,
+      titleSpacing: 16,
+      notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              formatters.month.format(weekStart),
+              maxLines: 1,
+              style: sectionTitleStyle(context),
+            ),
           ),
-        ),
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    formatters.month.format(weekStart),
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    weekRange,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).textTheme.bodySmall?.color
-                          ?.withValues(alpha: 0.75),
-                    ),
-                  ),
-                ],
-              ),
+          Text(
+            weekRange,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
-            IconButton(
-              icon: const Icon(Icons.chevron_left),
-              tooltip: L.of(context).schedulePreviousWeek,
-              visualDensity: VisualDensity.compact,
-              onPressed: _previousWeek,
-            ),
-            IconButton(
-              icon: const Icon(Icons.chevron_right),
-              tooltip: L.of(context).scheduleNextWeek,
-              visualDensity: VisualDensity.compact,
-              onPressed: _nextWeek,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
+      actions: [...?bar?.actions],
     );
   }
 
@@ -1547,8 +1408,10 @@ class _FixedHourAxis extends StatelessWidget {
         final hourHeight = usableHeight / visibleHours;
         final firstHour = startHour.floor();
         final lastHour = endHour.ceil();
-        final textColor = Theme.of(context).textTheme.bodyMedium?.color
-            ?.withValues(alpha: 0.92);
+        final textColor = Theme.of(context).colorScheme.onSurfaceVariant;
+        final labelStyle = Theme.of(
+          context,
+        ).textTheme.labelSmall?.copyWith(color: textColor);
 
         return Stack(
           fit: StackFit.expand,
@@ -1559,16 +1422,19 @@ class _FixedHourAxis extends StatelessWidget {
                 left: 0,
                 right: 0,
                 child: Padding(
-                  padding: compactPhone
-                      ? const EdgeInsets.fromLTRB(2, 2, 2, 6)
-                      : const EdgeInsets.fromLTRB(4, 4, 4, 8),
+                  padding: EdgeInsets.fromLTRB(
+                    2,
+                    compactPhone ? 2 : 4,
+                    compactPhone ? 6 : 8,
+                    0,
+                  ),
                   child: Text(
                     '$hour:00',
+                    textAlign: TextAlign.end,
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.visible,
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: textColor),
+                    style: labelStyle,
                   ),
                 ),
               ),

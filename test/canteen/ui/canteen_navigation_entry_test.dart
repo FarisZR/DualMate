@@ -22,7 +22,7 @@ void main() {
     KiwiContainer().clear();
   });
 
-  testWidgets('canteen app bar actions use overflow menu', (tester) async {
+  testWidgets('canteen help opens directly from the app bar', (tester) async {
     KiwiContainer().registerInstance<CanteenProvider>(_FakeCanteenProvider());
     KiwiContainer().registerInstance<CanteenLocationService>(
       TestCanteenLocationService(),
@@ -50,17 +50,10 @@ void main() {
       ),
     );
 
-    expect(find.byIcon(Icons.more_vert), findsOneWidget);
-    expect(find.byIcon(Icons.help_outline), findsNothing);
-    expect(find.byIcon(Icons.restaurant), findsNothing);
-
-    await tester.tap(find.byIcon(Icons.more_vert));
+    expect(find.byIcon(Icons.more_vert), findsNothing);
+    await tester.tap(find.byIcon(Icons.help_outline));
     await tester.pumpAndSettle();
-
-    expect(find.text('Select canteen'), findsOneWidget);
-    expect(find.text('Help'), findsOneWidget);
-    expect(find.byIcon(Icons.help_outline), findsOneWidget);
-    expect(find.byIcon(Icons.restaurant_outlined), findsOneWidget);
+    expect(find.text('Canteen Menu'), findsOneWidget);
   });
 }
 

@@ -12,6 +12,10 @@ void main() {
     'permission notice animation preserves the schedule child state',
     (tester) async {
       final reminders = _FakeReminderController();
+      tester.view.padding = FakeViewPadding(
+        top: 80 * tester.view.devicePixelRatio,
+      );
+      addTearDown(tester.view.resetPadding);
       await tester.pumpWidget(_app(reminders));
 
       final stateBefore = tester.state<_StableScheduleState>(
@@ -24,6 +28,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       expect(find.text('Class reminders are paused'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Class reminders are paused')).dy,
+        greaterThanOrEqualTo(80),
+      );
       expect(
         tester.state<_StableScheduleState>(find.byType(_StableSchedule)),
         same(stateBefore),

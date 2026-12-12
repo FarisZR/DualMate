@@ -17,46 +17,25 @@ class ExactAlarmPermissionDialog {
       barrierDismissible: false,
       builder: (BuildContext context) {
         return AlertDialog(
-          buttonPadding: const EdgeInsets.all(0),
-          actionsPadding: const EdgeInsets.all(0),
-          contentPadding: const EdgeInsets.all(0),
+          icon: const Icon(Icons.alarm_on_rounded),
           title: Text(L.of(context).exactAlarmPermissionTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(L.of(context).exactAlarmPermissionMessage),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
-                child: _buildButtonBar(context),
-              ),
-            ],
-          ),
+          content: Text(L.of(context).exactAlarmPermissionMessage),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(L.of(context).exactAlarmPermissionLater),
+            ),
+            FilledButton(
+              onPressed: () async {
+                await _widgetHelper.requestExactAlarmPermission();
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: Text(L.of(context).exactAlarmPermissionAllow),
+            ),
+          ],
         );
       },
     );
     return deferred ?? false;
-  }
-
-  OverflowBar _buildButtonBar(BuildContext context) {
-    return OverflowBar(
-      spacing: 8,
-      overflowSpacing: 8,
-      children: <Widget>[
-        TextButton(
-          child: Text(L.of(context).exactAlarmPermissionLater.toUpperCase()),
-          onPressed: () => Navigator.pop(context, true),
-        ),
-        TextButton(
-          child: Text(L.of(context).exactAlarmPermissionAllow.toUpperCase()),
-          onPressed: () async {
-            await _widgetHelper.requestExactAlarmPermission();
-            if (context.mounted) Navigator.pop(context);
-          },
-        ),
-      ],
-    );
   }
 }

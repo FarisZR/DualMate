@@ -13,14 +13,6 @@ class OnboardingViewModel extends BaseViewModel {
   final ScheduleSourceProvider scheduleSourceProvider;
   final OnboardingFinished _onboardingFinished;
 
-  final List<String> steps = [
-    "selectSource",
-    "rapla",
-    "ical",
-    "dualis",
-    "canteenLocation",
-  ];
-
   final Map<String, OnboardingStep> pages = {
     "selectSource": SelectSourceOnboardingStep(),
     "rapla": RaplaOnboardingStep(),
@@ -29,17 +21,17 @@ class OnboardingViewModel extends BaseViewModel {
     "canteenLocation": SelectCanteenLocationOnboardingStep(),
   };
 
-  final Map<String, int> stepsBackstack = {};
+  final _path = ['selectSource'];
+  String get currentStep => _path.last;
+  OnboardingStep get currentPage => pages[currentStep]!;
+  bool get canGoBack => _path.length > 1;
+  bool get isLastStep => currentPage.nextStep() == null;
+  bool get currentPageValid => currentPage.viewModel().isValid;
+  bool get canContinue =>
+      !_isFinishing && (currentPageValid || currentPage.viewModel().canSkip);
 
-  int _stepIndex = 0;
-  int get stepIndex => _stepIndex;
-
-  String get currentStep => steps[_stepIndex];
-
-  bool get currentPageValid => pages[currentStep]?.viewModel().isValid ?? false;
-  bool get isLastStep => _stepIndex >= steps.length - 1;
-
-  get onboardingSteps => steps.length;
+  bool _isFinishing = false;
+  bool get isFinishing => _isFinishing;
 
   bool _didStepForward = true;
   bool get didStepForward => _didStepForward;
@@ -51,7 +43,7 @@ class OnboardingViewModel extends BaseViewModel {
   ) {
     for (var page in pages.values) {
       page.viewModel().addListener(() {
-        notifyListeners("currentPageValid");
+        notifyIfMounted("currentPageValid");
       }, ["isValid"]);
     }
 
@@ -60,52 +52,35 @@ class OnboardingViewModel extends BaseViewModel {
   }
 
   void previousPage() {
-    if (stepsBackstack.length == 0) {
-      return;
-    }
-
-    var lastPage = stepsBackstack.keys.last;
-
-    _stepIndex = stepsBackstack[lastPage] ?? _stepIndex;
-
-    stepsBackstack.remove(lastPage);
-
+    if (_isFinishing || !canGoBack) return;
+    _path.removeLast();
     _didStepForward = false;
-
     notifyListeners();
   }
 
   Future<void> nextPage() async {
-    if (!currentPageValid &&
-        !(pages[currentStep]?.viewModel().canSkip ?? true)) {
+    if (!canContinue) return;
+    final next = currentPage.nextStep();
+    if (next != null) {
+      _path.add(next);
+      _didStepForward = true;
+      notifyListeners();
       return;
     }
 
-    if (_stepIndex == steps.length - 1) {
-      stepsBackstack[currentStep] = _stepIndex;
-      await finishOnboarding();
-      return;
+    _isFinishing = true;
+    notifyIfMounted('isFinishing');
+    try {
+      await _finishOnboarding();
+    } finally {
+      _isFinishing = false;
+      notifyIfMounted('isFinishing');
     }
-
-    var nextDesiredStep = pages[currentStep]?.nextStep() ?? currentStep;
-
-    stepsBackstack[currentStep] = _stepIndex;
-
-    while (nextDesiredStep != currentStep) {
-      _stepIndex++;
-    }
-
-    _didStepForward = true;
-
-    notifyListeners();
   }
 
-  Future<void> finishOnboarding() async {
-    for (var step in stepsBackstack.keys) {
-      var page = pages[step];
-      if (page != null) {
-        await page.viewModel().save();
-      }
+  Future<void> _finishOnboarding() async {
+    for (final step in _path) {
+      await pages[step]!.viewModel().save();
     }
 
     // The Dualis step stores its credentials after the Rapla and iCal steps

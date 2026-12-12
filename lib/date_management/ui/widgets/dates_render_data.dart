@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/date_management/business/important_event_ordering.dart';
@@ -433,28 +431,6 @@ class DateEntryRenderData {
           ? null
           : timeFormat.format(entry.start),
       isPast: entry.end.isBefore(now),
-    );
-  }
-}
-
-class DateTableColumnWidths {
-  static const double horizontalMargin = 24;
-  static const double columnSpacing = 56;
-  static const double dateColumnWidth = 120;
-
-  final double description;
-  final double date;
-
-  const DateTableColumnWidths({required this.description, required this.date});
-
-  factory DateTableColumnWidths.forAvailableWidth(double availableWidth) {
-    final description = math.max(
-      0,
-      availableWidth - (horizontalMargin * 2) - columnSpacing - dateColumnWidth,
-    );
-    return DateTableColumnWidths(
-      description: description.toDouble(),
-      date: dateColumnWidth,
     );
   }
 }

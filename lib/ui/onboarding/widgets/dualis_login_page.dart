@@ -1,3 +1,4 @@
+import 'package:dualmate/ui/onboarding/widgets/onboarding_step_content.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/ui/login_credentials_widget.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/dualis_login_view_model.dart';
@@ -24,92 +25,74 @@ class _DualisLoginCredentialsPageState
       TextEditingController();
 
   @override
-  Widget build(BuildContext context) {
-    return PropertyChangeConsumer<OnboardingStepViewModel, String>(
-      builder: (
-        BuildContext context,
-        OnboardingStepViewModel? base,
-        Set<String>? _,
-      ) {
-        if (base == null) return Container();
-        var viewModel = base as DualisLoginViewModel;
-
-        if (_usernameEditingController.text != viewModel.username) {
-          _usernameEditingController.text = viewModel.username;
-        }
-        if (_passwordEditingController.text != viewModel.password) {
-          _passwordEditingController.text = viewModel.password;
-        }
-
-        var widgets = <Widget>[];
-
-        widgets.addAll(_buildHeader());
-        widgets.add(LoginCredentialsWidget(
-          usernameEditingController: _usernameEditingController,
-          passwordEditingController: _passwordEditingController,
-          onSubmitted: () async {
-            await _testCredentials(viewModel);
-          },
-        ));
-        widgets.add(_buildTestCredentialsButton(viewModel));
-
-        return Column(
-          mainAxisAlignment: MainAxisAlignment.start,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: widgets,
-        );
-      },
-    );
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final vm =
+        PropertyChangeProvider.of<OnboardingStepViewModel, String>(context)
+                ?.value
+            as DualisLoginViewModel?;
+    if (vm != null &&
+        _usernameEditingController.text.isEmpty &&
+        _passwordEditingController.text.isEmpty) {
+      _usernameEditingController.text = vm.username;
+      _passwordEditingController.text = vm.password;
+    }
   }
 
-  Widget _buildTestCredentialsButton(DualisLoginViewModel viewModel) {
-    return Expanded(
-      child: SizedBox(
-        height: 64,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(40, 16, 0, 0),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              Expanded(
-                child: viewModel.passwordOrUsernameWrong
-                    ? Text(
-                        L.of(context).onboardingDualisWrongCredentials,
-                        textAlign: TextAlign.start,
-                        style: TextStyle(color: Theme.of(context).colorScheme.error),
-                      )
-                    : Container(),
-              ),
-              viewModel.isLoading
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 1,
-                      ),
-                    )
-                  : viewModel.loginSuccess
-                      ? const Icon(
-                          Icons.check,
-                          color: Colors.green,
+  @override
+  void dispose() {
+    _usernameEditingController.dispose();
+    _passwordEditingController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      PropertyChangeConsumer<OnboardingStepViewModel, String>(
+        builder: (context, model, _) {
+          if (model == null) return const SizedBox.shrink();
+          final vm = model as DualisLoginViewModel;
+          final l = L.of(context);
+          return OnboardingStepContent(
+            title: l.onboardingDualisPageTitle,
+            description: l.onboardingDualisPageDescription,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LoginCredentialsWidget(
+                  usernameEditingController: _usernameEditingController,
+                  passwordEditingController: _passwordEditingController,
+                  onSubmitted: () {
+                    if (!vm.isLoading) _testCredentials(vm);
+                  },
+                ),
+                const SizedBox(height: 12),
+                if (vm.passwordOrUsernameWrong)
+                  Text(
+                    l.onboardingDualisWrongCredentials,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                FilledButton.tonalIcon(
+                  onPressed: vm.isLoading ? null : () => _testCredentials(vm),
+                  icon: vm.isLoading
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : TextButton(
-                          onPressed: () async {
-                            await _testCredentials(viewModel);
-                          },
-                          child: Text(L
-                              .of(context)
-                              .onboardingDualisTestButton
-                              .toUpperCase()),
+                      : Icon(
+                          vm.loginSuccess
+                              ? Icons.check_circle_outline_rounded
+                              : Icons.login_rounded,
                         ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+                  label: Text(l.onboardingDualisTestButton),
+                ),
+              ],
+            ),
+          );
+        },
+      );
 
   Future _testCredentials(DualisLoginViewModel viewModel) async {
     await viewModel.testCredentials(
@@ -120,32 +103,5 @@ class _DualisLoginCredentialsPageState
     if (viewModel.loginSuccess) {
       TextInput.finishAutofillContext(shouldSave: true);
     }
-  }
-
-  List<Widget> _buildHeader() {
-    return [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(32, 0, 32, 0),
-        child: Center(
-          child: Text(
-            L.of(context).onboardingDualisPageTitle,
-            style: Theme.of(context).textTheme.headlineMedium,
-            textAlign: TextAlign.center,
-          ),
-        ),
-      ),
-      const Padding(
-        padding: EdgeInsets.fromLTRB(0, 16, 0, 16),
-        child: Divider(),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(0, 0, 0, 16),
-        child: Text(
-          L.of(context).onboardingDualisPageDescription,
-          style: Theme.of(context).textTheme.bodyMedium,
-          textAlign: TextAlign.justify,
-        ),
-      ),
-    ];
   }
 }

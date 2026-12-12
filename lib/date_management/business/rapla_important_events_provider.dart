@@ -116,6 +116,7 @@ class RaplaImportantEventsProvider {
               details: entry.details,
               room: entry.room,
               type: entry.type,
+              sourceIdentity: entry.sourceIdentity,
             ),
           );
         }
@@ -130,6 +131,7 @@ class RaplaImportantEventsProvider {
       var currentProfessor = groupEntries.first.professor;
       var currentDetails = groupEntries.first.details;
       var currentRoom = groupEntries.first.room;
+      var currentSourceIdentity = groupEntries.first.sourceIdentity;
 
       void flushCurrent() {
         mergedEntries.add(
@@ -141,6 +143,7 @@ class RaplaImportantEventsProvider {
             details: currentDetails,
             room: currentRoom,
             type: currentType,
+            sourceIdentity: currentSourceIdentity,
           ),
         );
       }

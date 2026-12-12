@@ -1,4 +1,3 @@
-import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:flutter/material.dart';
 
 ///
@@ -15,6 +14,8 @@ abstract class HelpDialog {
 
   Widget dialogBuilder(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
+      icon: const Icon(Icons.help_outline_rounded),
       title: Text(title(context)),
       content: Text(
         content(context),
@@ -22,8 +23,8 @@ abstract class HelpDialog {
             Theme.of(context).textTheme.bodySmall,
       ),
       actions: [
-        TextButton(
-          child: Text(L.of(context).dialogOk.toUpperCase()),
+        FilledButton.tonal(
+          child: Text(MaterialLocalizations.of(context).okButtonLabel),
           onPressed: () {
             Navigator.of(context).pop();
           },

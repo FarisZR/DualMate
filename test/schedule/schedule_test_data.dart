@@ -2,6 +2,7 @@ import 'package:dualmate/common/data/database_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
+import 'package:dualmate/dualis/model/credentials.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
@@ -67,6 +68,20 @@ class TestTimetables extends Fake implements TimetableRepository {
 
   @override
   Future<List<PendingTimetableRename>> loadPendingRenames() async => const [];
+}
+
+class EmptyTimetables extends TestTimetables {
+  @override
+  Future<Map<String, List<String>>> moduleNames() async => {};
+  @override
+  PreferencesProvider get preferences => _EmptyPreferences();
+}
+
+class _EmptyPreferences implements PreferencesProvider {
+  @override
+  Future<Credentials> loadDualisCredentials() async => Credentials('', '');
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 mixin StubRenameScheduleProvider implements ScheduleProvider {

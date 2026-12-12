@@ -33,7 +33,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('BERECHTIGUNGEN PRÜFEN'), findsOneWidget);
+    expect(find.text('Berechtigungen prüfen'), findsOneWidget);
 
     final title = tester.widget<Text>(
       find.text('Klassenerinnerungen pausiert'),

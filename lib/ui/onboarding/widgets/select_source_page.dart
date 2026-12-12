@@ -1,3 +1,5 @@
+import 'package:dualmate/common/ui/widgets/grouped_list.dart';
+import 'package:dualmate/ui/onboarding/widgets/onboarding_step_content.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/onboarding_view_model_base.dart';
@@ -11,89 +13,37 @@ class SelectSourcePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PropertyChangeConsumer<OnboardingStepViewModel, String>(
-      builder: (
-        BuildContext context,
-        OnboardingStepViewModel? model,
-        Set<String>? _,
-      ) {
-        if (model == null) return Container();
-        var viewModel = model as SelectSourceViewModel;
-        return Column(
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(32, 0, 32, 0),
-              child: Center(
-                child: Text(
-                  L.of(context).onboardingScheduleSourceTitle,
-                  style: Theme.of(context).textTheme.headlineMedium,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(0, 16, 0, 0),
-              child: Divider(),
-            ),
-            Text(
-              L.of(context).onboardingScheduleSourceDescription,
-              style: Theme.of(context).textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                child: RadioGroup<ScheduleSourceType>(
-                  groupValue: viewModel.scheduleSourceType,
-                  onChanged: (value) {
-                    if (value != null) {
-                      viewModel.setScheduleSourceType(value);
-                    }
-                  },
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      buildScheduleTypeRadio(
-                        ScheduleSourceType.Rapla,
-                        L.of(context).scheduleSourceTypeRapla,
-                      ),
-                      buildScheduleTypeRadio(
-                        ScheduleSourceType.Dualis,
-                        L.of(context).scheduleSourceTypeDualis,
-                      ),
-                      buildScheduleTypeRadio(
-                        ScheduleSourceType.Ical,
-                        L.of(context).scheduleSourceTypeIcal,
-                      ),
-                      buildScheduleTypeRadio(
-                        ScheduleSourceType.None,
-                        L.of(context).scheduleSourceTypeNone,
-                      )
-                    ],
+      builder: (context, model, _) {
+        if (model == null) return const SizedBox.shrink();
+        final viewModel = model as SelectSourceViewModel;
+        final l = L.of(context);
+        return OnboardingStepContent(
+          title: l.onboardingScheduleSourceTitle,
+          description: l.onboardingScheduleSourceDescription,
+          note: l.disclaimer,
+          child: RadioGroup<ScheduleSourceType>(
+            groupValue: viewModel.scheduleSourceType,
+            onChanged: (value) {
+              if (value != null) viewModel.setScheduleSourceType(value);
+            },
+            child: GroupedList(
+              children: [
+                for (final option in [
+                  (ScheduleSourceType.Rapla, l.scheduleSourceTypeRapla),
+                  (ScheduleSourceType.Dualis, l.scheduleSourceTypeDualis),
+                  (ScheduleSourceType.Ical, l.scheduleSourceTypeIcal),
+                  (ScheduleSourceType.None, l.scheduleSourceTypeNone),
+                ])
+                  RadioListTile<ScheduleSourceType>(
+                    value: option.$1,
+                    selected: viewModel.scheduleSourceType == option.$1,
+                    title: Text(option.$2),
                   ),
-                ),
-              ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 32, 16, 8),
-              child: Text(
-                L.of(context).disclaimer,
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
-            ),
-          ],
+          ),
         );
       },
-    );
-  }
-
-  Widget buildScheduleTypeRadio(
-      ScheduleSourceType type, String title) {
-    return Material(
-      color: Colors.transparent,
-      child: RadioListTile<ScheduleSourceType>(
-        value: type,
-        title: Text(title),
-      ),
     );
   }
 }

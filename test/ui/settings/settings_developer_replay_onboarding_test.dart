@@ -98,6 +98,7 @@ Future<void> _unlockDeveloperOptions(WidgetTester tester) async {
   final devTitle = find.text('Developer options');
   for (var i = 0; i < 6; i++) {
     await tester.ensureVisible(devTitle);
+    await tester.pump();
     await tester.tap(devTitle);
     await tester.pump();
   }

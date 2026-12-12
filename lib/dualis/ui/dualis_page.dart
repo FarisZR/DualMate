@@ -1,9 +1,11 @@
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/dualis/ui/exam_results_page/exam_results_page.dart';
 import 'package:dualmate/dualis/ui/login/dualis_login_page.dart';
 import 'package:dualmate/dualis/ui/study_overview/study_overview_page.dart';
 import 'package:dualmate/dualis/ui/viewmodels/study_grades_view_model.dart';
 import 'package:dualmate/ui/pager_widget.dart';
+import 'package:dualmate/common/ui/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:property_change_notifier/property_change_notifier.dart';
 import 'package:provider/provider.dart';
@@ -91,12 +93,14 @@ class _DualisPageState extends State<DualisPage> with WidgetsBindingObserver {
                 pages: <PageDefinition>[
                   PageDefinition(
                     text: L.of(context).pageDualisOverview,
-                    icon: const Icon(Icons.dashboard),
+                    icon: Icons.insights_outlined,
+                    selectedIcon: Icons.insights_rounded,
                     builder: (BuildContext context) => StudyOverviewPage(),
                   ),
                   PageDefinition(
                     text: L.of(context).pageDualisExams,
-                    icon: const Icon(Icons.book),
+                    icon: Icons.fact_check_outlined,
+                    selectedIcon: Icons.fact_check_rounded,
                     builder: (BuildContext context) => ExamResultsPage(),
                   ),
                 ],
@@ -111,7 +115,7 @@ class _DualisPageState extends State<DualisPage> with WidgetsBindingObserver {
           };
 
           return AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
+            duration: contentTransitionDuration(context),
             child: child,
           );
         },
@@ -125,8 +129,6 @@ class _DualisSessionLoadingPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: CircularProgressIndicator(),
-    );
+    return const Center(child: ExpressiveLoadingIndicator());
   }
 }

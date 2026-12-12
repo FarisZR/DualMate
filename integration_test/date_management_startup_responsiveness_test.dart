@@ -31,13 +31,12 @@ void main() {
     );
     await _dismissBlockingDialogs(tester);
 
-    await _openDrawer(tester);
-    final datesDrawerItem = find.byKey(
-      const ValueKey<String>('drawer_item_date_management'),
+    final datesDestination = find.byKey(
+      const ValueKey<String>('destination_date_management'),
     );
-    expect(datesDrawerItem, findsOneWidget);
+    expect(datesDestination, findsOneWidget);
 
-    await tester.tap(datesDrawerItem, warnIfMissed: false);
+    await tester.tap(datesDestination, warnIfMissed: false);
     await _pumpAndSettleWithTimeout(
       tester,
       initialDelay: const Duration(seconds: 2),
@@ -81,23 +80,7 @@ Future<void> _dismissBlockingDialogs(WidgetTester tester) async {
   }
 }
 
-Future<void> _openDrawer(WidgetTester tester) async {
-  final menuByIcon = find.byIcon(Icons.menu);
-  final menuByTooltip = find.byTooltip('Open navigation menu');
-  if (menuByIcon.evaluate().isNotEmpty) {
-    await tester.tap(menuByIcon.first, warnIfMissed: false);
-    await _pumpAndSettleWithTimeout(tester);
-    return;
-  }
 
-  if (menuByTooltip.evaluate().isNotEmpty) {
-    await tester.tap(menuByTooltip.first, warnIfMissed: false);
-    await _pumpAndSettleWithTimeout(tester);
-    return;
-  }
-
-  fail('Could not find menu button via Icons.menu or the navigation tooltip.');
-}
 
 Future<void> _pumpAndSettleWithTimeout(
   WidgetTester tester, {

@@ -30,6 +30,20 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         GeneratedPluginRegistrant.registerWith(flutterEngine)
 
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.fariszr.dualmate/theme"
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getSystemAccent" -> result.success(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        getColor(android.R.color.system_accent1_600)
+                    } else null
+                )
+                else -> result.notImplemented()
+            }
+        }
+
         navigationChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.fariszr.dualmate/navigation"

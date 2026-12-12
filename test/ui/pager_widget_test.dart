@@ -32,12 +32,10 @@ void main() {
           pages: [
             PageDefinition(
               text: 'Overview',
-              icon: const Icon(Icons.dashboard),
               builder: (_) => const Text('overview_content'),
             ),
             PageDefinition(
               text: 'Exams',
-              icon: const Icon(Icons.book),
               builder: (_) => const Text('exams_content'),
             ),
           ],
@@ -46,25 +44,25 @@ void main() {
     );
     await tester.pump();
 
-    final bottomNavigationBar = tester.widget<BottomNavigationBar>(
-      find.byType(BottomNavigationBar),
+    expect(find.byType(TabBar), findsNothing);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('page_tab_1'))).height,
+      greaterThanOrEqualTo(kMinInteractiveDimension),
     );
-    bottomNavigationBar.onTap!(1);
+    expect(find.byKey(const ValueKey('page_tab_0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('page_tab_1')), findsOneWidget);
+    await tester.tap(find.text('Exams'));
     expect(preferencesAccess.writes, isEmpty);
 
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('exams_content'), findsOneWidget);
     expect(preferencesAccess.writes, hasLength(1));
     expect(preferencesAccess.writes.single.key, 'dualis_pager_active_page');
     expect(preferencesAccess.writes.single.value, 1);
 
-    final switchedBackNavigationBar = tester.widget<BottomNavigationBar>(
-      find.byType(BottomNavigationBar),
-    );
-    switchedBackNavigationBar.onTap!(0);
-    expect(preferencesAccess.writes, hasLength(1));
+    await tester.fling(find.byType(TabBarView), const Offset(580, 0), 1500);
 
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('overview_content'), findsOneWidget);
 
     expect(
@@ -76,6 +74,41 @@ void main() {
       0,
     ]);
   });
+
+  testWidgets(
+    'reduced motion switches the content and selection in one frame',
+    (tester) async {
+      KiwiContainer().registerInstance<PreferencesProvider>(
+        PreferencesProvider(
+          _TrackingPreferencesAccess(),
+          _FakeSecureStorageAccess(),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: PagerWidget(
+              pages: [
+                PageDefinition(
+                  text: 'Overview',
+                  builder: (_) => const Text('overview_content'),
+                ),
+                PageDefinition(
+                  text: 'Exams',
+                  builder: (_) => const Text('exams_content'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Exams'));
+      await tester.pump();
+      expect(tester.getTopLeft(find.text('exams_content')).dx, 0);
+      expect(find.text('overview_content'), findsNothing);
+    },
+  );
 
   testWidgets('pending tab selection persists when pager is disposed', (
     tester,
@@ -92,12 +125,10 @@ void main() {
           pages: [
             PageDefinition(
               text: 'Overview',
-              icon: const Icon(Icons.dashboard),
               builder: (_) => const Text('overview_content'),
             ),
             PageDefinition(
               text: 'Exams',
-              icon: const Icon(Icons.book),
               builder: (_) => const Text('exams_content'),
             ),
           ],
@@ -106,9 +137,7 @@ void main() {
     );
     await tester.pump();
 
-    tester.widget<BottomNavigationBar>(find.byType(BottomNavigationBar)).onTap!(
-      1,
-    );
+    await tester.tap(find.byKey(const ValueKey('page_tab_1')));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
 
@@ -132,12 +161,10 @@ void main() {
           pages: [
             PageDefinition(
               text: 'Overview',
-              icon: const Icon(Icons.dashboard),
               builder: (_) => const Text('overview_content'),
             ),
             PageDefinition(
               text: 'Exams',
-              icon: const Icon(Icons.book),
               builder: (_) => const Text('exams_content'),
             ),
           ],
@@ -146,11 +173,8 @@ void main() {
     );
     await tester.pump();
 
-    final navigationBar = tester.widget<BottomNavigationBar>(
-      find.byType(BottomNavigationBar),
-    );
-    navigationBar.onTap!(1);
-    navigationBar.onTap!(0);
+    await tester.tap(find.byKey(const ValueKey('page_tab_1')));
+    await tester.tap(find.byKey(const ValueKey('page_tab_0')));
     expect(preferencesAccess.writes, isEmpty);
 
     await tester.pump();

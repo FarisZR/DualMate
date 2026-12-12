@@ -16,56 +16,42 @@ class OnboardingButtonBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = L.of(context);
+    final skip =
+        !viewModel.currentPageValid &&
+        viewModel.currentPage.viewModel().canSkip;
+    final text = skip
+        ? l.onboardingSkipButton
+        : viewModel.isLastStep
+        ? l.onboardingFinishButton
+        : l.onboardingNextButton;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: <Widget>[
-          _buildPreviousButton(context),
-          _buildNextButton(context),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPreviousButton(BuildContext context) {
-    bool isFirstPage = viewModel.stepIndex == 0;
-
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 100),
-      child: isFirstPage
-          ? Container()
-          : TextButton.icon(
-              onPressed: onPrevious,
-              icon: Icon(Icons.navigate_before),
-              label: Text(L.of(context).onboardingBackButton.toUpperCase()),
+      padding: const EdgeInsets.fromLTRB(16, 8, 24, 16),
+      child: OverflowBar(
+        alignment: !viewModel.canGoBack
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.spaceBetween,
+        spacing: 8,
+        overflowSpacing: 8,
+        children: [
+          if (viewModel.canGoBack)
+            TextButton.icon(
+              onPressed: viewModel.isFinishing ? null : onPrevious,
+              icon: const Icon(Icons.arrow_back_rounded),
+              label: Text(l.onboardingBackButton),
             ),
-    );
-  }
-
-  Widget _buildNextButton(BuildContext context) {
-    final page = viewModel.pages[viewModel.currentStep];
-    final canSkip = page?.viewModel().canSkip ?? false;
-    String buttonText;
-    if (viewModel.isLastStep) {
-      buttonText = L.of(context).onboardingFinishButton;
-    } else {
-      buttonText = L.of(context).onboardingNextButton;
-    }
-    if (!viewModel.currentPageValid && canSkip) {
-      buttonText = L.of(context).onboardingSkipButton;
-    }
-
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 100),
-      child: TextButton.icon(
-        key: ValueKey(buttonText),
-        onPressed: !viewModel.currentPageValid && !canSkip ? null : onNext,
-        icon: viewModel.isLastStep
-            ? Icon(Icons.arrow_forward)
-            : Icon(Icons.navigate_next),
-        label: Text(buttonText.toUpperCase()),
+          FilledButton.icon(
+            key: const ValueKey('onboarding_continue'),
+            onPressed: viewModel.canContinue ? onNext : null,
+            iconAlignment: IconAlignment.end,
+            icon: Icon(
+              viewModel.isLastStep
+                  ? Icons.check_rounded
+                  : Icons.arrow_forward_rounded,
+            ),
+            label: Text(text),
+          ),
+        ],
       ),
     );
   }

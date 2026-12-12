@@ -27,6 +27,7 @@ dependencies:
 
   # cupertino_icons: ^1.0.0
   intl: ^0.20.2
+  collection: ^1.19.1
   html: ^0.15.6
   http: ^1.6.0
   sqflite: ^2.4.2+1
@@ -73,12 +74,7 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/empty_state.png
     - assets/app_icon.png
-    - assets/onboarding_bottom_background.png
-    - assets/onboarding_bottom_foreground.png
-    - assets/onboarding_bottom_background_dark.png
-    - assets/onboarding_bottom_foreground_dark.png
     - assets/schedule_empty_state.png
     - assets/schedule_empty_state_dark.png
     - assets/licenses/

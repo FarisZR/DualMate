@@ -9,36 +9,23 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('grid painters isolate static columns from changing hour lines', () {
-    final staticColumns = ScheduleGridVerticalLinesPainter(46, 5, Colors.grey);
+  test('grid cells painter repaints only when layout or range changes', () {
+    final cells = ScheduleGridCellsPainter(7, 19, 46, 52, 5, Colors.white);
     expect(
-      staticColumns.shouldRepaint(
-        ScheduleGridVerticalLinesPainter(46, 5, Colors.grey),
+      cells.shouldRepaint(
+        ScheduleGridCellsPainter(7, 19, 46, 52, 5, Colors.white),
       ),
       isFalse,
     );
     expect(
-      staticColumns.shouldRepaint(
-        ScheduleGridVerticalLinesPainter(54, 5, Colors.grey),
+      cells.shouldRepaint(
+        ScheduleGridCellsPainter(7, 20, 46, 52, 5, Colors.white),
       ),
       isTrue,
     );
-
-    final hourLines = ScheduleGridHorizontalLinesPainter(
-      7,
-      19,
-      52,
-      Colors.grey,
-    );
     expect(
-      hourLines.shouldRepaint(
-        ScheduleGridHorizontalLinesPainter(7, 19, 52, Colors.grey),
-      ),
-      isFalse,
-    );
-    expect(
-      hourLines.shouldRepaint(
-        ScheduleGridHorizontalLinesPainter(7, 20, 52, Colors.grey),
+      cells.shouldRepaint(
+        ScheduleGridCellsPainter(7, 19, 54, 52, 5, Colors.white),
       ),
       isTrue,
     );
@@ -55,7 +42,7 @@ void main() {
     expect(gridLayer, findsOneWidget);
     expect(
       find.descendant(of: gridLayer, matching: find.byType(RepaintBoundary)),
-      findsNWidgets(2),
+      findsOneWidget,
     );
     expect(
       find.byKey(const ValueKey<String>('schedule-entry-layer')),
@@ -69,7 +56,7 @@ void main() {
     );
     expect(
       find.byKey(const ValueKey<String>('schedule-past-overlay-layer')),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       find.byKey(
@@ -78,11 +65,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey<String>('schedule-grid-static-columns')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey<String>('schedule-grid-hour-lines')),
+      find.byKey(const ValueKey<String>('schedule-grid-cells')),
       findsOneWidget,
     );
   });
@@ -105,7 +88,7 @@ void main() {
     expect(grid.dateLabelsHeight, 72);
   });
 
-  testWidgets('compact layout keeps adjacent day event cards nearly touching', (
+  testWidgets('compact layout aligns adjacent day event cards with cell gap', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -131,7 +114,7 @@ void main() {
     final aRect = tester.getRect(entryA);
     final bRect = tester.getRect(entryB);
     final gap = bRect.left - aRect.right;
-    expect(gap, lessThanOrEqualTo(0.3));
+    expect(gap, closeTo(ScheduleGrid.cellGap, 0.1));
   });
 
   testWidgets('compact layout keeps overlap cards visually separated', (

@@ -11,7 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('drawer switch defers heavy page build until close animation',
+  testWidgets('section switch opens the requested page immediately',
       (tester) async {
     SharedPreferences.setMockInitialValues(
       {
@@ -28,27 +28,25 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 2));
     await _dismissBlockingDialogs(tester);
 
-    await _openDrawer(tester);
-    final dualisDrawerItem =
-        find.byKey(const ValueKey<String>('drawer_item_dualis'));
-    expect(dualisDrawerItem, findsOneWidget);
+    final dualisDestination =
+        find.byKey(const ValueKey<String>('destination_dualis'));
+    expect(dualisDestination, findsOneWidget);
 
-    await tester.tap(dualisDrawerItem, warnIfMissed: false);
+    await tester.tap(dualisDestination, warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 16));
-    expect(find.byType(DualisPage), findsNothing);
+    expect(find.byType(DualisPage), findsOneWidget);
 
     await tester.pumpAndSettle(const Duration(seconds: 2));
     await _dismissBlockingDialogs(tester);
     expect(find.byType(DualisPage), findsOneWidget);
 
-    await _openDrawer(tester);
-    final datesDrawerItem =
-        find.byKey(const ValueKey<String>('drawer_item_date_management'));
-    expect(datesDrawerItem, findsOneWidget);
+    final datesDestination =
+        find.byKey(const ValueKey<String>('destination_date_management'));
+    expect(datesDestination, findsOneWidget);
 
-    await tester.tap(datesDrawerItem, warnIfMissed: false);
+    await tester.tap(datesDestination, warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 16));
-    expect(find.byType(DateManagementPage), findsNothing);
+    expect(find.byType(DateManagementPage), findsOneWidget);
 
     await tester.pumpAndSettle(const Duration(seconds: 2));
     await _dismissBlockingDialogs(tester);
@@ -76,22 +74,4 @@ Future<void> _dismissBlockingDialogs(WidgetTester tester) async {
     await tester.tap(buttons.first, warnIfMissed: false);
     await tester.pumpAndSettle(const Duration(milliseconds: 450));
   }
-}
-
-Future<void> _openDrawer(WidgetTester tester) async {
-  final menuByIcon = find.byIcon(Icons.menu);
-  final menuByTooltip = find.byTooltip('Open navigation menu');
-  if (menuByIcon.evaluate().isNotEmpty) {
-    await tester.tap(menuByIcon.first, warnIfMissed: false);
-    await tester.pumpAndSettle(const Duration(milliseconds: 450));
-    return;
-  }
-
-  if (menuByTooltip.evaluate().isNotEmpty) {
-    await tester.tap(menuByTooltip.first, warnIfMissed: false);
-    await tester.pumpAndSettle(const Duration(milliseconds: 450));
-    return;
-  }
-
-  fail('Could not find menu button via Icons.menu or the navigation tooltip.');
 }

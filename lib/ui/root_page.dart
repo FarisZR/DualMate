@@ -11,10 +11,12 @@ import 'package:dualmate/common/logging/perf_overlay_controller.dart';
 import 'package:dualmate/common/logging/sentry_scrubber.dart';
 import 'package:dualmate/common/appstart/interaction_idle_coordinator.dart';
 import 'package:dualmate/common/ui/colors.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/ui/viewmodels/root_view_model.dart';
 import 'package:dualmate/common/appstart/app_initializer.dart';
 import 'package:dualmate/common/appstart/debug_startup_overrides.dart';
 import 'package:dualmate/common/appstart/locale_preference_sync.dart';
+import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/util/launch_intent.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
@@ -77,6 +79,8 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
   static const MethodChannel _navigationChannel = MethodChannel(
     'com.fariszr.dualmate/navigation',
   );
+  static const _themeChannel = MethodChannel('com.fariszr.dualmate/theme');
+  Color? _systemAccent;
   String? _pendingRoute;
   PerformanceTelemetryTask? _startupTask;
   bool _perfOverlayLoaded = false;
@@ -89,6 +93,7 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
     );
     WidgetsBinding.instance.addObserver(this);
     _navigationChannel.setMethodCallHandler(_handleNavigationCall);
+    unawaited(_refreshSystemAccent());
     _fetchLaunchRoute();
     _fetchLaunchPayload();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -119,6 +124,7 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     unawaited(_setAppAttended(_isAttendedState(state)));
     if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshSystemAccent());
       _fetchLaunchRoute();
       _fetchLaunchPayload();
       final container = KiwiContainer();
@@ -143,6 +149,19 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
   @override
   void didChangePlatformBrightness() {
     _rootViewModel?.refreshSystemTheme();
+  }
+
+  Future<void> _refreshSystemAccent() async {
+    try {
+      final argb = await _themeChannel.invokeMethod<int>('getSystemAccent');
+      final accent = argb == null ? null : Color(argb);
+      if (mounted && accent != _systemAccent)
+        setState(() => _systemAccent = accent);
+    } on MissingPluginException {
+      // No Android host in widget tests.
+    } on PlatformException {
+      // Keep the existing palette if a device cannot supply an accent.
+    }
   }
 
   Future<void> _fetchLaunchRoute() async {
@@ -436,7 +455,10 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
               return ValueListenableBuilder<bool>(
                 valueListenable: PerformanceOverlayController.enabled,
                 builder: (context, perfEnabled, _) => MaterialApp(
-                  theme: ColorPalettes.buildTheme(model.appTheme),
+                  theme: ColorPalettes.buildTheme(
+                    model.appTheme,
+                    systemAccent: _systemAccent,
+                  ),
                   showPerformanceOverlay: perfEnabled,
                   initialRoute: model.isOnboarding
                       ? "onboarding"
@@ -455,14 +477,8 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
                     _interactionNavigatorObserver,
                     rootNavigationObserver,
                   ],
-                  localizationsDelegates: [
-                    const LocalizationDelegate(),
-                    GlobalMaterialLocalizations.delegate,
-                    GlobalWidgetsLocalizations.delegate,
-                    GlobalCupertinoLocalizations.delegate,
-                    DefaultCupertinoLocalizations.delegate,
-                  ],
-                  supportedLocales: const [Locale('en'), Locale('de')],
+                  localizationsDelegates: _delegates,
+                  supportedLocales: _locales,
                   onGenerateRoute: generateRoute,
                 ),
               );
@@ -472,12 +488,21 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
     );
   }
 
+  static const _locales = [Locale('en'), Locale('de')];
+  static const _delegates = <LocalizationsDelegate<dynamic>>[
+    LocalizationDelegate(),
+    GlobalMaterialLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+    DefaultCupertinoLocalizations.delegate,
+  ];
+
   Widget _buildStartupPlaceholder() {
     return MaterialApp(
-      home: const ColoredBox(
-        color: Color(0xFFFFFFFF),
-        child: Center(child: CircularProgressIndicator()),
-      ),
+      localizationsDelegates: _delegates,
+      supportedLocales: _locales,
+      theme: ColorPalettes.buildTheme(AppTheme.System, systemAccent: _systemAccent),
+      home: const Material(child: Center(child: ExpressiveLoadingIndicator())),
     );
   }
 

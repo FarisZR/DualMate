@@ -33,55 +33,34 @@ class RateInStoreDialog {
       barrierDismissible: false,
       builder: (BuildContext context) {
         return AlertDialog(
-          buttonPadding: const EdgeInsets.all(0),
-          actionsPadding: const EdgeInsets.all(0),
-          contentPadding: const EdgeInsets.all(0),
+          icon: const Icon(Icons.star_outline_rounded),
           title: Text(L.of(context).rateDialogTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(L.of(context).rateDialogMessage),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
-                child: _buildButtonBar(context),
-              )
-            ],
-          ),
+          content: Text(L.of(context).rateDialogMessage),
+          actions: [
+            TextButton(
+              onPressed: () {
+                _rateNever();
+                Navigator.of(context).pop();
+              },
+              child: Text(L.of(context).rateDialogDoNotRateButton),
+            ),
+            TextButton(
+              onPressed: () {
+                _rateLater();
+                Navigator.of(context).pop();
+              },
+              child: Text(L.of(context).rateDialogRateLaterButton),
+            ),
+            FilledButton(
+              onPressed: () {
+                _rateNow();
+                Navigator.of(context).pop();
+              },
+              child: Text(L.of(context).rateDialogRateNowButton),
+            ),
+          ],
         );
       },
-    );
-  }
-
-  OverflowBar _buildButtonBar(BuildContext context) {
-    return OverflowBar(
-      spacing: 8,
-      overflowSpacing: 8,
-      children: <Widget>[
-        TextButton(
-          child: Text(L.of(context).rateDialogDoNotRateButton.toUpperCase()),
-          onPressed: () {
-            _rateNever();
-            Navigator.of(context).pop();
-          },
-        ),
-        TextButton(
-          child: Text(L.of(context).rateDialogRateLaterButton.toUpperCase()),
-          onPressed: () {
-            _rateLater();
-            Navigator.of(context).pop();
-          },
-        ),
-        TextButton(
-          child: Text(L.of(context).rateDialogRateNowButton.toUpperCase()),
-          onPressed: () {
-            _rateNow();
-            Navigator.of(context).pop();
-          },
-        ),
-      ],
     );
   }
 
