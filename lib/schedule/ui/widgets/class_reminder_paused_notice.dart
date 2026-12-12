@@ -13,7 +13,7 @@ class ClassReminderPausedNotice extends StatelessWidget {
     return BannerWidget(
       title: strings.classReminderPausedTitle,
       message: strings.classReminderPausedMessage,
-      buttonText: strings.classReminderFixPermissions.toUpperCase(),
+      buttonText: strings.classReminderFixPermissions,
       onButtonTap: onFixPermissions,
     );
   }

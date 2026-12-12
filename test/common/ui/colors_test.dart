@@ -4,16 +4,57 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'system accent customizes both modes with harmonized Material 3 surfaces',
+    () {
+      for (final mode in [AppTheme.Light, AppTheme.Dark]) {
+        final standard = ColorPalettes.buildTheme(mode);
+        final custom = ColorPalettes.buildTheme(
+          mode,
+          systemAccent: const Color(0xff14629f),
+        );
+        expect(custom.colorScheme.primary, isNot(standard.colorScheme.primary));
+        expect(custom.scaffoldBackgroundColor, custom.colorScheme.surface);
+        expect(custom.brightness, standard.brightness);
+        expect(custom.appBarTheme.backgroundColor, isNull);
+        expect(custom.appBarTheme.scrolledUnderElevation, isNull);
+      }
+    },
+  );
+
+  for (final mode in [AppTheme.Light, AppTheme.Dark]) {
+    test('Material surfaces and selected controls are distinct in $mode', () {
+      final theme = ColorPalettes.buildTheme(mode);
+      final colors = theme.colorScheme;
+      expect(colors.surfaceContainer, isNot(colors.surface));
+      expect(colors.primaryContainer, isNot(colors.primary));
+      for (final (foreground, background) in [
+        (colors.primary, colors.surface),
+        (colors.onPrimaryContainer, colors.primaryContainer),
+        (colors.onSurfaceVariant, colors.surfaceContainer),
+      ]) {
+        final values = [
+          foreground.computeLuminance(),
+          background.computeLuminance(),
+        ]..sort();
+        expect(
+          (values.last + .05) / (values.first + .05),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+    });
+  }
+
   testWidgets('uses subdued divider colors throughout light and dark themes', (
     tester,
   ) async {
     final light = ColorPalettes.buildTheme(AppTheme.Light);
     final dark = ColorPalettes.buildTheme(AppTheme.Dark);
 
-    expect(light.dividerColor, const Color(0xFFD8D8D8));
-    expect(light.dividerTheme.color, const Color(0xFFD8D8D8));
-    expect(dark.dividerColor, const Color(0xFF3A3A3A));
-    expect(dark.dividerTheme.color, const Color(0xFF3A3A3A));
+    expect(light.dividerColor, light.colorScheme.outlineVariant);
+    expect(light.dividerTheme.color, light.colorScheme.outlineVariant);
+    expect(dark.dividerColor, dark.colorScheme.outlineVariant);
+    expect(dark.dividerTheme.color, dark.colorScheme.outlineVariant);
 
     late BorderSide resolvedBorder;
     await tester.pumpWidget(
@@ -28,6 +69,6 @@ void main() {
       ),
     );
 
-    expect(resolvedBorder.color, const Color(0xFF3A3A3A));
+    expect(resolvedBorder.color, dark.colorScheme.outlineVariant);
   });
 }

@@ -116,6 +116,8 @@ class DateManagementViewModel extends BaseViewModel {
   bool _showFutureDates = true;
   bool get showFutureDates => _showFutureDates;
 
+  bool _hasLoadedDates = false;
+  bool get hasLoadedDates => _hasLoadedDates;
   bool _isLoading = false;
   bool get isLoading => _isLoading;
 
@@ -124,7 +126,7 @@ class DateManagementViewModel extends BaseViewModel {
   int? _timetableRevision;
   Set<String> _timetableIdentities = {};
 
-  bool _isReloadingPreferences = false;
+  late final StreamSubscription<bool> _dateSourceSubscription;
 
   bool _useDhMineForDates = false;
   bool get useDhMineForDates => _useDhMineForDates;
@@ -173,6 +175,7 @@ class DateManagementViewModel extends BaseViewModel {
     this._raplaImportantEventsProvider,
     this.timetableSourceProvider,
   ) {
+    _dateSourceSubscription = _preferencesProvider.dateSourceChanges.listen(_changeDateSource);
     _buildYearsArray();
     _currentSelectedYear = DateTime.now().year.toString();
     _currentDateDatabase = _allDateDatabases.first;
@@ -271,28 +274,19 @@ class DateManagementViewModel extends BaseViewModel {
       }
     } catch (_) {
     } finally {
+      _hasLoadedDates = true;
       _isLoading = false;
       _updateMutex.release();
       _notifySafely("isLoading");
     }
   }
 
-  Future<void> reloadUseDhMineSetting() async {
-    if (_isReloadingPreferences) return;
-    _isReloadingPreferences = true;
-
-    try {
-      var storedValue = await _preferencesProvider.getUseDhMineForDates();
-      if (_isDisposed) return;
-      if (storedValue != _useDhMineForDates) {
-        _useDhMineForDates = storedValue;
-        _notifySafely("useDhMineForDates");
-        _notifySafely("bothSourcesUnconfigured");
-        await updateDates();
-      }
-    } finally {
-      _isReloadingPreferences = false;
-    }
+  void _changeDateSource(bool useDhMine) {
+    if (_isDisposed || useDhMine == _useDhMineForDates) return;
+    _useDhMineForDates = useDhMine;
+    _notifySafely("useDhMineForDates");
+    _notifySafely("bothSourcesUnconfigured");
+    unawaited(updateDates());
   }
 
   Future<void> _doUpdateDates() async {
@@ -336,10 +330,10 @@ class DateManagementViewModel extends BaseViewModel {
       _setImportantEvents(raplaEvents);
     }
 
-    await _prefetchRaplaUntilFilled();
+    if (_raplaUrlValid) await _prefetchRaplaUntilFilled();
     if (_isDisposed) return;
 
-    _updateFailed = raplaEvents == null;
+    _updateFailed = _raplaUrlValid && raplaEvents == null;
     if (updateFailed) {
       _cancelErrorInFuture();
     }
@@ -980,6 +974,7 @@ class DateManagementViewModel extends BaseViewModel {
       _timetableChanged,
     );
     _isDisposed = true;
+    unawaited(_dateSourceSubscription.cancel());
     _updateMutex.cancel();
     _errorResetTimer?.cancel();
     super.dispose();

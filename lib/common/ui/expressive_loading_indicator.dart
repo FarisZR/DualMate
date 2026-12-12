@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+import 'dart:ui' show SemanticsRole;
 
+import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:material_ui/material_ui.dart'
     show MaterialShapeBorder, MaterialShapes;
@@ -53,7 +55,10 @@ class _ExpressiveLoadingIndicatorState extends State<ExpressiveLoadingIndicator>
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
+    return Semantics(
+      container: true,
+      role: SemanticsRole.loadingSpinner,
+      label: L.of(context).loading,
       child: RepaintBoundary(
         child: SizedBox.square(
           dimension: 48,

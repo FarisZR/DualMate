@@ -38,8 +38,11 @@ void main() {
       await tester.pumpWidget(weeklyTestApp(viewModel));
       await tester.pump();
 
-      for (var tap = 0; tap < 5; tap++) {
-        await tester.tap(find.byTooltip('Next week'));
+      final pager = find.byKey(
+        const ValueKey<String>('weekly_schedule_page_view'),
+      );
+      for (var swipe = 0; swipe < 5; swipe++) {
+        await tester.fling(pager, const Offset(-420, 0), 1400);
         await _pumpFrames(tester, const Duration(milliseconds: 280));
       }
       await tester.pumpAndSettle();
@@ -73,8 +76,11 @@ void main() {
       await tester.pumpWidget(weeklyTestApp(viewModel));
       await tester.pump();
 
-      for (var tap = 0; tap < 5; tap++) {
-        await tester.tap(find.byTooltip('Next week'));
+      final pager = find.byKey(
+        const ValueKey<String>('weekly_schedule_page_view'),
+      );
+      for (var swipe = 0; swipe < 5; swipe++) {
+        await tester.fling(pager, const Offset(-420, 0), 1400);
         await _pumpFrames(tester, const Duration(milliseconds: 280));
       }
       await tester.pumpAndSettle();
@@ -193,13 +199,13 @@ void main() {
     final pager = find.byKey(
       const ValueKey<String>('weekly_schedule_page_view'),
     );
-    await tester.tap(find.byTooltip('Next week'));
+    await tester.fling(pager, const Offset(-420, 0), 1400);
     await _pumpFrames(tester, const Duration(milliseconds: 150));
     await tester.fling(pager, const Offset(-420, 0), 1400);
     await _pumpFrames(tester, const Duration(milliseconds: 100));
-    await tester.tap(find.byTooltip('Next week'));
+    await tester.fling(pager, const Offset(-420, 0), 1400);
     await _pumpFrames(tester, const Duration(milliseconds: 90));
-    await tester.tap(find.byTooltip('Previous week'));
+    await tester.fling(pager, const Offset(420, 0), 1400);
     await _pumpFrames(tester, const Duration(milliseconds: 60));
     await tester.fling(pager, const Offset(-420, 0), 1400);
     await tester.pumpAndSettle();

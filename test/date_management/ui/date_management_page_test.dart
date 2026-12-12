@@ -4,6 +4,8 @@ import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
+import 'package:dualmate/date_management/ui/widgets/date_detail_bottom_sheet.dart';
 import 'package:dualmate/date_management/business/date_entry_provider.dart';
 import 'package:dualmate/date_management/business/rapla_important_events_provider.dart';
 import 'package:dualmate/date_management/model/important_event.dart';
@@ -11,7 +13,10 @@ import 'package:dualmate/date_management/model/date_entry.dart';
 import 'package:dualmate/date_management/model/date_search_parameters.dart';
 import 'package:dualmate/date_management/ui/date_management_page.dart';
 import 'package:dualmate/date_management/ui/viewmodels/date_management_view_model.dart';
-import 'package:dualmate/date_management/ui/widgets/dates_empty_state.dart';
+import 'package:dualmate/schedule/ui/widgets/schedule_empty_state.dart';
+import 'package:dualmate/schedule/ui/customization/timetable_customization_page.dart';
+import 'package:dualmate/schedule/data/timetable_repository.dart';
+import 'package:kiwi/kiwi.dart';
 import 'package:dualmate/date_management/ui/widgets/dates_agenda_row.dart';
 import 'package:dualmate/date_management/ui/widgets/important_event_section_heading.dart';
 import 'package:dualmate/date_management/service/date_management_service.dart';
@@ -29,7 +34,6 @@ import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/schedule_entry_detail_bottom_sheet.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,12 +54,69 @@ void main() {
     await tester.pump(const Duration(milliseconds: 420));
     await tester.pumpAndSettle();
 
-    expect(find.byType(DatesEmptyState), findsOneWidget);
+    expect(find.byType(ScheduleEmptyState), findsOneWidget);
+    expect(viewModel.updateFailed, isFalse);
+    final container = KiwiContainer();
+    addTearDown(container.clear);
+    container.registerInstance<TimetableRepository>(EmptyTimetables());
+    container.registerInstance<ScheduleSourceProvider>(
+      viewModel.timetableSourceProvider,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Configure'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TimetableCustomizationPage), findsOneWidget);
+    expect(find.text('Choose a timetable source.'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(ScheduleEmptyState), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     viewModel.dispose();
   });
+
+  testWidgets(
+    'switching date sources updates the mounted tab without a restart',
+    (tester) async {
+      final preferences = PreferencesProvider(
+        _FakePreferencesAccess({}),
+        _FakeSecureStorageAccess(),
+      );
+      final model = _buildViewModel(
+        useDhMineForDates: false,
+        raplaUrl: '',
+        preferences: preferences,
+        dateEntries: [
+          DateEntry(
+            description: 'Submission',
+            year: '2026',
+            comment: '',
+            databaseName: 'BWL',
+            start: DateTime(2026, 12, 16, 10),
+            end: DateTime(2026, 12, 16, 12),
+            room: '',
+          ),
+        ],
+      );
+      await tester.pumpWidget(_wrapWithApp(model));
+      await tester.pumpAndSettle();
+      expect(find.byType(ScheduleEmptyState), findsOneWidget);
+      await preferences.setUseDhMineForDates(true);
+      await tester.pumpAndSettle();
+      expect(find.text('Submission'), findsOneWidget);
+      await preferences.setUseDhMineForDates(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Submission'), findsNothing);
+      expect(find.byType(ScheduleEmptyState), findsOneWidget);
+      expect(model.initializeCalls, 1);
+      expect(model.updateFailed, isFalse);
+      await tester.pumpWidget(const SizedBox());
+      model.dispose();
+      await preferences.setUseDhMineForDates(true);
+      await tester.pump();
+      expect(model.useDhMineForDates, isFalse);
+    },
+  );
 
   testWidgets('uses list layout on tablets', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1200, 800);
@@ -87,6 +148,64 @@ void main() {
     await tester.pump();
     viewModel.dispose();
   });
+
+  for (final failUndo in [false, true]) {
+    testWidgets(
+      'hides only the second timetable event and handles undo (failure: $failUndo)',
+      (WidgetTester tester) async {
+        final viewModel = _buildViewModel(
+          useDhMineForDates: false,
+          raplaUrl: 'https://rapla.dhbw-stuttgart.de/rapla?key=abc',
+          importantEvents: _sampleEvents(sourceIdentity: 'rapla:second'),
+          secondTimetable: true,
+        );
+
+        await tester.pumpWidget(_wrapWithApp(viewModel));
+        await tester.pump(const Duration(milliseconds: 420));
+        await tester.pumpAndSettle();
+
+        final sources =
+            viewModel.timetableSourceProvider as _FakeScheduleSourceProvider;
+        expect(find.text('Exam A'), findsOneWidget);
+        await tester.tap(find.text('Exam A'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ScheduleEntryDetailBottomSheet), findsOneWidget);
+        final hideButton = find.byKey(const ValueKey('hide-class-button'));
+        expect(hideButton, findsOneWidget);
+
+        await tester.tap(hideButton);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ScheduleEntryDetailBottomSheet), findsNothing);
+        expect(sources.timetables.last.includes('Exam A'), isFalse);
+        expect(find.text('Exam A'), findsNothing);
+        expect(find.text('Undo'), findsOneWidget);
+
+        expect(sources.timetables.first.includes('Exam A'), isTrue);
+        expect(
+          tester.widget<SnackBarAction>(find.byType(SnackBarAction)).textColor,
+          isNull,
+        );
+        sources.failUndo = failUndo;
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+
+        expect(sources.timetables.last.includes('Exam A'), !failUndo);
+        expect(sources.timetables.first.includes('Exam A'), isTrue);
+        expect(find.text('Exam A'), failUndo ? findsNothing : findsOneWidget);
+        if (failUndo)
+          expect(
+            find.textContaining('Could not finish saving'),
+            findsOneWidget,
+          );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        viewModel.dispose();
+      },
+    );
+  }
 
   testWidgets('pull to refresh triggers updateDates in rapla mode', (
     WidgetTester tester,
@@ -142,30 +261,85 @@ void main() {
     viewModel.dispose();
   });
 
-  testWidgets('defers dates initialization to keep first drawer open smooth', (
-    WidgetTester tester,
+  testWidgets(
+    'tall tablets keep one pinned progress line and stable rows during paging',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final page = Completer<List<ImportantEvent>>();
+      final model = _buildViewModel(
+        useDhMineForDates: false,
+        raplaUrl: 'https://rapla.dhbw-stuttgart.de/rapla?key=abc',
+        importantEvents: _sampleEvents(),
+        nextPage: page.future,
+      );
+      await tester.pumpWidget(_wrapWithApp(model));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(model.initializeCalls, 1);
+      expect(model.isLoadingNextRaplaPage, isTrue);
+      final first = tester.getTopLeft(find.text('Exam A'));
+      final line = find.byType(LinearProgressIndicator);
+      expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
+      expect(tester.getTopLeft(line).dy, 0);
+      final start = DateTime.now().add(const Duration(days: 100));
+      page.complete([
+        ImportantEvent(
+          title: 'Exam B',
+          start: start,
+          end: start.add(const Duration(hours: 1)),
+          type: ScheduleEntryType.Exam,
+        ),
+      ]);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Exam B'), findsOneWidget);
+      expect(tester.getTopLeft(line).dy, 0);
+      expect(tester.getTopLeft(find.text('Exam A')), first);
+      await tester.pumpAndSettle();
+      expect(line, findsNothing);
+      expect(tester.getTopLeft(find.text('Exam A')), first);
+      await tester.pumpWidget(const SizedBox());
+      model.dispose();
+    },
+  );
+
+  testWidgets('DH-Mine details scroll and wrap with German text at 200%', (
+    tester,
   ) async {
-    final viewModel = _buildViewModel(
-      useDhMineForDates: false,
-      raplaUrl: 'https://rapla.dhbw-stuttgart.de/rapla?key=abc',
-      importantEvents: _sampleEvents(),
+    await tester.binding.setSurfaceSize(const Size(320, 680));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final entry = DateEntry(
+      description: 'Abgabe der wissenschaftlichen Projektarbeit',
+      year: '2026',
+      comment: 'Bitte alle Unterlagen bis zum angegebenen Termin einreichen.',
+      databaseName: 'DHBW',
+      start: DateTime(2026, 12, 16, 10),
+      end: DateTime(2026, 12, 16, 12),
+      room: 'A 120',
     );
-
-    await tester.pumpWidget(_wrapWithApp(viewModel));
-    await tester.pump();
-
-    expect(viewModel.initializeCalls, 0);
-
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(viewModel.initializeCalls, 0);
-
-    await tester.pump(const Duration(milliseconds: 180));
-    await tester.pump();
-    expect(viewModel.initializeCalls, 1);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    viewModel.dispose();
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('de'),
+        supportedLocales: const [Locale('de')],
+        localizationsDelegates: const [
+          LocalizationDelegate(),
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Scaffold(body: DateDetailBottomSheet(dateEntry: entry)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text(entry.description), findsOneWidget);
+    expect(find.textContaining('10:00 – 12:00'), findsOneWidget);
+    await tester.ensureVisible(find.text(entry.comment));
+    expect(find.text(entry.comment).hitTestable(), findsOneWidget);
   });
 
   testWidgets('lazily constructs flattened Rapla rows', (
@@ -303,53 +477,67 @@ void main() {
     viewModel.dispose();
   });
 
-  testWidgets('uses lazy fixed-width DH-Mine rows for long data', (
-    WidgetTester tester,
-  ) async {
-    final entries = List<DateEntry>.generate(
-      100,
-      (index) => DateEntry(
-        description: 'DH-Mine date $index with a long description',
-        year: '2026',
-        comment: '',
-        databaseName: 'Termine_Horb_INF',
-        start: DateTime(2026, 8, 1, 8).add(Duration(days: index)),
-        end: DateTime(2026, 8, 1, 10).add(Duration(days: index)),
-        room: '',
-      ),
-    );
-    final viewModel = _buildViewModel(
-      useDhMineForDates: true,
-      raplaUrl: '',
-      dateEntries: entries,
-    );
+  testWidgets(
+    'DH-Mine filters are directly actionable and long date lists stay lazy',
+    (WidgetTester tester) async {
+      final entries = List<DateEntry>.generate(
+        100,
+        (index) => DateEntry(
+          description: 'DH-Mine date $index with a long description',
+          year: '2026',
+          comment: '',
+          databaseName: 'Termine_Horb_INF',
+          start: DateTime(2026, 8, 1, 8).add(Duration(days: index)),
+          end: DateTime(2026, 8, 1, 10).add(Duration(days: index)),
+          room: '',
+        ),
+      );
+      final viewModel = _buildViewModel(
+        useDhMineForDates: true,
+        raplaUrl: '',
+        dateEntries: entries,
+      );
 
-    await tester.pumpWidget(_wrapWithApp(viewModel));
-    await tester.pump(const Duration(milliseconds: 420));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(_wrapWithApp(viewModel));
+      await tester.pump(const Duration(milliseconds: 420));
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('dhmine_dates_list')), findsOneWidget);
-    expect(find.byType(DataTable), findsNothing);
-    expect(find.byType(SingleChildScrollView), findsNothing);
-    expect(find.text('DH-Mine date 99 with a long description'), findsNothing);
+      expect(find.byKey(const Key('dhmine_dates_list')), findsOneWidget);
+      expect(find.byType(DataTable), findsNothing);
+      expect(find.byType(DropdownButton<String>), findsNothing);
+      expect(find.byType(FilterChip), findsNWidgets(2));
+      await tester.tap(find.widgetWithText(FilterChip, 'Show passed'));
+      await tester.pumpAndSettle();
+      expect(viewModel.showPassedDates, isTrue);
+      expect(
+        tester
+            .widget<Text>(find.text('DH-Mine date 0 with a long description'))
+            .maxLines,
+        isNull,
+      );
+      expect(
+        find.text('DH-Mine date 99 with a long description'),
+        findsNothing,
+      );
 
-    await tester.scrollUntilVisible(
-      find.text('DH-Mine date 99 with a long description'),
-      500,
-      scrollable: find.descendant(
-        of: find.byKey(const Key('dhmine_dates_list')),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    expect(
-      find.text('DH-Mine date 99 with a long description'),
-      findsOneWidget,
-    );
+      await tester.scrollUntilVisible(
+        find.text('DH-Mine date 99 with a long description'),
+        500,
+        scrollable: find.descendant(
+          of: find.byKey(const Key('dhmine_dates_list')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(
+        find.text('DH-Mine date 99 with a long description'),
+        findsOneWidget,
+      );
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    viewModel.dispose();
-  });
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      viewModel.dispose();
+    },
+  );
 
   testWidgets(
     'keeps loading indicator through the loading-to-content transition',
@@ -361,34 +549,21 @@ void main() {
         importantEvents: _sampleEvents(),
         raplaLoading: loading.future,
       );
-      final tickerEnabled = ValueNotifier<bool>(false);
-      addTearDown(tickerEnabled.dispose);
-
-      await tester.pumpWidget(
-        _wrapWithApp(viewModel, tickerEnabledNotifier: tickerEnabled),
-      );
-      await tester.pump(const Duration(milliseconds: 420));
+      await tester.pumpWidget(_wrapWithApp(viewModel));
       await tester.pump();
-
+      await tester.pump(const Duration(milliseconds: 420));
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
       expect(find.text('Exam A'), findsNothing);
-
       loading.complete();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 240));
-
-      expect(find.text('Exam A'), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
-
-      tickerEnabled.value = true;
       await tester.pump();
       expect(find.text('Exam A'), findsOneWidget);
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
-
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 120));
+      final top = tester.getTopLeft(find.text('Exam A'));
+      await tester.pumpAndSettle();
       expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(tester.getTopLeft(find.text('Exam A')), top);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -435,21 +610,8 @@ void main() {
   });
 }
 
-Widget _wrapWithApp(
-  DateManagementViewModel viewModel, {
-  bool tickerEnabled = true,
-  ValueListenable<bool>? tickerEnabledNotifier,
-}) {
-  final page = DateManagementPage();
-  final body = tickerEnabledNotifier == null
-      ? TickerMode(enabled: tickerEnabled, child: page)
-      : ValueListenableBuilder<bool>(
-          valueListenable: tickerEnabledNotifier,
-          child: page,
-          builder: (context, enabled, child) {
-            return TickerMode(enabled: enabled, child: child!);
-          },
-        );
+Widget _wrapWithApp(DateManagementViewModel viewModel) {
+  final body = DateManagementPage();
   return ChangeNotifierProvider<DateManagementViewModel>.value(
     value: viewModel,
     child: MaterialApp(
@@ -468,9 +630,12 @@ Widget _wrapWithApp(
 _TrackingDateManagementViewModel _buildViewModel({
   required bool useDhMineForDates,
   required String raplaUrl,
+  bool secondTimetable = false,
   List<ImportantEvent> importantEvents = const [],
   List<DateEntry> dateEntries = const [],
   Future<void>? raplaLoading,
+  Future<List<ImportantEvent>>? nextPage,
+  PreferencesProvider? preferences,
 }) {
   final preferencesAccess = _FakePreferencesAccess({
     PreferencesProvider.UseDhMineForDates: useDhMineForDates,
@@ -478,10 +643,9 @@ _TrackingDateManagementViewModel _buildViewModel({
     PreferencesProvider.LastViewedDateEntryDatabase: '',
     PreferencesProvider.LastViewedDateEntryYear: DateTime.now().year.toString(),
   });
-  final preferencesProvider = PreferencesProvider(
-    preferencesAccess,
-    _FakeSecureStorageAccess(),
-  );
+  final preferencesProvider =
+      preferences ??
+      PreferencesProvider(preferencesAccess, _FakeSecureStorageAccess());
 
   final dateEntryProvider = _FakeDateEntryProvider(dateEntries);
   final sources = _FakeScheduleSourceProvider(
@@ -495,6 +659,14 @@ _TrackingDateManagementViewModel _buildViewModel({
           value: raplaUrl,
           includeAll: true,
         ),
+      if (secondTimetable)
+        TimetableConfiguration(
+          id: 'rapla:second',
+          label: 'Second',
+          type: ScheduleSourceType.Rapla,
+          value: 'https://rapla.dhbw-stuttgart.de/rapla?key=second',
+          includeAll: true,
+        ),
     ]),
   );
   final raplaProvider = _FakeRaplaImportantEventsProvider(
@@ -502,6 +674,7 @@ _TrackingDateManagementViewModel _buildViewModel({
     sources,
     importantEvents,
     raplaLoading,
+    nextPage,
   );
 
   return _TrackingDateManagementViewModel(
@@ -541,11 +714,12 @@ class _TrackingDateManagementViewModel extends DateManagementViewModel {
   }
 }
 
-List<ImportantEvent> _sampleEvents() {
+List<ImportantEvent> _sampleEvents({String sourceIdentity = ''}) {
   final now = DateTime.now();
   return [
     ImportantEvent(
       title: 'Exam A',
+      sourceIdentity: sourceIdentity,
       start: now.add(const Duration(days: 1)),
       end: now.add(const Duration(days: 1, hours: 2)),
       type: ScheduleEntryType.Exam,
@@ -627,25 +801,37 @@ class _FakeDateEntryRepository extends DateEntryRepository {
 }
 
 class _FakeRaplaImportantEventsProvider extends RaplaImportantEventsProvider {
+  final ScheduleSourceProvider _sources;
   final List<ImportantEvent> _events;
   final Future<void>? _loading;
+  final Future<List<ImportantEvent>>? _nextPage;
 
   _FakeRaplaImportantEventsProvider(
     PreferencesProvider preferencesProvider,
-    ScheduleSourceProvider sources,
+    this._sources,
     this._events,
     this._loading,
-  ) : super(_FakeScheduleProvider(preferencesProvider, sources), sources);
+    this._nextPage,
+  ) : super(_FakeScheduleProvider(preferencesProvider, _sources), _sources);
 
   @override
   Future<List<ImportantEvent>> getCachedImportantEvents(
     DateTime start,
     DateTime end,
   ) async {
+    if (_nextPage != null && start.isAfter(DateTime.now())) return _nextPage;
     if (_loading != null) {
       await _loading;
     }
-    return _events;
+    final timetables = _sources.timetables;
+    if (timetables.isEmpty) return _events;
+    return _events.where((event) {
+      final target = timetables.firstWhere(
+        (source) => source.id == event.sourceIdentity,
+        orElse: () => timetables.first,
+      );
+      return target.includes(event.title);
+    }).toList();
   }
 
   @override
@@ -687,6 +873,14 @@ class _FakeScheduleProvider extends ScheduleProvider {
 }
 
 class _FakeScheduleSourceProvider extends ScheduleSourceProvider {
+  bool failUndo = false;
+
+  @override
+  Future<bool> setModuleIncluded(ScheduleEntry entry, bool included) {
+    if (included && failUndo) throw StateError('write failed');
+    return super.setModuleIncluded(entry, included);
+  }
+
   _FakeScheduleSourceProvider(
     PreferencesProvider preferencesProvider,
     TestTimetables timetables,

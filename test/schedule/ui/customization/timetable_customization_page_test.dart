@@ -34,7 +34,7 @@ void main() {
           find.byType(TextFormField).last,
           'https://example.com/rapla?key=b7',
         );
-        await tester.tap(find.widgetWithText(FilledButton, 'Ok'));
+        await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
         final status = find.byKey(const ValueKey('timetable_loading_source'));
@@ -123,7 +123,9 @@ void main() {
         find.widgetWithText(TextFormField, 'Password'),
         'secret',
       );
-      await tester.tap(find.widgetWithText(FilledButton, 'Ok'));
+      await tester.tap(
+        find.widgetWithText(FilledButton, empty ? 'Add timetable' : 'Done'),
+      );
       await tester.pumpAndSettle();
       expect(model.configured?.type, ScheduleSourceType.Dualis);
       expect(model.configured?.value, 'student');
@@ -134,6 +136,32 @@ void main() {
       model.dispose();
     });
   }
+
+  testWidgets(
+    'invalid calendar links stay editable and cancel leaves no draft',
+    (tester) async {
+      final model = _Model(empty: true);
+      await _open(tester, model);
+      await tester.tap(find.text('Add timetable'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byType(DropdownButtonFormField<ScheduleSourceType>),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('iCal Calendar').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, 'My class');
+      await tester.enterText(find.byType(TextFormField).last, 'bad');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('https:// or webcal://'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(model.configured, isNull);
+      model.dispose();
+    },
+  );
 
   testWidgets('an additional timetable cannot create another Dualis account', (
     tester,
@@ -202,11 +230,18 @@ void main() {
             ),
             findsOneWidget,
           );
-          final appBar = tester.widget<AppBar>(find.byType(AppBar));
-          final background = ColorPalettes.buildTheme(theme)
-              .scaffoldBackgroundColor;
-          expect(appBar.backgroundColor, background);
-          expect(appBar.scrolledUnderElevation, 0);
+          final bar = tester.widget<Material>(
+            find
+                .descendant(
+                  of: find.byType(AppBar),
+                  matching: find.byType(Material),
+                )
+                .first,
+          );
+          expect(
+            bar.color,
+            ColorPalettes.buildTheme(theme).colorScheme.surface,
+          );
           expect(tester.getTopLeft(find.text('TINF25B4')).dy, lessThan(160));
           expect(
             find.byKey(const ValueKey('timetable_save_changes')),
@@ -254,10 +289,7 @@ class _Model extends TimetableCustomizationViewModel {
   Credentials? credentials;
   String? replacingId;
   _Model({this.empty = false, this.sourceLoad})
-    : super(
-        repository: _Repository(),
-        sourceProvider: _Sources(),
-      );
+    : super(repository: _Repository(), sourceProvider: _Sources());
   @override
   Future<void> put(
     TimetableConfiguration source, {

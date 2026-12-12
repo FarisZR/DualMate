@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart';
 
 class L {
+  String get loading => _getValue('loading');
   String get timetableCustomize => _getValue('timetableCustomize');
   String get timetableDescription => _getValue('timetableDescription');
   String get timetableMainCourse => _getValue('timetableMainCourse');
@@ -13,6 +14,7 @@ class L {
   String get timetableAdd => _getValue('timetableAdd');
   String get timetableAddDescription => _getValue('timetableAddDescription');
   String get timetableSave => _getValue('timetableSave');
+  String get timetableDone => _getValue("timetableDone");
   String get timetableEdit => _getValue('timetableEdit');
   String get timetableRemove => _getValue('timetableRemove');
   String get timetableRemoveTitle => _getValue('timetableRemoveTitle');
@@ -94,7 +96,7 @@ class L {
 
   String get settingsAboutTitle => _getValue("settingsAboutTitle");
 
-  String get settingsDarkMode => _getValue("settingsDarkMode");
+  String get settingsColorMode => _getValue("settingsColorMode");
 
   String get settingsDesign => _getValue("settingsDesign");
 
@@ -175,6 +177,8 @@ class L {
 
   String get settingsNotificationsScheduleChange =>
       _getValue("settingsNotificationsScheduleChange");
+
+  String get scheduleNavigationLabel => _getValue("scheduleNavigationLabel");
 
   String get screenScheduleTitle => _getValue("screenScheduleTitle");
 
@@ -326,7 +330,6 @@ class L {
 
   String get dialogCancel => _getValue("dialogCancel");
 
-  String get dialogSetRaplaUrlTitle => _getValue("dialogSetRaplaUrlTitle");
 
   String get dialogCalendarAccessNotGranted =>
       _getValue("dialogCalendarAccessNotGranted");
@@ -367,8 +370,6 @@ class L {
   String get dateManagementExportToCalendarDescription =>
       _getValue("dateManagementExportToCalendarDescription");
 
-  String get dateManagementRaplaMissing =>
-      _getValue("dateManagementRaplaMissing");
 
   String get dateManagementEmptyStateBannerMessage =>
       _getValue("dateManagementEmptyStateBannerMessage");
@@ -480,14 +481,6 @@ class L {
   String get classReminderBatterySettings =>
       _getValue("classReminderBatterySettings");
   String get classReminderDismiss => _getValue("classReminderDismiss");
-  String get classReminderSourceChangeTitle =>
-      _getValue("classReminderSourceChangeTitle");
-  String get classReminderSourceChangeMessage =>
-      _getValue("classReminderSourceChangeMessage");
-  String get classReminderSourceChangeCancel =>
-      _getValue("classReminderSourceChangeCancel");
-  String get classReminderSourceChangeConfirm =>
-      _getValue("classReminderSourceChangeConfirm");
 
   String get donateButtonTitle => _getValue("donateButtonTitle");
 
@@ -503,6 +496,7 @@ class L {
   String get donateDialogNegativeButton =>
       _getValue("donateDialogNegativeButton");
 
+  String get examPending => _getValue("examPending");
   String get examPassed => _getValue("examPassed");
 
   String get examNotPassed => _getValue("examNotPassed");
@@ -540,7 +534,8 @@ class L {
   String get canteenFilterNoPork => _getValue("canteenFilterNoPork");
   String get canteenFilterVegetarian => _getValue("canteenFilterVegetarian");
   String get canteenFilterVegan => _getValue("canteenFilterVegan");
-  String get canteenGoBack => _getValue("canteenGoBack");
+  String get canteenPreviousDay => _getValue("canteenPreviousDay");
+  String get canteenNextDay => _getValue("canteenNextDay");
   String get canteenNoMenuToday => _getValue("canteenNoMenuToday");
   String get canteenLoadError => _getValue("canteenLoadError");
   String get canteenCategoryWahlessen => _getValue("canteenCategoryWahlessen");

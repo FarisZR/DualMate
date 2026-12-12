@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dualmate/canteen/business/canteen_provider.dart';
 import 'package:dualmate/canteen/data/canteen_meal_repository.dart';
 import 'package:dualmate/canteen/model/canteen_location.dart';
@@ -15,6 +17,46 @@ import '../../test_canteen_location_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'failed pull to refresh never replaces visible meals with an empty cache',
+    () async {
+      final provider = _OfflineThenOnlineProvider()..online = true;
+      final model = CanteenViewModel(provider, TestCanteenLocationService());
+      addTearDown(model.dispose);
+      final day = DateTime(2026, 11, 30);
+      await model.loadWeek(day);
+      final before = model.dayContentStateFor(day);
+      expect(before.meals.single.name, 'Pasta');
+      provider.online = false;
+      await model.loadWeek(day, forceRefresh: true);
+      expect(model.errorForWeek(day), isNotNull);
+      expect(model.visibleContentDays, [day]);
+      expect(model.dayContentStateFor(day), before);
+    },
+  );
+
+  test('cache is published before the network response and unchanged meals stay mounted', () async {
+    final provider = _OfflineThenOnlineProvider()..online = true;
+    final day = DateTime(2026, 11, 30);
+    provider.cache = await provider.refreshWeek(day);
+    final gate = provider.gate = Completer<void>();
+    final model = CanteenViewModel(provider, TestCanteenLocationService());
+    addTearDown(model.dispose);
+    var sawCache = false;
+    model.addListener((String? property) {
+      if (model.isLoadingWeek(day) && model.visibleContentDays.isNotEmpty)
+        sawCache = true;
+    }, const [CanteenViewModel.weekStateProperty]);
+    final load = model.loadWeek(day);
+    await Future<void>.delayed(Duration.zero);
+    final before = model.dayContentStateFor(day);
+    gate.complete();
+    await load;
+    expect(sawCache, isTrue);
+    expect(before.meals.single.name, 'Pasta');
+    expect(model.dayContentStateFor(day), before);
+  });
 
   test('reopening a week retries after a failed refresh', () async {
     final provider = _OfflineThenOnlineProvider();
@@ -77,6 +119,8 @@ Future<void> _settle(CanteenViewModel model, DateTime week) async {
 
 class _OfflineThenOnlineProvider extends CanteenProvider {
   bool online = false;
+  List<DailyMenu> cache = const [];
+  Completer<void>? gate;
 
   _OfflineThenOnlineProvider()
     : super(
@@ -87,7 +131,7 @@ class _OfflineThenOnlineProvider extends CanteenProvider {
       );
 
   @override
-  Future<List<DailyMenu>> getCachedWeek(DateTime date) async => const [];
+  Future<List<DailyMenu>> getCachedWeek(DateTime date) async => cache;
 
   @override
   Future<DateTime?> lastUpdatedForWeek(DateTime date) async => null;
@@ -97,6 +141,7 @@ class _OfflineThenOnlineProvider extends CanteenProvider {
     DateTime date, [
     CancellationToken? cancellationToken,
   ]) async {
+    await gate?.future;
     if (!online) throw StateError('offline');
     final day = toStartOfDay(toMonday(date));
     return [

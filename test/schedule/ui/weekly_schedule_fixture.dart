@@ -24,10 +24,12 @@ WeeklyScheduleViewModel weeklyModel(ScheduleProvider provider) =>
 Widget weeklyTestApp(
   WeeklyScheduleViewModel viewModel, {
   TextScaler? textScaler,
+  ThemeData? theme,
 }) {
   return ChangeNotifierProvider<WeeklyScheduleViewModel>.value(
     value: viewModel,
     child: MaterialApp(
+      theme: theme,
       localizationsDelegates: const [
         LocalizationDelegate(),
         GlobalMaterialLocalizations.delegate,

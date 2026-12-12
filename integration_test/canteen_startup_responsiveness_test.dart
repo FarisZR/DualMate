@@ -26,12 +26,11 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 2));
     await _dismissBlockingDialogs(tester);
 
-    await _openDrawer(tester);
-    final canteenDrawerItem = find.byKey(
-      const ValueKey<String>('drawer_item_canteen'),
+    final canteenDestination = find.byKey(
+      const ValueKey<String>('destination_canteen'),
     );
-    expect(canteenDrawerItem, findsOneWidget);
-    await tester.tap(canteenDrawerItem, warnIfMissed: false);
+    expect(canteenDestination, findsOneWidget);
+    await tester.tap(canteenDestination, warnIfMissed: false);
     await tester.pumpAndSettle(const Duration(seconds: 2));
     await _dismissBlockingDialogs(tester);
 
@@ -71,22 +70,4 @@ Future<void> _dismissBlockingDialogs(WidgetTester tester) async {
     await tester.tap(buttons.first, warnIfMissed: false);
     await tester.pumpAndSettle(const Duration(milliseconds: 450));
   }
-}
-
-Future<void> _openDrawer(WidgetTester tester) async {
-  final menuByIcon = find.byIcon(Icons.menu);
-  final menuByTooltip = find.byTooltip('Open navigation menu');
-  if (menuByIcon.evaluate().isNotEmpty) {
-    await tester.tap(menuByIcon.first, warnIfMissed: false);
-    await tester.pumpAndSettle(const Duration(milliseconds: 450));
-    return;
-  }
-
-  if (menuByTooltip.evaluate().isNotEmpty) {
-    await tester.tap(menuByTooltip.first, warnIfMissed: false);
-    await tester.pumpAndSettle(const Duration(milliseconds: 450));
-    return;
-  }
-
-  fail('Could not find menu button via Icons.menu or the navigation tooltip.');
 }

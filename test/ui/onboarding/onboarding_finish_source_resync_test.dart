@@ -39,6 +39,36 @@ void main() {
     KiwiContainer().clear();
   });
 
+  test('a late canteen check is harmless after leaving onboarding', () async {
+    final stack = await _openStack();
+    final vm = OnboardingViewModel(stack.preferences, stack.sources, () {});
+    final canteen = vm.pages['canteenLocation']!.viewModel();
+    vm.dispose();
+    canteen.setIsValid(true);
+  });
+
+  test(
+    'Back follows the chosen branch and lets the student switch sources',
+    () async {
+      final stack = await _openStack();
+      final vm = OnboardingViewModel(stack.preferences, stack.sources, () {});
+      addTearDown(vm.dispose);
+      final source =
+          vm.pages['selectSource']!.viewModel() as SelectSourceViewModel;
+      source.setScheduleSourceType(ScheduleSourceType.Dualis);
+      await vm.nextPage();
+      expect(vm.currentStep, 'dualis');
+      vm.previousPage();
+      expect(vm.currentStep, 'selectSource');
+      source.setScheduleSourceType(ScheduleSourceType.Ical);
+      await vm.nextPage();
+      expect(vm.currentStep, 'ical');
+      await vm.nextPage();
+      vm.previousPage();
+      expect(vm.currentStep, 'ical');
+    },
+  );
+
   const raplaUrl = 'https://rapla.dhbw.de/rapla?key=onboarding';
   for (final choice in [
     ScheduleSourceType.Rapla,
@@ -145,7 +175,11 @@ Future<void> _completeOnboarding(
     ..password = 'secret';
   await viewModel.nextPage(); // dualis -> canteenLocation
   viewModel.pages['canteenLocation']!.viewModel().setIsValid(true);
+  final finishing = viewModel.nextPage();
+  viewModel.previousPage();
+  expect(viewModel.currentStep, 'canteenLocation');
   await viewModel.nextPage();
+  await finishing;
 }
 
 class _NoSchedule implements ScheduleSource {

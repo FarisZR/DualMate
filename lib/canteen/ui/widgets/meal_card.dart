@@ -11,8 +11,15 @@ class MealCard extends StatelessWidget {
       <String, NumberFormat>{};
 
   final Meal meal;
+  final bool first;
+  final bool last;
 
-  const MealCard({Key? key, required this.meal}) : super(key: key);
+  const MealCard({
+    Key? key,
+    required this.meal,
+    this.first = true,
+    this.last = true,
+  }) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
@@ -25,59 +32,51 @@ class MealCard extends StatelessWidget {
           NumberFormat.currency(locale: locale, symbol: "€", decimalDigits: 2),
     );
 
-    final cardColor = theme.brightness == Brightness.light
-        ? const Color(0xFFE6E6E8)
-        : const Color(0xFF2A2A2A);
-
-    return Card(
-      elevation: 0,
-      color: cardColor,
+    final colors = theme.colorScheme;
+    const outer = Radius.circular(20);
+    const inner = Radius.circular(4);
+    final price = priceFormatter.format(meal.price);
+    return Card.filled(
+      color: colors.surfaceContainerLow,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: first ? outer : inner,
+          bottom: last ? outer : inner,
+        ),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
+        button: hasNotes,
         onTapHint: hasNotes ? L.of(context).canteenMealDetailsHint : null,
         child: InkWell(
-          onTap: hasNotes ? () => _showDetails(context) : null,
+          onTap: hasNotes ? () => _showDetails(context, price) : null,
           child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    MealTypeBadge(mealTypes: meal.mealTypes),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(meal.name, style: theme.textTheme.titleMedium),
-                          const SizedBox(height: 4),
-                          Text(
-                            _localizedMealCategory(context, meal.category),
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
+                if (meal.mealTypes.isNotEmpty) ...[
+                  DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: colors.surfaceContainerHigh,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 64),
+                        child: MealTypeBadge(mealTypes: meal.mealTypes),
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 12, right: 4),
-                      child: Text(
-                        priceFormatter.format(meal.price),
-                        style: theme.textTheme.titleSmall,
-                      ),
-                    ),
-                  ],
-                ),
-                if (hasNotes) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _notesText(),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
                   ),
+                  const SizedBox(width: 12),
                 ],
+                Expanded(
+                  child: _MealHeader(meal: meal, price: price),
+                ),
               ],
             ),
           ),
@@ -86,20 +85,15 @@ class MealCard extends StatelessWidget {
     );
   }
 
-  Future<void> _showDetails(BuildContext context) {
+  Future<void> _showDetails(BuildContext context, String price) {
     return showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
+      useSafeArea: true,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (context) => _MealDetailsSheet(meal: meal),
+      builder: (context) => _MealDetailsSheet(meal: meal, price: price),
     );
-  }
-
-  String _notesText() {
-    const previewLength = 4;
-    final preview = meal.notes.take(previewLength).join(' · ');
-    return meal.notes.length > previewLength ? '$preview · …' : preview;
   }
 }
 
@@ -117,14 +111,96 @@ String _localizedMealCategory(BuildContext context, String category) {
   return category;
 }
 
-class _MealDetailsSheet extends StatelessWidget {
-  final Meal meal;
+class _MealHeader extends StatelessWidget {
+  const _MealHeader({
+    required this.meal,
+    required this.price,
+    this.details = false,
+  });
 
-  const _MealDetailsSheet({required this.meal});
+  final Meal meal;
+  final String price;
+  final bool details;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final category = _localizedMealCategory(context, meal.category);
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          meal.name,
+          style: details
+              ? theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                )
+              : theme.textTheme.titleMedium,
+        ),
+        if (category.isNotEmpty) ...[
+          SizedBox(height: details ? 4 : 2),
+          Text(
+            category,
+            style:
+                (details
+                        ? theme.textTheme.bodyMedium
+                        : theme.textTheme.bodySmall)
+                    ?.copyWith(color: colors.onSurfaceVariant),
+          ),
+        ],
+      ],
+    );
+    final badge = DecoratedBox(
+      decoration: ShapeDecoration(
+        color: colors.primaryContainer,
+        shape: const StadiumBorder(),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Text(
+          price,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: colors.onPrimaryContainer,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 200 * scale) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [title, const SizedBox(height: 8), badge],
+          );
+        }
+        return Row(
+          crossAxisAlignment: details
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
+          children: [
+            Expanded(child: title),
+            const SizedBox(width: 12),
+            badge,
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _MealDetailsSheet extends StatelessWidget {
+  final Meal meal;
+  final String price;
+
+  const _MealDetailsSheet({required this.meal, required this.price});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final l = L.of(context);
     return SafeArea(
       child: ConstrainedBox(
@@ -133,23 +209,51 @@ class _MealDetailsSheet extends StatelessWidget {
         ),
         child: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           children: [
-            Text(meal.name, style: theme.textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(
-              _localizedMealCategory(context, meal.category),
-              style: theme.textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 24),
-            Text(l.canteenMealNotesTitle, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            for (final note in meal.notes)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(note),
+            _MealHeader(meal: meal, price: price, details: true),
+            const SizedBox(height: 20),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(20),
               ),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l.canteenMealNotesTitle,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final note in meal.notes)
+                          DecoratedBox(
+                            decoration: ShapeDecoration(
+                              color: colors.surfaceContainerHigh,
+                              shape: const StadiumBorder(),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              child: Text(note),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),

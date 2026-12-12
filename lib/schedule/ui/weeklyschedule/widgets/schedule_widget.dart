@@ -8,7 +8,6 @@ import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_render_data
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_entry_widget.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_current_time_indicator.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_grid.dart';
-import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_past_overlay.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -193,30 +192,10 @@ class ScheduleWidget extends StatelessWidget {
               timeLabelsWidth,
               dayLabelsHeight,
               days,
-              colorScheduleGridGridLines(context),
+              Theme.of(context).colorScheme.surfaceContainerLowest,
               key: const ValueKey<String>('schedule-grid-layer'),
             ),
             child!,
-            RepaintBoundary(
-              key: const ValueKey<String>('schedule-past-overlay-layer'),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  timeLabelsWidth,
-                  dayLabelsHeight,
-                  0,
-                  0,
-                ),
-                child: SchedulePastOverlay(
-                  currentViewport.startHour,
-                  currentViewport.endHour,
-                  colorScheduleInPastOverlay(context),
-                  displayStart,
-                  displayEnd,
-                  now,
-                  days,
-                ),
-              ),
-            ),
             if (currentTimeIndicatorGeometry != null)
               RepaintBoundary(
                 key: const ValueKey<String>(
@@ -302,7 +281,7 @@ class ScheduleWidget extends StatelessWidget {
           timeLabelsWidth,
           dayLabelsHeight,
           days,
-          colorScheduleGridGridLines(context),
+          Theme.of(context).colorScheme.surfaceContainerLowest,
           key: const ValueKey<String>('schedule-grid-layer'),
         ),
         RepaintBoundary(
@@ -328,26 +307,6 @@ class ScheduleWidget extends StatelessWidget {
         RepaintBoundary(
           key: const ValueKey<String>('schedule-label-layer'),
           child: Stack(children: labelWidgets),
-        ),
-        RepaintBoundary(
-          key: const ValueKey<String>('schedule-past-overlay-layer'),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              timeLabelsWidth,
-              dayLabelsHeight,
-              0,
-              0,
-            ),
-            child: SchedulePastOverlay(
-              displayStartHour,
-              displayEndHour,
-              colorScheduleInPastOverlay(context),
-              displayStart,
-              displayEnd,
-              now,
-              days,
-            ),
-          ),
         ),
         if (currentTimeIndicatorGeometry != null)
           RepaintBoundary(
@@ -461,6 +420,8 @@ class ScheduleWidget extends StatelessWidget {
     var loopEnd = toStartOfDay(tomorrow(displayEnd));
     final fitLabels = MediaQuery.textScalerOf(context).scale(1) > 1.0;
 
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     for (
       var columnDate = toStartOfDay(displayStart);
       columnDate.isBefore(loopEnd);
@@ -468,7 +429,7 @@ class ScheduleWidget extends StatelessWidget {
     ) {
       final isToday = isAtSameDay(columnDate, now);
       final dayNumber = formatters.dayNumber.format(columnDate);
-      final monthShort = formatters.monthShort.format(columnDate);
+      final badgeSize = layoutProfile.compactPhone ? 28.0 : 32.0;
       labelWidgets.add(
         Positioned(
           top: 0,
@@ -476,75 +437,58 @@ class ScheduleWidget extends StatelessWidget {
           width: columnWidth,
           height: dayLabelHeight,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              layoutProfile.dayLabelHorizontalPadding,
-              0,
-              layoutProfile.dayLabelHorizontalPadding,
-              0,
+            padding: EdgeInsets.symmetric(
+              horizontal: layoutProfile.dayLabelHorizontalPadding,
             ),
             child: _fitIf(
               fitLabels,
               Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   Text(
-                    formatters.dayShort.format(columnDate).toUpperCase(),
+                    formatters.dayShort.format(columnDate),
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.clip,
                     style: textStyleScheduleWidgetColumnTitleDay(context)
-                        .copyWith(letterSpacing: 0.6),
-                  ),
-                  const SizedBox(height: 2),
-                  if (layoutProfile.compactPhone)
-                    Text(
-                      '$dayNumber $monthShort',
-                      maxLines: 1,
-                      overflow: TextOverflow.clip,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: isToday
-                            ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).textTheme.bodySmall?.color
-                                  ?.withValues(alpha: 0.86),
-                        fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
-                      ),
-                    )
-                  else ...[
-                    if (isToday)
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.primary,
-                          borderRadius: BorderRadius.circular(14),
+                        .copyWith(
+                          color: isToday
+                              ? colors.primary
+                              : colors.onSurfaceVariant,
+                          fontWeight:
+                              isToday ? FontWeight.w600 : FontWeight.w500,
                         ),
-                        child: Text(
-                          dayNumber,
-                          style: Theme.of(context).textTheme.titleMedium
+                  ),
+                  const SizedBox(height: 3),
+                  Container(
+                    width: badgeSize,
+                    height: badgeSize,
+                    alignment: Alignment.center,
+                    decoration: isToday
+                        ? BoxDecoration(
+                            color: colors.primary,
+                            shape: BoxShape.circle,
+                          )
+                        : null,
+                    child: Text(
+                      dayNumber,
+                      maxLines: 1,
+                      style:
+                          (layoutProfile.compactPhone
+                                  ? theme.textTheme.titleSmall
+                                  : theme.textTheme.titleMedium)
                               ?.copyWith(
-                                color: Theme.of(context).colorScheme.onPrimary,
-                                fontWeight: FontWeight.w700,
+                                color: isToday
+                                    ? colors.onPrimary
+                                    : colors.onSurface,
+                                fontWeight: isToday
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
                                 height: 1.0,
                               ),
-                        ),
-                      )
-                    else
-                      Text(
-                        dayNumber,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          height: 1.0,
-                        ),
-                      ),
-                    const SizedBox(height: 1),
-                    Text(
-                      monthShort,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Theme.of(context).textTheme.labelSmall?.color
-                            ?.withValues(alpha: 0.8),
-                      ),
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
@@ -898,9 +842,9 @@ class ScheduleGridLayout {
     dayLabelsHeight: 72,
     timeLabelsWidth: 54,
     overlapColumnGap: 6,
-    eventVerticalGap: 4,
+    eventVerticalGap: ScheduleGrid.cellGap,
     dayLabelHorizontalPadding: 4,
-    dayBoundaryInset: 1,
+    dayBoundaryInset: ScheduleGrid.cellGap / 2,
   );
 
   static const _compact = ScheduleGridLayout._(
@@ -908,9 +852,9 @@ class ScheduleGridLayout {
     dayLabelsHeight: 52,
     timeLabelsWidth: 46,
     overlapColumnGap: 0.8,
-    eventVerticalGap: 1.2,
+    eventVerticalGap: ScheduleGrid.cellGap,
     dayLabelHorizontalPadding: 2,
-    dayBoundaryInset: 0,
+    dayBoundaryInset: ScheduleGrid.cellGap / 2,
   );
 
   factory ScheduleGridLayout.forWidth({

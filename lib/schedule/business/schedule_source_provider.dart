@@ -46,13 +46,6 @@ class ScheduleSourceProvider {
   List<String> get activeSourceIdentities =>
       timetables.map((s) => s.id).toList();
 
-  /// The URL or account of the first configured timetable of [type].
-  Future<String> configuredValue(ScheduleSourceType type) async =>
-      (await loadTimetables()).sources
-          .where((source) => source.type == type)
-          .firstOrNull
-          ?.value ??
-      '';
   String identityForEntry(ScheduleEntry entry) => entry.sourceIdentity.isEmpty
       ? currentSourceIdentity
       : entry.sourceIdentity;

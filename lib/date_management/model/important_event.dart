@@ -8,6 +8,7 @@ class ImportantEvent {
   final String details;
   final String room;
   final ScheduleEntryType type;
+  final String sourceIdentity;
 
   ImportantEvent({
     required this.title,
@@ -17,6 +18,7 @@ class ImportantEvent {
     this.details = '',
     this.room = '',
     required this.type,
+    this.sourceIdentity = '',
   });
 
   bool get isSingleDay => _isSameDay(start, end);
@@ -59,6 +61,7 @@ class ImportantEvent {
       details: json['details'] as String? ?? '',
       room: json['room'] as String? ?? '',
       type: type,
+      sourceIdentity: json['sourceIdentity'] as String? ?? '',
     );
   }
 
@@ -71,6 +74,7 @@ class ImportantEvent {
       'details': details,
       'room': room,
       'type': type.index,
+      'sourceIdentity': sourceIdentity,
     };
   }
 
@@ -83,6 +87,7 @@ class ImportantEvent {
       professor: professor,
       room: room,
       type: type,
+      sourceIdentity: sourceIdentity,
     );
   }
 
@@ -97,10 +102,19 @@ class ImportantEvent {
         other.professor == professor &&
         other.details == details &&
         other.room == room &&
-        other.type == type;
+        other.type == type &&
+        other.sourceIdentity == sourceIdentity;
   }
 
   @override
-  int get hashCode =>
-      Object.hash(title, start, end, professor, details, room, type);
+  int get hashCode => Object.hash(
+    title,
+    start,
+    end,
+    professor,
+    details,
+    room,
+    type,
+    sourceIdentity,
+  );
 }

@@ -4,6 +4,7 @@ import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/dualis/model/exam.dart';
 import 'package:dualmate/dualis/model/exam_grade.dart';
@@ -53,6 +54,7 @@ void main() {
       findsOneWidget,
     );
 
+    expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
     dualisService.completeModules([
       Module(const <Exam>[], 'M1', 'Algorithms', '5', '1.3', ExamState.Passed),
     ]);
@@ -106,15 +108,19 @@ void main() {
 
     expect(find.text('1.7'), findsOneWidget);
     expect(find.text('1.8'), findsOneWidget);
-    expect(find.text('96.0 / 210.0'), findsOneWidget);
+    expect(find.text('96 / 210'), findsOneWidget);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      96 / 210,
+    );
 
     final failedRefresh = viewModel.loadStudyGrades();
-    await tester.pump();
-
-    expect(
-      find.byKey(const ValueKey<String>('dualis_overview_summary_loading')),
-      findsOneWidget,
-    );
+    await tester.pumpAndSettle();
+    expect(find.text('1.7'), findsOneWidget);
+    expect(find.text('96 / 210'), findsOneWidget);
+    expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
 
     dualisService.failStudyGrades(ServiceRequestFailed('Http request failed!'));
     expect(await failedRefresh, isFalse);
@@ -130,7 +136,39 @@ void main() {
     );
     expect(find.text('1.7'), findsOneWidget);
     expect(find.text('1.8'), findsOneWidget);
-    expect(find.text('96.0 / 210.0'), findsOneWidget);
+    expect(find.text('96 / 210'), findsOneWidget);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      96 / 210,
+    );
+  });
+
+  testWidgets('hides main modules GPA card when equal to total GPA', (
+    tester,
+  ) async {
+    final dualisService = _BlockingDualisService();
+    final preferences = PreferencesProvider(
+      _FakePreferencesAccess(),
+      _FakeSecureStorageAccess(),
+    );
+    final viewModel = StudyGradesViewModel(
+      preferences,
+      dualisService,
+      ScheduleSourceProvider(preferences, true, TestTimetables()),
+    );
+    addTearDown(viewModel.dispose);
+
+    await tester.pumpWidget(_wrapWithApp(viewModel));
+    final load = viewModel.loadStudyGrades();
+    await tester.pump();
+    dualisService.completeStudyGrades(StudyGrades(1.7, 1.7, 210, 96));
+    expect(await load, isTrue);
+    await tester.pumpAndSettle();
+
+    expect(find.text('GPA total'), findsOneWidget);
+    expect(find.text('GPA main modules'), findsNothing);
   });
 
   testWidgets('shows loading placeholder while semester modules are fetched', (
@@ -158,6 +196,7 @@ void main() {
       findsOneWidget,
     );
 
+    expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
     dualisService.completeSemester(
       'WS2026',
       Semester('WS2026', [

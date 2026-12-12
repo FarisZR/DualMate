@@ -1,3 +1,5 @@
+import 'package:dualmate/schedule/model/schedule_source_type.dart';
+
 import 'dart:ui' as ui;
 
 import 'package:dualmate/canteen/business/canteen_location_service.dart';
@@ -31,9 +33,7 @@ void main() {
     c.registerInstance<PreferencesProvider>(preferences);
     c.registerInstance<ScheduleSourceProvider>(_Sources());
     c.registerInstance<DualisService>(_Dualis());
-    c.registerInstance<CanteenLocationService>(
-      TestCanteenLocationService(),
-    );
+    c.registerInstance<CanteenLocationService>(TestCanteenLocationService());
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
@@ -86,9 +86,16 @@ void main() {
         }
 
         await tester.runAsync(expectSurface);
-        await tester.tap(find.text('NEXT'));
+        await tester.tap(find.widgetWithText(FilledButton, 'Next'));
         await tester.pumpAndSettle();
         await tester.runAsync(expectSurface);
+        expect(find.byType(TextField), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(RadioListTile<ScheduleSourceType>),
+          findsNWidgets(4),
+        );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },

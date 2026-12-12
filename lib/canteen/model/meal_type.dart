@@ -14,7 +14,7 @@ extension MealTypeExtension on MealType {
       case MealType.vegan:
         return "🌱";
       case MealType.vegetarian:
-        return "🥬";
+        return "🥗";
       case MealType.pork:
         return "🐷";
       case MealType.beef:

@@ -235,7 +235,8 @@ class CanteenViewModel extends BaseViewModel {
 
         try {
           final shouldReloadFromDatabase =
-              forceRefresh || !hadWeekDataBeforeLoad;
+              !hadWeekDataBeforeLoad ||
+              (forceRefresh && (!allowNetworkRefresh || !hadContentBeforeLoad));
 
           if (shouldReloadFromDatabase) {
             final cachedMenusFuture = PerformanceTelemetry.instance.measureTask(
@@ -252,6 +253,10 @@ class CanteenViewModel extends BaseViewModel {
             var cachedMenus = await cachedMenusFuture;
             if (!_isCurrentLocationRequest(requestGeneration)) return;
             _applyMenusForWeek(weekStart, cachedMenus);
+            // Publish a usable cache immediately, even when the network is slow.
+            if (allowNetworkRefresh && _hasWeekContent(weekStart)) {
+              notifyIfMounted(weekStateProperty);
+            }
             var lastUpdated = await lastUpdatedFuture;
             if (!_isCurrentLocationRequest(requestGeneration)) return;
             if (lastUpdated != null) {
@@ -473,7 +478,6 @@ class CanteenViewModel extends BaseViewModel {
         final previous = _weeklyRenderStates[weekStart];
         if (previous != null) {
           _visibleContentDaySet.removeAll(previous.contentDays);
-          _invalidateFilteredMeals(previous);
         }
         final current = CanteenWeekRenderState.fromMenus(
           weekStart,
@@ -483,6 +487,11 @@ class CanteenViewModel extends BaseViewModel {
           error: previous?.error,
           lastUpdated: previous?.lastUpdated,
         );
+        for (final day in current.days) {
+          if (!identical(previous?.dayFor(day.date)?.meals, day.meals)) {
+            _filteredMealsCache.remove(day.date);
+          }
+        }
         _setWeekState(weekStart, current);
         _visibleContentDaySet.addAll(current.contentDays);
         _updateVisibleContentDaysCache();
@@ -504,12 +513,6 @@ class CanteenViewModel extends BaseViewModel {
 
   bool _hasWeekContent(DateTime weekStart) {
     return _weeklyRenderStates[weekStart]?.contentDays.isNotEmpty ?? false;
-  }
-
-  void _invalidateFilteredMeals(CanteenWeekRenderState state) {
-    for (final day in state.days) {
-      _filteredMealsCache.remove(day.date);
-    }
   }
 
   void _updateVisibleContentDaysCache() {
@@ -534,6 +537,8 @@ class CanteenViewModel extends BaseViewModel {
       return;
     }
 
+    _adjacentPrefetchDebounceTimer?.cancel();
+    _lastAdjacentPrefetchCenterWeekStart = null;
     _weeklyRenderStates.clear();
     _loadingWeeks.clear();
     _weekLastRefreshRequestAt.clear();

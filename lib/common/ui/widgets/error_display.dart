@@ -1,44 +1,60 @@
 import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/ui/colors.dart';
+import 'package:dualmate/common/ui/motion.dart';
 import 'package:flutter/material.dart';
 
 class ErrorDisplay extends StatelessWidget {
   final bool show;
 
-  const ErrorDisplay({Key? key, required this.show}) : super(key: key);
+  const ErrorDisplay({super.key, required this.show});
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: <Widget>[
-        AnimatedSwitcher(
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return IgnorePointer(
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: AnimatedSwitcher(
+          duration: contentTransitionDuration(context),
           child: show
-              ? Padding(
-                  padding: const EdgeInsets.all(0),
-                  child: Container(
-                    width: double.infinity,
-                    color: colorNoConnectionBackground(),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 4, 24, 4),
-                      child: Text(
-                        L.of(context).noConnectionMessage,
-                        textAlign: TextAlign.center,
-                        style: (Theme.of(context).textTheme.titleSmall ??
-                                const TextStyle())
-                            .copyWith(
-                          color: colorNoConnectionForeground(),
+              ? SafeArea(
+                  minimum: const EdgeInsets.all(12),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Material(
+                      color: colors.errorContainer,
+                      borderRadius: BorderRadius.circular(20),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.wifi_off_rounded,
+                              color: colors.onErrorContainer,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                L.of(context).noConnectionMessage,
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: colors.onErrorContainer,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 )
-              : Container(
-                  width: double.infinity,
-                ),
-          duration: const Duration(milliseconds: 300),
+              : null,
         ),
-      ],
+      ),
     );
   }
 }

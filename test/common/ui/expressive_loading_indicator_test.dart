@@ -1,3 +1,6 @@
+import 'dart:ui' show SemanticsRole;
+
+import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +11,7 @@ void main() {
   ) async {
     Future<void> show({required bool reducedMotion}) => tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: const [LocalizationDelegate()],
         home: MediaQuery(
           data: MediaQueryData(disableAnimations: reducedMotion),
           child: const Center(child: ExpressiveLoadingIndicator()),
@@ -28,6 +32,9 @@ void main() {
             as ShapeDecoration;
 
     await show(reducedMotion: false);
+    final status = tester.getSemantics(find.byType(ExpressiveLoadingIndicator));
+    expect(status.getSemanticsData().role, SemanticsRole.loadingSpinner);
+    expect(status.label, 'Loading');
     final initial = shape();
     await tester.pump(const Duration(milliseconds: 325));
     expect(shape(), isNot(initial));

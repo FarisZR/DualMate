@@ -1,86 +1,58 @@
-import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/date_management/model/date_entry.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 class DateDetailBottomSheet extends StatelessWidget {
   final DateEntry dateEntry;
 
-  const DateDetailBottomSheet({Key? key, required this.dateEntry})
-      : super(key: key);
+  const DateDetailBottomSheet({super.key, required this.dateEntry});
 
   @override
   Widget build(BuildContext context) {
-    var date = DateFormat.yMd(L.of(context).locale.languageCode)
-        .format(dateEntry.start);
-    var time = DateFormat.Hm(L.of(context).locale.languageCode)
-        .format(dateEntry.start);
-
-    return Container(
-      height: 400,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+    final theme = Theme.of(context);
+    final start = dateEntry.start;
+    final end = dateEntry.end;
+    final dates = MaterialLocalizations.of(context);
+    String time(DateTime date) => dates.formatTimeOfDay(
+      TimeOfDay.fromDateTime(date),
+      alwaysUse24HourFormat: true,
+    );
+    String format(DateTime date) => [
+      dates.formatShortDate(date),
+      if (!isAtMidnight(date)) time(date),
+    ].join(' · ');
+    final details = [
+      format(start),
+      if (end.isAfter(start))
+        DateUtils.isSameDay(start, end) ? time(end) : format(end),
+    ].join(' – ');
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.start,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
-              child: Center(
-                child: Container(
-                  height: 8,
-                  width: 30,
-                  decoration: BoxDecoration(
-                      color: colorSeparator(),
-                      borderRadius: const BorderRadius.all(Radius.circular(4))),
-                  child: null,
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 16, 0, 16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      dateEntry.description,
-                        style: Theme.of(context).textTheme.headlineSmall ??
-                          const TextStyle(),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 0, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: <Widget>[
-                        Text(
-                          date,
-                          softWrap: true,
-                            style: Theme.of(context).textTheme.titleSmall ??
-                              const TextStyle(),
-                        ),
-                        isAtMidnight(dateEntry.start)
-                            ? Container()
-                            : Text(
-                                time,
-                                softWrap: true,
-                              ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 8, 0, 0),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
               child: Text(
-                dateEntry.comment,
+                dateEntry.description,
+                style: theme.textTheme.headlineSmall,
               ),
             ),
+            const SizedBox(height: 12),
+            Text(
+              details,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
+            ),
+            if (dateEntry.room.trim().isNotEmpty)
+              Text(dateEntry.room, style: theme.textTheme.titleMedium),
+            if (dateEntry.comment.trim().isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(dateEntry.comment, style: theme.textTheme.bodyLarge),
+            ],
           ],
         ),
       ),

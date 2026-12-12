@@ -1,3 +1,6 @@
+import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
+import 'package:dualmate/common/ui/colors.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -57,6 +60,35 @@ void main() {
         find.text('View in browser'),
         offersBrowser ? findsOneWidget : findsNothing,
       );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      model.dispose();
+    });
+  }
+
+  for (final mode in [AppTheme.Light, AppTheme.Dark]) {
+    testWidgets('browser action matches Retry on the $mode snackbar', (
+      tester,
+    ) async {
+      final provider = TestScheduleProvider([])
+        ..remoteDelay = Duration.zero
+        ..online = true
+        ..incomplete = true
+        ..url = 'https://rapla.example/week';
+      final model = weeklyModel(provider);
+      final theme = ColorPalettes.buildTheme(mode);
+      await tester.pumpWidget(weeklyTestApp(model, theme: theme));
+      await tester.runAsync(model.refreshVisibleWeek);
+      await tester.pumpAndSettle();
+
+      for (final label in ['View in browser', 'Retry']) {
+        final action = find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text(label),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(action);
+        expect(paragraph.text.style?.color, theme.colorScheme.inversePrimary);
+      }
 
       await tester.pumpWidget(const SizedBox.shrink());
       model.dispose();

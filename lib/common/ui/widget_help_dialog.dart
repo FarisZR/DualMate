@@ -29,39 +29,18 @@ class WidgetHelpDialog {
       barrierDismissible: false,
       builder: (BuildContext context) {
         return AlertDialog(
-          buttonPadding: const EdgeInsets.all(0),
-          actionsPadding: const EdgeInsets.all(0),
-          contentPadding: const EdgeInsets.all(0),
+          scrollable: true,
+          icon: const Icon(Icons.widgets_outlined),
           title: Text(L.of(context).widgetHelpDialogTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(L.of(context).widgetHelpDialogMessage)),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
-                child: _buildButtonBar(context),
-              )
-            ],
-          ),
+          content: Text(L.of(context).widgetHelpDialogMessage),
+          actions: [
+            FilledButton.tonal(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(MaterialLocalizations.of(context).okButtonLabel),
+            ),
+          ],
         );
       },
-    );
-  }
-
-  OverflowBar _buildButtonBar(BuildContext context) {
-    return OverflowBar(
-      spacing: 8,
-      overflowSpacing: 8,
-      children: <Widget>[
-        TextButton(
-          child: Text(L.of(context).dialogOk.toUpperCase()),
-          onPressed: () {
-            Navigator.of(context).pop();
-          },
-        ),
-      ],
     );
   }
 }

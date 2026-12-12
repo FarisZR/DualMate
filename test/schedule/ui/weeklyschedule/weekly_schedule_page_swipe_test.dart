@@ -250,7 +250,7 @@ void main() {
     viewModel.dispose();
   });
 
-  testWidgets('swipe and chevron commit week changes through pager flow', (
+  testWidgets('forward and backward swipes commit week changes through pager flow', (
     tester,
   ) async {
     final viewModel = _buildViewModel(
@@ -280,7 +280,7 @@ void main() {
     expect(viewModel.currentDateStart, DateTime(2026, 2, 16));
     expect(find.text('NEXT_WEEK'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.chevron_left));
+    await tester.fling(pagerFinder, const Offset(420, 0), 1400);
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 80));
 

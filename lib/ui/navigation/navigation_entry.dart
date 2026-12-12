@@ -11,7 +11,13 @@ abstract class NavigationEntry<T extends BaseViewModel> {
 
   String title(BuildContext context);
 
+  String navigationLabel(BuildContext context) => title(context);
+
   Widget icon(BuildContext context);
+
+  Widget selectedIcon(BuildContext context) => icon(context);
+
+  bool get ownsAppBar => false;
 
   NavigationEntryLifecycle get lifecycle => _lifecycle;
 
@@ -55,8 +61,6 @@ abstract class NavigationEntry<T extends BaseViewModel> {
     _lifecycle = NavigationEntryLifecycle.active;
     return ChangeNotifierProvider<T>.value(value: model, child: build(context));
   }
-
-  Widget buildRoute(BuildContext context) => activate(context);
 
   Widget build(BuildContext context);
 

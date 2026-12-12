@@ -14,29 +14,24 @@ class DualisLoginPage extends StatelessWidget {
   }
 
   Widget buildLoginPage(BuildContext context, StudyGradesViewModel model) {
-    return SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.all(32),
-            child: Container(
-              constraints: BoxConstraints(maxWidth: 500),
-              child: LoginForm(
-                loginFailedText: L.of(context).dualisLoginFailed,
-                title: Text(
-                  L.of(context).dualisLogin,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                onLogin: model.login,
-                onLoadCredentials: model.loadCredentials,
-                onSaveCredentials: model.saveCredentials,
-                onClearCredentials: model.clearCredentials,
-                getDoSaveCredentials: model.getDoSaveCredentials,
-              ),
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 500),
+          child: LoginForm(
+            loginFailedText: L.of(context).dualisLoginFailed,
+            title: Text(
+              L.of(context).dualisLogin,
+              style: Theme.of(context).textTheme.titleLarge,
             ),
+            onLogin: model.login,
+            onLoadCredentials: model.loadCredentials,
+            onSaveCredentials: model.saveCredentials,
+            onClearCredentials: model.clearCredentials,
+            getDoSaveCredentials: model.getDoSaveCredentials,
           ),
-        ],
+        ),
       ),
     );
   }

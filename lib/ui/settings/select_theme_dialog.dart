@@ -1,75 +1,111 @@
 import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/viewmodels/root_view_model.dart';
+import 'package:dualmate/common/ui/widgets/grouped_list.dart';
 import 'package:flutter/material.dart';
-import 'package:property_change_notifier/property_change_notifier.dart';
 
-///
-/// Shows a dialog to select dark/light or system theme as app theme
-///
-class SelectThemeDialog {
-  final RootViewModel _rootViewModel;
+String themeLabel(L l, AppTheme theme) => switch (theme) {
+  AppTheme.Dark => l.selectThemeDark,
+  AppTheme.Light => l.selectThemeLight,
+  AppTheme.System => l.selectThemeSystem,
+};
 
-  SelectThemeDialog(this._rootViewModel);
+Future<void> showThemePicker(BuildContext context, RootViewModel model) async {
+  await showModalBottomSheet<void>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    enableDrag: false,
+    builder: (_) => _ThemePicker(model: model),
+  );
+}
 
-  Future show(BuildContext context) async {
-    await showDialog(
-      context: context,
-      builder: dialogBuilder,
-    );
+class _ThemePicker extends StatefulWidget {
+  const _ThemePicker({required this.model});
+  final RootViewModel model;
+
+  @override
+  State<_ThemePicker> createState() => _ThemePickerState();
+}
+
+class _ThemePickerState extends State<_ThemePicker> {
+  bool _saving = false;
+  bool _failed = false;
+
+  Future<void> _select(AppTheme theme) async {
+    if (_saving) return;
+    if (theme != widget.model.appTheme) {
+      setState(() {
+        _saving = true;
+        _failed = false;
+      });
+      try {
+        await widget.model.setAppTheme(theme);
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          _saving = false;
+          _failed = true;
+        });
+        return;
+      }
+    }
+    if (mounted) Navigator.pop(context);
   }
 
-  Widget dialogBuilder(BuildContext context) {
-    return AlertDialog(
-      title: Text(L.of(context).selectThemeDialogTitle),
-      content: PropertyChangeProvider<RootViewModel, String>(
-        value: _rootViewModel,
-        child: PropertyChangeConsumer<RootViewModel, String>(
-          properties: const [
-            "appTheme",
-          ],
-          builder: (
-            BuildContext context,
-            RootViewModel? model,
-            Set<String>? properties,
-          ) {
-            if (model == null) return Container();
-            return RadioGroup<AppTheme>(
-              groupValue: _rootViewModel.appTheme,
-              onChanged: (value) {
-                if (value != null) {
-                  _rootViewModel.setAppTheme(value);
-                }
-              },
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+  @override
+  Widget build(BuildContext context) {
+    final l = L.of(context);
+    return PopScope(
+      canPop: !_saving,
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l.selectThemeDialogTitle,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 20),
+              GroupedList(
                 children: [
-                  RadioListTile<AppTheme>(
-                    title: Text(L.of(context).selectThemeLight),
-                    value: AppTheme.Light,
-                  ),
-                  RadioListTile<AppTheme>(
-                    title: Text(L.of(context).selectThemeDark),
-                    value: AppTheme.Dark,
-                  ),
-                  RadioListTile<AppTheme>(
-                    title: Text(L.of(context).selectThemeSystem),
-                    value: AppTheme.System,
-                  ),
+                  for (final (theme, icon) in const [
+                    (AppTheme.System, Icons.brightness_auto_outlined),
+                    (AppTheme.Light, Icons.light_mode_outlined),
+                    (AppTheme.Dark, Icons.dark_mode_outlined),
+                  ])
+                    ListTile(
+                      leading: Icon(icon),
+                      title: Text(themeLabel(l, theme)),
+                      selected: theme == widget.model.appTheme,
+                      trailing: theme == widget.model.appTheme
+                          ? const Icon(Icons.check_circle_rounded)
+                          : null,
+                      enabled: !_saving,
+                      onTap: () => _select(theme),
+                    ),
                 ],
               ),
-            );
-          },
+              if (_failed)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      l.timetableSaveError,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
-      actions: [
-        TextButton(
-          child: Text(L.of(context).dialogOk.toUpperCase()),
-          onPressed: () {
-            Navigator.of(context).pop();
-          },
-        ),
-      ],
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:dualmate/canteen/model/canteen_filter.dart';
 import 'package:dualmate/canteen/model/daily_menu.dart';
 import 'package:dualmate/canteen/model/meal.dart';
@@ -244,7 +245,17 @@ bool _sameMeals(List<Meal> first, List<Meal> second) {
   if (identical(first, second)) return true;
   if (first.length != second.length) return false;
   for (var index = 0; index < first.length; index++) {
-    if (!identical(first[index], second[index])) return false;
+    final a = first[index];
+    final b = second[index];
+    if (identical(a, b)) continue;
+    // Database reads allocate new Meal objects and may assign new row ids.
+    if (a.date != b.date ||
+        a.name != b.name ||
+        a.category != b.category ||
+        a.price != b.price ||
+        !listEquals(a.notes, b.notes) ||
+        !listEquals(a.mealTypes, b.mealTypes))
+      return false;
   }
   return true;
 }
@@ -261,7 +272,10 @@ class CanteenDayContentState {
     required this.meals,
   });
 
-  bool get isLoading => (!day.hasWeekData || day.isLoading) && meals.isEmpty;
+  bool get isLoading =>
+      day.meals.isEmpty &&
+      (!day.hasWeekData ||
+          (day.isLoading && day.lastUpdated == null && day.error == null));
 
   bool get isFilteredEmpty =>
       meals.isEmpty && filter != CanteenFilter.all && day.meals.isNotEmpty;

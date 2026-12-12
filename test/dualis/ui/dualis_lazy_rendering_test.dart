@@ -27,6 +27,37 @@ import 'package:provider/provider.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets(
+    'module names, grades and status stay readable with large type on phones',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 760);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const name = 'Mathematische Grundlagen der Wirtschaftsinformatik';
+      final model = _buildViewModel(
+        _ImmediateDualisService(
+          modules: [
+            Module([], 'M1', name, '5', '1,3', ExamState.Passed),
+            Module([], 'M2', 'Algorithms', '6', '5,0', ExamState.Failed),
+          ],
+        ),
+      );
+      addTearDown(model.dispose);
+      await model.loadAllModules();
+      await tester.pumpWidget(_wrapOverview(model));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.widget<Text>(find.text(name)).maxLines, isNull);
+      expect(find.text('1,3'), findsOneWidget);
+      expect(find.byTooltip('Passed'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('5,0'), 200);
+      expect(find.byTooltip('Not passed'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+    },
+  );
+
   testWidgets('overview module rows are built lazily', (tester) async {
     final viewModel = _buildViewModel(
       _ImmediateDualisService(
@@ -95,6 +126,8 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text(longExamName), findsOneWidget);
+    expect(tester.widget<Text>(find.text(longExamName)).maxLines, isNull);
+    expect(find.byType(DropdownButton<String>), findsNothing);
     expect(
       find.byKey(const ValueKey<String>('dualis_exam_row_0_0')),
       findsOneWidget,
@@ -104,6 +137,73 @@ void main() {
       findsNothing,
     );
     expect(find.byType(DataTable), findsNothing);
+  });
+
+  testWidgets(
+    'semester menu refreshes choices even when selection is unchanged',
+    (tester) async {
+      final service = _ImmediateDualisService();
+      final model = _buildViewModel(service);
+      addTearDown(model.dispose);
+      await model.loadSemester('WS 2026');
+      await tester.pumpWidget(_wrapExamResults(model));
+      await tester.pumpAndSettle();
+      service.semesterNames = ['WS 2026', 'SoSe 2026'];
+      await model.loadSemesterNames();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('WS 2026'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('SoSe 2026'));
+      await tester.pumpAndSettle();
+      expect(model.currentSemesterName, 'SoSe 2026');
+    },
+  );
+
+  testWidgets('exam status uses each recorded grade across module boundaries', (
+    tester,
+  ) async {
+    final model = _buildViewModel(
+      _ImmediateDualisService(
+        semester: Semester('WS', [
+          Module(
+            [Exam('Project', ExamGrade.passed(), ExamState.Failed, 'WS')],
+            'a',
+            'Systems',
+            '5',
+            '',
+            ExamState.Passed,
+          ),
+          Module(
+            [
+              Exam('Lab', ExamGrade.failed(), ExamState.Failed, 'WS'),
+              Exam('Report', ExamGrade.notGraded(), ExamState.Failed, 'WS'),
+            ],
+            'b',
+            'Architecture',
+            '6',
+            '',
+            ExamState.Pending,
+          ),
+        ]),
+      ),
+    );
+    addTearDown(model.dispose);
+    await model.loadSemester('WS');
+    await tester.pumpWidget(_wrapExamResults(model));
+    await tester.pumpAndSettle();
+    for (final (row, label) in [
+      ('0_0', 'Passed'),
+      ('1_0', 'Not passed'),
+      ('1_1', 'Pending'),
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('dualis_exam_row_$row')),
+          matching: find.text(label),
+        ),
+        findsOneWidget,
+      );
+    }
   });
 
   testWidgets('semester loading transitions to lazy exam content', (
@@ -191,6 +291,7 @@ Widget _wrapPage(StudyGradesViewModel viewModel, Widget page) {
 class _ImmediateDualisService extends DualisService {
   final List<Module> modules;
   final Semester? semester;
+  List<String> semesterNames = [];
 
   _ImmediateDualisService({this.modules = const [], this.semester});
 
@@ -215,7 +316,7 @@ class _ImmediateDualisService extends DualisService {
   @override
   Future<List<String>> querySemesterNames([
     CancellationToken? cancellationToken,
-  ]) async => const <String>[];
+  ]) async => semesterNames;
 
   @override
   Future<StudyGrades> queryStudyGrades([

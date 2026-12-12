@@ -3,8 +3,8 @@
 ## Overview
 The canteen feature provides a performant, swipeable daily menu for the DHBW Karlsruhe canteen (Menseria Erzbergerstraße). It includes:
 
-- Day-by-day swipe navigation (weekdays only)
-- Dietary filters (all, no pork, vegetarian, vegan)
+- Day-by-day swipe navigation (weekdays only) synced with a horizontal day strip
+- Toggleable single-select dietary filters (no pork, vegetarian, vegan)
 - Emoji-based food type indicators
 - Offline cache + SQLite storage for widgets
 - An Android home screen widget styled with the modern widget visuals
@@ -67,13 +67,21 @@ The daily page view does not allow weekends. Instead, the page index is mapped t
 To avoid frame drops while loading a new week:
 
 - The HTML parsing happens in a background isolate.
-- The UI shows animated skeleton cards while a week is loading.
-- The day list switches from skeleton to real content using a short fade.
-- Chips are not rendered in the list (notes are shown as a lightweight text row).
+- A single centered indicator appears while the first menu loads. The day pager stays mounted and accepts input as soon as meals arrive.
+- Background refresh keeps the displayed meals and selection. Reduced motion skips the indicator fade.
+- Allergen/note chips are deferred to the meal detail bottom sheet on tap so list rows stay lightweight.
 - The selected mensa remains the single active cache source for the page, widget, and background updater.
 
-### Filters
-The filter dropdown (top-right) uses `CanteenFilter` to filter the list in-memory, without re-querying the network or database.
+### Header, day strip, and filters
+The top app bar shows the selected mensa location (tapping opens the same location picker as Settings, applying on confirmation) with the current month as subtitle.
+
+A horizontally scrollable day strip below the app bar lists every weekday with a menu and stays synced with the `PageView` below. Tapping a day centers it in the strip. Swiping the menu updates the selected day.
+
+Three toggleable Material 3 `FilterChip`s (`No pork`, `Vegetarian`, `Vegan`) sit below the day strip and filter meals in memory without querying the network or database. Tapping an active chip deselects it to show all meals again, and changing a filter preserves the selected day.
+
+While a week refreshes, or after a refresh fails, the current menu stays visible. When an earlier week's menu finishes loading, the strip keeps the selected day in view even if its position changes.
+
+Day chips grow with the text size. Meal cards wrap dietary badges on the left and move the price below the meal name when space is tight. The vegetarian marker uses 🥗 so Android 8 can display it.
 
 ## Widget
 
@@ -86,8 +94,8 @@ The filter dropdown (top-right) uses `CanteenFilter` to filter the list in-memor
 
 - Parsing: `Isolate.run()` keeps HTML parsing off the UI thread.
 - Storage: `DatabaseAccess.insertBatch()` avoids per-row insert overhead.
-- UI: Skeleton list animation uses one shared controller to avoid per-card rebuilds.
-- Meal cards avoid heavy widgets (no chips, limited text lines).
+- Only the small loading shape repaints while waiting for the first menu. Hidden sections pause their tickers.
+- Meal cards avoid heavy inline widgets (leading emoji badge, title, category, and price pill; allergen chips open in the detail sheet).
 
 ## Troubleshooting
 
@@ -137,7 +145,7 @@ The filter dropdown (top-right) uses `CanteenFilter` to filter the list in-memor
 6. **Performance regressions**
    - Confirm parsing still runs in an isolate (`Isolate.run`).
    - Ensure notes remain text-only (avoid reintroducing chips).
-   - Validate skeleton loading is active for empty/first load states.
+   - Check that the indicator disappears after the first response, including an empty menu or an error.
 
 ### Recovery actions
 

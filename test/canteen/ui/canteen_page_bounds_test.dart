@@ -12,6 +12,7 @@ import 'package:dualmate/canteen/ui/canteen_page_sync_coordinator.dart';
 import 'package:dualmate/canteen/ui/viewmodels/canteen_view_model.dart';
 import 'package:dualmate/common/data/database_access.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:flutter/material.dart';
@@ -74,6 +75,99 @@ void main() {
     });
   }
 
+  testWidgets(
+    'a slow refresh leaves the current meal or filter message in place',
+    (tester) async {
+      final day = _testToday;
+      final week = toStartOfDay(toMonday(day));
+      final gate = Completer<void>();
+      final provider = _FakeCanteenProvider({
+        week: _buildWeekMenusWithSingleDayMeal(week, day),
+      }, networkGate: gate);
+      final model = _createViewModel(provider);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        model.dispose();
+      });
+      await tester.pumpWidget(_wrapWithApp(model));
+      await _pumpFor(tester, const Duration(milliseconds: 900));
+      expect(find.text(_mealNameFor(day)), findsOneWidget);
+      model.setFilter(CanteenFilter.vegan);
+      await tester.pump();
+      expect(find.text('No meals match this filter today'), findsOneWidget);
+      gate.complete();
+      await tester.pump();
+      expect(find.text('No meals match this filter today'), findsOneWidget);
+      expect(find.text(_mealNameFor(day)), findsNothing);
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'the location picker only applies a new canteen on confirmation',
+    (tester) async {
+      final model = _createViewModel(_FakeCanteenProvider({}));
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        model.dispose();
+      });
+      await tester.pumpWidget(_wrapWithApp(model));
+      await _pumpFor(tester, const Duration(milliseconds: 900));
+      final location = model.selectedLocation;
+      await tester.tap(find.byTooltip('Select canteen'));
+      await tester.pumpAndSettle();
+      final stuttgart = find.text('DHBW Stuttgart');
+      await tester.ensureVisible(stuttgart);
+      await tester.pumpAndSettle();
+      await tester.tap(stuttgart);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(model.selectedLocation, location);
+      await tester.tap(find.byTooltip('Select canteen'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(stuttgart);
+      await tester.pumpAndSettle();
+      await tester.tap(stuttgart);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ok'));
+      await _pumpFor(tester, const Duration(milliseconds: 900));
+      expect(model.selectedLocation.name, 'DHBW Stuttgart');
+      expect(find.textContaining('Mensa Central'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'dietary filter chips toggle on and off without an All chip',
+    (tester) async {
+      tester.view.physicalSize = const Size(411, 914);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final model = _createViewModel(_FakeCanteenProvider({}));
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        model.dispose();
+      });
+      await tester.pumpWidget(_wrapWithApp(model));
+      await _pumpFor(tester, const Duration(milliseconds: 900));
+      final chips = find.byType(FilterChip);
+      expect(chips, findsNWidgets(CanteenFilter.values.length - 1));
+      expect(find.widgetWithText(FilterChip, 'All'), findsNothing);
+      await tester.ensureVisible(chips.last);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(chips.last).right, lessThanOrEqualTo(411));
+      await tester.tap(chips.last);
+      await tester.pumpAndSettle();
+      expect(model.filter, CanteenFilter.vegan);
+      await tester.tap(find.widgetWithText(FilterChip, 'Vegetarian'));
+      await tester.pumpAndSettle();
+      expect(model.filter, CanteenFilter.vegetarian);
+      await tester.tap(find.widgetWithText(FilterChip, 'Vegetarian'));
+      await tester.pumpAndSettle();
+      expect(model.filter, CanteenFilter.all);
+    },
+  );
+
   testWidgets('a filter that hides every meal offers to show all meals', (
     tester,
   ) async {
@@ -91,7 +185,8 @@ void main() {
     await _pumpFor(tester, const Duration(milliseconds: 900));
     expect(find.text(_mealNameFor(_testToday)), findsOneWidget);
 
-    model.setFilter(CanteenFilter.vegan);
+    await tester.tap(find.widgetWithText(FilterChip, 'Vegan'));
+    expect(model.filter, CanteenFilter.vegan);
     await _pumpFor(tester, const Duration(milliseconds: 600));
 
     expect(find.text('No meals match this filter today'), findsOneWidget);
@@ -104,112 +199,128 @@ void main() {
     expect(find.text(_mealNameFor(_testToday)), findsOneWidget);
   });
 
-  testWidgets('hides go back with no menus or only the earliest menu', (
-    tester,
-  ) async {
-    final today = _testToday;
-    final nextWeek = toStartOfDay(toMonday(addDays(today, 7)));
-    final menusByWeek = <DateTime, List<DailyMenu>>{};
-    final provider = _FakeCanteenProvider(menusByWeek);
-    final viewModel = _createViewModel(provider);
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox());
-      viewModel.dispose();
-    });
-    await tester.pumpWidget(_wrapWithApp(viewModel));
-    await _pumpFor(tester, const Duration(milliseconds: 900));
-    final button = find.byType(FloatingActionButton);
-    expect(button.hitTestable(), findsNothing);
-
-    menusByWeek[nextWeek] = _buildWeekMenusWithSingleDayMeal(
-      nextWeek,
-      nextWeek,
-    );
-    await provider.refreshWeek(nextWeek);
-    await _pumpFor(tester, const Duration(milliseconds: 600));
-    expect(viewModel.visibleContentDays, [nextWeek]);
-    expect(button.hitTestable(), findsNothing);
-    expect(
-      tester
-          .widget<AnimatedOpacity>(
-            find.ancestor(of: button, matching: find.byType(AnimatedOpacity)),
-          )
-          .opacity,
-      0,
-    );
-    expect(viewModel.visibleContentDays.contains(today), isFalse);
-  });
-
   for (final locale in ['en', 'de']) {
     testWidgets(
-      'go back targets the earliest menu and tracks menu updates ($locale)',
+      'date navigation keeps today selected when an earlier menu arrives ($locale)',
       (tester) async {
         final today = _testToday;
-        final weekStart = toStartOfDay(toMonday(today));
-        final earlierWeek = toStartOfDay(toMonday(addDays(today, -7)));
-        final menusByWeek = <DateTime, List<DailyMenu>>{
-          weekStart: _buildWeekMenusWithSingleDayMeal(weekStart, today),
-          earlierWeek: _buildWeekMenusWithSingleDayMeal(
-            earlierWeek,
-            earlierWeek,
-          ),
-        };
-        final provider = _FakeCanteenProvider(menusByWeek);
-        final viewModel = _createViewModel(provider);
+        final week = toStartOfDay(toMonday(today));
+        final earlier = addDays(week, -7);
+        final menus = {week: _buildWeekMenusWithSingleDayMeal(week, today)};
+        final provider = _FakeCanteenProvider(menus);
+        final model = _createViewModel(provider);
         addTearDown(() async {
           await tester.pumpWidget(const SizedBox());
-          viewModel.dispose();
+          model.dispose();
         });
-        await viewModel.loadWeek(weekStart);
-        await viewModel.loadWeek(earlierWeek);
-        await tester.pumpWidget(
-          _wrapWithApp(viewModel, locale: Locale(locale)),
-        );
+        await tester.pumpWidget(_wrapWithApp(model, locale: Locale(locale)));
         await _pumpFor(tester, const Duration(milliseconds: 900));
-        final button = find.byType(FloatingActionButton);
-        expect(button.hitTestable(), findsNothing);
-        await tester.fling(find.byType(PageView), const Offset(-600, 0), 1400);
-        await _pumpFor(tester, const Duration(milliseconds: 600));
-        // Today is selected, but an earlier menu is available.
-        expect(button.hitTestable(), findsOneWidget);
-        expect(
-          find.text(locale == 'en' ? 'Go back' : 'Zurück'),
-          findsOneWidget,
-        );
-
-        menusByWeek[earlierWeek] = _buildWeekMenusWithMealDays(earlierWeek, {});
-        await provider.refreshWeek(earlierWeek);
-        await _pumpFor(tester, const Duration(milliseconds: 600));
-        expect(button.hitTestable(), findsNothing);
-
-        menusByWeek[earlierWeek] = _buildWeekMenusWithSingleDayMeal(
-          earlierWeek,
-          earlierWeek,
-        );
-        await provider.refreshWeek(earlierWeek);
-        await _pumpFor(tester, const Duration(milliseconds: 600));
-        expect(viewModel.visibleContentDays.first, earlierWeek);
-        // Re-inserting the first page can make it the active page again.
-        if (button.hitTestable().evaluate().isEmpty) {
-          await tester.fling(
-            find.byType(PageView),
-            const Offset(-600, 0),
-            1400,
-          );
-          await _pumpFor(tester, const Duration(milliseconds: 600));
-        }
-        expect(button.hitTestable(), findsOneWidget);
-        await tester.tap(button);
-        await _pumpFor(tester, const Duration(milliseconds: 600));
         final viewport = tester.getRect(find.byType(PageView));
+        final earlierChip = find.byKey(
+          ValueKey<String>('canteen_day_chip_${earlier.toIso8601String()}'),
+        );
+        final todayChip = find.byKey(
+          ValueKey<String>('canteen_day_chip_${today.toIso8601String()}'),
+        );
+        expect(earlierChip, findsNothing);
+        expect(todayChip, findsOneWidget);
+        menus[earlier] = _buildWeekMenusWithSingleDayMeal(earlier, earlier);
+        await provider.refreshWeek(earlier);
+        await tester.pumpAndSettle();
+        expect(_hasVisibleText(tester, _mealNameFor(today), viewport), isTrue);
+        await tester.tap(earlierChip);
+        await tester.pumpAndSettle();
         expect(
-          _hasVisibleText(tester, _mealNameFor(earlierWeek), viewport),
+          _hasVisibleText(tester, _mealNameFor(earlier), viewport),
           isTrue,
         );
-        expect(button.hitTestable(), findsNothing);
+        await tester.tap(todayChip);
+        await tester.pumpAndSettle();
+        expect(_hasVisibleText(tester, _mealNameFor(today), viewport), isTrue);
+        await tester.tap(earlierChip);
+        await tester.pumpAndSettle();
+        expect(
+          _hasVisibleText(tester, _mealNameFor(earlier), viewport),
+          isTrue,
+        );
+        menus[earlier] = _buildWeekMenusWithMealDays(earlier, {});
+        await provider.refreshWeek(earlier);
+        await tester.pumpAndSettle();
+        expect(_hasVisibleText(tester, _mealNameFor(today), viewport), isTrue);
       },
     );
   }
+
+  testWidgets(
+    'today stays visible at large type when the previous week arrives',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final week = toMonday(_testToday);
+      final earlier = addDays(week, -7);
+      final menus = {week: _buildWeekMenusWithSingleDayMeal(week, _testToday)};
+      final provider = _FakeCanteenProvider(menus);
+      final model = _createViewModel(provider);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        model.dispose();
+      });
+      await tester.pumpWidget(_wrapWithApp(model, locale: const Locale('de')));
+      await _pumpFor(tester, const Duration(milliseconds: 900));
+      final chip = find.byKey(
+        ValueKey('canteen_day_chip_${_testToday.toIso8601String()}'),
+      );
+      expect(chip.hitTestable(), findsOneWidget);
+      menus[earlier] = _buildWeekMenusWithMealDays(earlier, {
+        for (var i = 0; i < 5; i++) addDays(earlier, i),
+      });
+      await provider.refreshWeek(earlier);
+      await tester.pumpAndSettle();
+      expect(chip.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('quick repeated day taps land on the tapped day', (tester) async {
+    final today = _testToday;
+    final week = toStartOfDay(toMonday(today));
+    final provider = _FakeCanteenProvider({
+      week: _buildWeekMenusWithMealDays(week, {
+        for (var i = 0; i < 5; i++) addDays(week, i),
+      }),
+    });
+    final model = _createViewModel(provider);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      model.dispose();
+    });
+    await tester.pumpWidget(_wrapWithApp(model));
+    await _pumpFor(tester, const Duration(milliseconds: 900));
+    final viewport = tester.getRect(find.byType(PageView));
+    Finder chipFor(DateTime d) => find.byKey(
+      ValueKey<String>('canteen_day_chip_${toStartOfDay(d).toIso8601String()}'),
+    );
+
+    await tester.tap(chipFor(addDays(today, 1)));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(chipFor(addDays(today, 2)));
+    await tester.pumpAndSettle();
+    expect(
+      _hasVisibleText(tester, _mealNameFor(addDays(today, 2)), viewport),
+      isTrue,
+    );
+
+    await tester.tap(chipFor(addDays(today, 1)));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(chipFor(addDays(today, -1)));
+    await tester.pumpAndSettle();
+    expect(
+      _hasVisibleText(tester, _mealNameFor(addDays(today, -1)), viewport),
+      isTrue,
+    );
+  });
 
   testWidgets('limits page count to only days with content', (tester) async {
     final today = _testToday;
@@ -347,6 +458,7 @@ void main() {
       const ValueKey<String>('canteen_page_view'),
     );
     final pageViewElement = tester.element(pageViewFinder);
+    expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('canteen_page_view')),
       findsOneWidget,
@@ -367,10 +479,7 @@ void main() {
     expect(tester.element(pageViewFinder), same(pageViewElement));
     expect(
       find
-          .descendant(
-            of: find.byType(CanteenPage),
-            matching: find.byType(Scrollable),
-          )
+          .descendant(of: pageViewFinder, matching: find.byType(Scrollable))
           .evaluate()
           .length,
       2,
@@ -489,7 +598,7 @@ void main() {
     );
   });
 
-  test('prefers the active page over the base-date fallback on first sync', () {
+  test('preserves the selected date even when the pager indices change', () {
     final monday = DateTime(2026, 2, 9);
     final tuesday = monday.add(const Duration(days: 1));
     final wednesday = monday.add(const Duration(days: 2));
@@ -511,7 +620,7 @@ void main() {
         selectedDate: monday,
         currentPage: 1,
       ),
-      tuesday,
+      monday,
     );
 
     expect(
@@ -656,12 +765,14 @@ class _FakeCanteenProvider extends CanteenProvider {
   final List<CanteenMenuUpdatedCallback> _callbacks = [];
   final bool cacheOnlyKnownWeeks;
   final Completer<void>? cacheGate;
+  final Completer<void>? networkGate;
   final Set<DateTime> _cachedWeeks = <DateTime>{};
 
   _FakeCanteenProvider(
     this._menusByWeek, {
     this.cacheOnlyKnownWeeks = false,
     this.cacheGate,
+    this.networkGate,
   }) : super(
          CanteenMealRepository(_FakeDatabaseAccess()),
          TestCanteenLocationService(),
@@ -700,6 +811,7 @@ class _FakeCanteenProvider extends CanteenProvider {
     CancellationToken? cancellationToken,
   ]) async {
     final weekStart = toStartOfDay(toMonday(date));
+    await networkGate?.future;
     final weekEnd = addDays(weekStart, 5);
     final menus = _menusForWeek(date);
     _cachedWeeks.add(weekStart);

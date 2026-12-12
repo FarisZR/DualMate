@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:dualmate/common/ui/schedule_entry_type_mappings.dart';
 import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
+import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_grid.dart';
 import 'package:flutter/material.dart';
 
 typedef ScheduleEntryTapCallback = Function(ScheduleEntry entry);
@@ -62,11 +63,10 @@ class ScheduleEntryWidget extends StatelessWidget {
     final isCompact = !isVeryCompact && (height < 34 || width < 70);
     final denseMobile = width <= 80;
     final isDense = isCompact || denseMobile || isVeryCompact;
-    final borderRadius = BorderRadius.circular(8);
+    final borderRadius = BorderRadius.circular(ScheduleGrid.cellRadius);
 
-    final baseStyle = textStyleScheduleEntryWidgetTitle(
-      context,
-    ).copyWith(color: textColor);
+    final baseStyle = textStyleScheduleEntryWidgetTitle(context)
+        .copyWith(color: textColor);
     final baseFontSize = baseStyle.fontSize ?? 14.0;
     final fontSize = isVeryCompact
         ? math.max(12.5, baseFontSize - 1.0)
@@ -90,75 +90,52 @@ class ScheduleEntryWidget extends StatelessWidget {
       height: 1.08,
     );
 
-    final shadowOpacity = isDense ? 0.0 : 0.14;
-    final borderWidth = isDense ? 0.5 : 0.6;
     final overflow = isDense ? TextOverflow.clip : TextOverflow.ellipsis;
 
     final hasReminder = reminderActive ?? false;
     final isReminderPaused = hasReminder && reminderPaused;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        boxShadow: shadowOpacity == 0
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: shadowOpacity),
-                  blurRadius: 3,
-                  offset: const Offset(0, 1),
-                ),
-              ],
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Ink(
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: borderRadius,
-            border: Border.all(
-              color: Colors.black.withValues(alpha: 0.08),
-              width: borderWidth,
+    return Material(
+      type: MaterialType.transparency,
+      child: Ink(
+        decoration: BoxDecoration(color: color, borderRadius: borderRadius),
+        child: InkWell(
+          borderRadius: borderRadius,
+          onTap: () {
+            onScheduleEntryTap(scheduleEntry);
+          },
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalPadding,
+              vertical: verticalPadding,
             ),
-          ),
-          child: InkWell(
-            borderRadius: borderRadius,
-            onTap: () {
-              onScheduleEntryTap(scheduleEntry);
-            },
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: horizontalPadding,
-                vertical: verticalPadding,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      scheduleEntry.title,
-                      maxLines: maxLines,
-                      softWrap: true,
-                      overflow: overflow,
-                      textAlign: TextAlign.left,
-                      style: textStyle,
-                    ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    scheduleEntry.title,
+                    maxLines: maxLines,
+                    softWrap: true,
+                    overflow: overflow,
+                    textAlign: TextAlign.left,
+                    style: textStyle,
                   ),
-                  if (hasReminder && width >= 44)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 1, top: 1),
-                      child: Icon(
-                        isReminderPaused
-                            ? Icons.notifications_off_outlined
-                            : Icons.notifications,
-                        size: isDense ? 11 : 13,
-                        color: textColor.withValues(
-                          alpha: isReminderPaused ? 0.7 : 0.95,
-                        ),
+                ),
+                if (hasReminder && width >= 44)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 1, top: 1),
+                    child: Icon(
+                      isReminderPaused
+                          ? Icons.notifications_off_outlined
+                          : Icons.notifications,
+                      size: isDense ? 11 : 13,
+                      color: textColor.withValues(
+                        alpha: isReminderPaused ? 0.7 : 0.95,
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ),

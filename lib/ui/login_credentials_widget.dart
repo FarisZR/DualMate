@@ -18,10 +18,10 @@ class LoginCredentialsWidget extends StatefulWidget {
 
   @override
   _LoginCredentialsWidgetState createState() => _LoginCredentialsWidgetState(
-        usernameEditingController,
-        passwordEditingController,
-        onSubmitted,
-      );
+    usernameEditingController,
+    passwordEditingController,
+    onSubmitted,
+  );
 }
 
 class _LoginCredentialsWidgetState extends State<LoginCredentialsWidget> {
@@ -52,7 +52,7 @@ class _LoginCredentialsWidgetState extends State<LoginCredentialsWidget> {
             controller: _usernameEditingController,
             decoration: InputDecoration(
               hintText: L.of(context).loginUsername,
-              icon: Icon(Icons.alternate_email),
+              prefixIcon: const Icon(Icons.alternate_email),
             ),
             autofillHints: const [
               AutofillHints.username,
@@ -64,12 +64,13 @@ class _LoginCredentialsWidgetState extends State<LoginCredentialsWidget> {
             },
             textInputAction: TextInputAction.next,
           ),
+          const SizedBox(height: 12),
           TextField(
             controller: _passwordEditingController,
             obscureText: true,
             decoration: InputDecoration(
               hintText: L.of(context).loginPassword,
-              icon: Icon(Icons.lock_outline),
+              prefixIcon: const Icon(Icons.lock_outline),
             ),
             autofillHints: const [
               AutofillHints.password,
