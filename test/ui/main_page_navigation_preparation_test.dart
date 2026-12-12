@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:animations/animations.dart';
+
 import 'package:dualmate/common/appstart/interaction_idle_coordinator.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/viewmodels/base_view_model.dart';
@@ -39,8 +41,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(heavy.buildCount, 1);
+      expect(find.byType(FadeThroughTransition), findsNWidgets(2));
+      await tester.pump(const Duration(milliseconds: 100));
+      final incoming = tester.widget<FadeThroughTransition>(
+        find.byType(FadeThroughTransition).last,
+      );
+      expect(incoming.animation.value, inExclusiveRange(0, 1));
       bool ticking(String route) => TickerMode.valuesOf(
-        tester.element(find.byKey(ValueKey('main_section_$route'),skipOffstage:false)),
+        tester.element(
+          find.byKey(ValueKey('main_section_$route'), skipOffstage: false),
+        ),
       ).enabled;
       expect(ticking('schedule'), isFalse);
       expect(ticking('heavy'), isTrue);
@@ -49,6 +59,7 @@ void main() {
       expect(schedule.buildCount, 1);
       expect(ticking('schedule'), isTrue);
       expect(ticking('heavy'), isFalse);
+      expect(find.byType(FadeThroughTransition), findsOneWidget);
       await tester.pump();
       await tester.pump();
       expect(heavy.buildCount, 1);

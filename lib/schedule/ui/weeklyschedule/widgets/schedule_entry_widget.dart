@@ -51,12 +51,6 @@ class ScheduleEntryWidget extends StatelessWidget {
     );
   }
 
-  String _initials(String title) {
-    final words = title.trim().split(RegExp(r'\s+'));
-    if (words.length < 2) return words.first.characters.take(2).toString();
-    return words.take(2).map((word) => word.characters.first).join();
-  }
-
   // ignore: cyclomatic-complexity
   Widget _buildCard(
     BuildContext context,
@@ -119,25 +113,14 @@ class ScheduleEntryWidget extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: width < 48
-                      ? FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: AlignmentDirectional.topStart,
-                          child: Text(
-                            _initials(scheduleEntry.title),
-                            semanticsLabel: scheduleEntry.title,
-                            maxLines: 1,
-                            style: textStyle,
-                          ),
-                        )
-                      : Text(
-                          scheduleEntry.title,
-                          maxLines: maxLines,
-                          softWrap: true,
-                          overflow: overflow,
-                          textAlign: TextAlign.left,
-                          style: textStyle,
-                        ),
+                  child: Text(
+                    scheduleEntry.title,
+                    maxLines: maxLines,
+                    softWrap: true,
+                    overflow: overflow,
+                    textAlign: TextAlign.left,
+                    style: textStyle,
+                  ),
                 ),
                 if (hasReminder && width >= 44)
                   Padding(

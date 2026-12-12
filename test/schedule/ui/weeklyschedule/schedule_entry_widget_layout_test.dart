@@ -11,11 +11,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      _buildEntryHost(
-        width: 62,
-        height: 120,
-        title: longTitle,
-      ),
+      _buildEntryHost(width: 62, height: 120, title: longTitle),
     );
 
     final textWidget = tester.widget<Text>(find.text(longTitle));
@@ -24,35 +20,29 @@ void main() {
     expect((textWidget.style?.fontSize ?? 0), greaterThanOrEqualTo(13.5));
 
     final padding = tester.widget<Padding>(
-      find.descendant(
-        of: find.byType(InkWell),
-        matching: find.byType(Padding),
-      ),
+      find.descendant(of: find.byType(InkWell), matching: find.byType(Padding)),
     );
     final insets = padding.padding as EdgeInsets;
     expect(insets.left, 1.35);
     expect(insets.top, 1.2);
   });
 
-  testWidgets(
-    'overlapping classes use initials with the complete accessible title',
-    (tester) async {
-      await tester.pumpWidget(
-        _buildEntryHost(width: 30, height: 110, title: 'Software Engineering'),
-      );
-      expect(find.text('SE'), findsOneWidget);
-      expect(find.bySemanticsLabel('Software Engineering'), findsOneWidget);
-      expect(tester.widget<Text>(find.text('SE')).maxLines, 1);
-    },
-  );
+  testWidgets('overlapping classes wrap the original course name', (
+    tester,
+  ) async {
+    const title = 'Formale Sprachen';
+    await tester.pumpWidget(
+      _buildEntryHost(width: 30, height: 110, title: title),
+    );
+    final label = tester.widget<Text>(find.text(title));
+    expect(label.softWrap, isTrue);
+    expect(label.maxLines, greaterThan(1));
+    expect(find.text('FS'), findsNothing);
+  });
 
   testWidgets('wider cards keep standard overflow strategy', (tester) async {
     await tester.pumpWidget(
-      _buildEntryHost(
-        width: 140,
-        height: 160,
-        title: longTitle,
-      ),
+      _buildEntryHost(width: 140, height: 160, title: longTitle),
     );
 
     final textWidget = tester.widget<Text>(find.text(longTitle));

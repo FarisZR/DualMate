@@ -67,7 +67,8 @@ hidden until the selection changed.
 
 ## Loading, navigation and setup
 
-- Switch top-level sections immediately. Keep selection feedback and pause
+- Fade through between main sections for 250ms. Skip the transition on first
+  display and with reduced motion. Keep selection feedback and pause
   hidden section tickers. End outstanding scroll interactions when the active
   section changes. Related views within Dualis still support swiping.
 - Place the Dates progress line in a fixed layer over the top of the list.
@@ -85,9 +86,8 @@ hidden until the selection changed.
   starts in Schedule, Canteen and Dualis. Start the weekly request directly
   from its visibility-checked timer so continuous loading motion cannot
   starve an idle-priority request.
-- Use initials for overlapping timetable entries narrower than 48dp. Keep
-  the full name in accessibility labels and the detail sheet. DH-Mine dates
-  use a scrollable sheet with room for enlarged text.
+- Wrap the original course title even when classes overlap in narrow columns.
+  DH-Mine dates use a scrollable sheet with room for enlarged text.
 
 # Verification
 

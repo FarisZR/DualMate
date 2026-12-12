@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:animations/animations.dart';
+
 import 'package:dualmate/common/appstart/interaction_idle_coordinator.dart';
 import 'package:dualmate/common/logging/performance_telemetry.dart';
 import 'package:dualmate/common/ui/app_launch_dialogs.dart';
@@ -43,7 +45,11 @@ class MainPage extends StatefulWidget {
   _MainPageState createState() => _MainPageState();
 }
 
-class _MainPageState extends State<MainPage> {
+class _MainPageState extends State<MainPage>
+    with SingleTickerProviderStateMixin {
+  int? _outgoingIndex;
+  late final AnimationController _transition;
+
   static const Duration _initialSectionLoadDelay = Duration(milliseconds: 220);
 
   late final InteractionIdleCoordinator _interactionCoordinator;
@@ -64,6 +70,15 @@ class _MainPageState extends State<MainPage> {
   @override
   void initState() {
     super.initState();
+    _transition =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 250),
+        )..addStatusListener((status) {
+          if (status == AnimationStatus.completed && mounted) {
+            setState(() => _outgoingIndex = null);
+          }
+        });
     _interactionCoordinator =
         widget.interactionCoordinator ?? InteractionIdleCoordinator.instance;
     final initialIndex = _targetIndexForRoute(widget.initialRoute);
@@ -98,6 +113,7 @@ class _MainPageState extends State<MainPage> {
     }
     _pointerLeases.clear();
     _endScrollInteractions();
+    _transition.dispose();
     _currentEntryIndex.dispose();
     super.dispose();
   }
@@ -183,11 +199,15 @@ class _MainPageState extends State<MainPage> {
                                 for (final entry in destinations)
                                   NavigationRailDestination(
                                     icon: KeyedSubtree(
-                                      key: ValueKey('destination_${entry.route}'),
+                                      key: ValueKey(
+                                        'destination_${entry.route}',
+                                      ),
                                       child: entry.icon(context),
                                     ),
                                     selectedIcon: KeyedSubtree(
-                                      key: ValueKey('destination_${entry.route}'),
+                                      key: ValueKey(
+                                        'destination_${entry.route}',
+                                      ),
                                       child: entry.selectedIcon(context),
                                     ),
                                     label: Text(entry.navigationLabel(context)),
@@ -255,22 +275,43 @@ class _MainPageState extends State<MainPage> {
       );
     }
 
-    return IndexedStack(
-      index: _currentEntryIndex.value,
-      children: List.generate(
-        _entries.length,
-        (index) => TickerMode(
-          enabled: index == _currentEntryIndex.value,
-          child: _buildSection(context, index),
-        ),
-      ),
+    // Keep each page mounted in its original slot throughout the fade.
+    return Stack(
+      fit: StackFit.expand,
+      children: List.generate(_entries.length, (index) {
+        if (!_loadedSections.contains(index)) return const SizedBox.shrink();
+        final active = index == _currentEntryIndex.value;
+        final outgoing = index == _outgoingIndex;
+        return Offstage(
+          offstage: !active && !outgoing,
+          child: IgnorePointer(
+            ignoring: !active,
+            child: ExcludeSemantics(
+              excluding: !active,
+              child: ExcludeFocus(
+                excluding: !active,
+                child: FadeThroughTransition(
+                  animation: active && _outgoingIndex != null
+                      ? _transition
+                      : kAlwaysCompleteAnimation,
+                  secondaryAnimation: outgoing
+                      ? _transition
+                      : kAlwaysDismissedAnimation,
+                  fillColor: Colors.transparent,
+                  child: TickerMode(
+                    enabled: active,
+                    child: _buildSection(context, index),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }),
     );
   }
 
   Widget _buildSection(BuildContext context, int index) {
-    if (!_loadedSections.contains(index)) {
-      return const SizedBox.shrink();
-    }
     return _sectionCache.putIfAbsent(
       index,
       () => KeyedSubtree(
@@ -335,7 +376,17 @@ class _MainPageState extends State<MainPage> {
     // fling in the previous section to settle. Preparation itself stays idle.
     unawaited(_prepareSection(index).catchError((_) {}));
     if (_loadedSections.add(index)) setState(() {});
-    if (_currentEntryIndex.value != index) _endScrollInteractions();
+    final previous = _currentEntryIndex.value;
+    if (previous == index) return;
+    _endScrollInteractions();
+    if (_loadedSections.contains(previous) &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _outgoingIndex = previous;
+      _transition.forward(from: 0);
+    } else {
+      _transition.stop();
+      _outgoingIndex = null;
+    }
     _currentEntryIndex.value = index;
   }
 
