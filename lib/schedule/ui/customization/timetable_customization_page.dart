@@ -216,7 +216,7 @@ class _TimetableCustomizationPageState
           body: IgnorePointer(
             ignoring: model.saving || model.loadingSource,
             child: model.loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(child: ExpressiveLoadingIndicator())
                 : model.loadFailed
                 ? Center(
                     child: Column(

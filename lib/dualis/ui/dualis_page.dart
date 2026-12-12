@@ -1,4 +1,5 @@
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/dualis/ui/exam_results_page/exam_results_page.dart';
 import 'package:dualmate/dualis/ui/login/dualis_login_page.dart';
 import 'package:dualmate/dualis/ui/study_overview/study_overview_page.dart';
@@ -127,8 +128,6 @@ class _DualisSessionLoadingPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: CircularProgressIndicator(),
-    );
+    return const Center(child: ExpressiveLoadingIndicator());
   }
 }

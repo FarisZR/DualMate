@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:kiwi/kiwi.dart';
 
 /// Sibling views within one destination. Taps and swipes share a controller.
@@ -125,7 +126,14 @@ class _PagerWidgetState extends State<PagerWidget>
                                 child: InkWell(
                                   key: ValueKey('page_tab_$i'),
                                   borderRadius: radius,
-                                  onTap: () => _controller.animateTo(i),
+                                  onTap: () {
+                                    if (i != _controller.index) {
+                                      HapticFeedback.selectionClick().catchError(
+                                        (Object _) {},
+                                      );
+                                      _controller.animateTo(i);
+                                    }
+                                  },
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,

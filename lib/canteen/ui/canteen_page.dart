@@ -15,6 +15,7 @@ import 'package:dualmate/ui/main_page.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:property_change_notifier/property_change_notifier.dart';
 import 'package:provider/provider.dart';
@@ -251,8 +252,14 @@ class _CanteenDayStripState extends State<_CanteenDayStrip> {
                             'canteen_day_chip_${toStartOfDay(day).toIso8601String()}',
                           ),
                           borderRadius: radius,
-                          onTap: () =>
-                              widget.onSelect(day, days, animate: true),
+                          onTap: () {
+                            if (!isSelected) {
+                              HapticFeedback.selectionClick().catchError(
+                                (Object _) {},
+                              );
+                            }
+                            widget.onSelect(day, days, animate: true);
+                          },
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -325,9 +332,12 @@ class _CanteenFilterBar extends StatelessWidget {
                       CanteenFilter.all => l.canteenFilterAll,
                     }),
                     selected: model.filter == _filters[i],
-                    onSelected: (selected) => model.setFilter(
-                      selected ? _filters[i] : CanteenFilter.all,
-                    ),
+                    onSelected: (selected) {
+                      HapticFeedback.selectionClick().catchError((Object _) {});
+                      model.setFilter(
+                        selected ? _filters[i] : CanteenFilter.all,
+                      );
+                    },
                   ),
                 ],
               ],

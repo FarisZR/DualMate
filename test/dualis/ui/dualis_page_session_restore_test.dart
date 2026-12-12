@@ -4,6 +4,7 @@ import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/dualis/model/credentials.dart';
 import 'package:dualmate/dualis/model/module.dart';
@@ -13,6 +14,7 @@ import 'package:dualmate/dualis/service/dualis_service.dart';
 import 'package:dualmate/dualis/ui/dualis_page.dart';
 import 'package:dualmate/dualis/ui/login/dualis_login_page.dart';
 import 'package:dualmate/dualis/ui/viewmodels/study_grades_view_model.dart';
+import 'package:dualmate/dualis/ui/widgets/login_form_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
@@ -62,6 +64,7 @@ void main() {
       find.byKey(const ValueKey<String>('dualis_restoring_page')),
       findsOneWidget,
     );
+    expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
 
     dualisService.completeLogin();
     await tester.pumpAndSettle();
@@ -71,6 +74,33 @@ void main() {
       find.byKey(const ValueKey<String>('dualis_logged_in_pager')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('login form stays centered on wide screens after loading fades', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1280);
+
+    final preferences = PreferencesProvider(
+      _FakePreferencesAccess(),
+      _FakeSecureStorageAccess(),
+    );
+    KiwiContainer().registerInstance<PreferencesProvider>(preferences);
+    final viewModel = StudyGradesViewModel(
+      preferences,
+      _DelayedLoginDualisService(),
+      ScheduleSourceProvider(preferences, true, TestTimetables()),
+    );
+    addTearDown(viewModel.dispose);
+
+    await tester.pumpWidget(_wrapWithApp(viewModel));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DualisLoginPage), findsOneWidget);
+    final formRect = tester.getRect(find.byType(LoginForm));
+    expect(formRect.center.dx, closeTo(400.0, 1.0));
   });
 }
 

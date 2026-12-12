@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:dualmate/common/appstart/interaction_idle_coordinator.dart';
 import 'package:dualmate/common/logging/performance_telemetry.dart';
 import 'package:dualmate/common/ui/app_launch_dialogs.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/ui/navigation/main_section_controller.dart';
 import 'package:dualmate/ui/navigation/navigation_entry.dart';
 import 'package:dualmate/ui/navigation/router.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:provider/provider.dart';
 
@@ -119,13 +121,22 @@ class _MainPageState extends State<MainPage> {
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => Navigator.of(context).pushNamed('settings'),
           );
+          final showRail = useRail && showNavigation;
           final sectionOwnsAppBar =
               currentEntry.ownsAppBar && _loadedSections.contains(index);
           final trailingActions = [
             if (_loadedSections.contains(index))
               ...currentEntry.appBarActions(context),
-            if (!useRail || !showNavigation) settings,
+            if (!showRail) settings,
           ];
+          AppBar buildSectionAppBar({bool primary = true}) => AppBar(
+            key: ValueKey<int>(index),
+            automaticallyImplyLeading: false,
+            primary: primary,
+            notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
+            title: Text(currentEntry.title(context)),
+            actions: trailingActions,
+          );
           return PopScope<Object?>(
             canPop: index == 0,
             onPopInvokedWithResult: (didPop, _) {
@@ -143,23 +154,17 @@ class _MainPageState extends State<MainPage> {
               child: NotificationListener<ScrollNotification>(
                 onNotification: _handleScrollNotification,
                 child: Scaffold(
-                  appBar: sectionOwnsAppBar
+                  appBar: showRail || sectionOwnsAppBar
                       ? null
-                      : AppBar(
-                          automaticallyImplyLeading: false,
-                          notificationPredicate: (n) =>
-                              n.metrics.axis == Axis.vertical,
-                          title: Text(currentEntry.title(context)),
-                          actions: trailingActions,
-                        ),
+                      : buildSectionAppBar(),
                   body: SafeArea(
                     top: false,
                     bottom: false,
                     child: Row(
                       children: [
-                        if (useRail && showNavigation)
+                        if (showRail)
                           SafeArea(
-                            top: sectionOwnsAppBar,
+                            top: true,
                             right: false,
                             bottom: false,
                             child: NavigationRail(
@@ -171,7 +176,8 @@ class _MainPageState extends State<MainPage> {
                                 child: settings,
                               ),
                               selectedIndex: index,
-                              onDestinationSelected: _selectSection,
+                              onDestinationSelected: (i) =>
+                                  _selectSection(i, haptic: true),
                               destinations: [
                                 for (final entry in destinations)
                                   NavigationRailDestination(
@@ -190,10 +196,22 @@ class _MainPageState extends State<MainPage> {
                           ),
                         Expanded(
                           key: const ValueKey('section_content'),
-                          child: MainBarScope(
-                            actions: trailingActions,
-                            child: RepaintBoundary(
-                              child: _buildSectionStack(context),
+                          child: ScrollNotificationObserver(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (showRail && !sectionOwnsAppBar)
+                                  buildSectionAppBar(),
+                                Expanded(
+                                  key: const ValueKey('section_stack_slot'),
+                                  child: MainBarScope(
+                                    actions: trailingActions,
+                                    child: RepaintBoundary(
+                                      child: _buildSectionStack(context),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -205,7 +223,8 @@ class _MainPageState extends State<MainPage> {
                       : NavigationBar(
                           height: 72,
                           selectedIndex: index,
-                          onDestinationSelected: _selectSection,
+                          onDestinationSelected: (i) =>
+                              _selectSection(i, haptic: true),
                           destinations: [
                             for (final entry in destinations)
                               NavigationDestination(
@@ -229,7 +248,7 @@ class _MainPageState extends State<MainPage> {
   Widget _buildSectionStack(BuildContext context) {
     if (!_loadedSections.contains(_currentEntryIndex.value)) {
       return const Center(
-        child: CircularProgressIndicator(
+        child: ExpressiveLoadingIndicator(
           key: ValueKey<String>('main_page_initial_placeholder'),
         ),
       );
@@ -276,9 +295,10 @@ class _MainPageState extends State<MainPage> {
     return false;
   }
 
-  void _selectSection(int index) {
+  void _selectSection(int index, {bool haptic = false}) {
     if (index == _currentEntryIndex.value && _loadedSections.contains(index))
       return;
+    if (haptic) HapticFeedback.selectionClick().catchError((Object _) {});
     PerformanceTelemetry.instance.markNavEvent(
       name: 'navigation.${_entries[index].route}',
     );

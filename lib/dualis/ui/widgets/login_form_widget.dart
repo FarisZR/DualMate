@@ -1,4 +1,5 @@
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/dualis/model/credentials.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -174,7 +175,7 @@ class _LoginFormState extends State<LoginForm> {
           width: double.infinity,
           height: 52,
           child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: ExpressiveLoadingIndicator())
               : FilledButton(
                   onPressed: _submit,
                   child: Text(L.of(context).loginButton),

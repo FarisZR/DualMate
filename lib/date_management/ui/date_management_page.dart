@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/ui/widgets/error_display.dart';
 import 'package:dualmate/date_management/model/date_entry.dart';
 import 'package:dualmate/date_management/model/important_event.dart';
@@ -383,7 +384,12 @@ class _DateManagementPageState extends State<DateManagementPage> {
               vertical: layoutSpec.listVerticalPadding,
             ),
             children: [
-              if (!model.isLoading && !model.isLoadingNextRaplaPage)
+              if (model.isLoading && !model.isLoadingNextRaplaPage)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: Center(child: ExpressiveLoadingIndicator()),
+                )
+              else if (!model.isLoading && !model.isLoadingNextRaplaPage)
                 Center(child: Text(L.of(context).dateManagementRaplaEmpty)),
               _buildRaplaFooter(model, context),
             ],
@@ -489,7 +495,7 @@ class _DateManagementPageState extends State<DateManagementPage> {
     if (model.isLoadingNextRaplaPage) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 12),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: ExpressiveLoadingIndicator()),
       );
     }
 

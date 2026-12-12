@@ -7,6 +7,7 @@ import 'package:dualmate/ui/main_page.dart';
 import 'package:dualmate/ui/navigation/navigation_entry.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -96,6 +97,62 @@ void main() {
     },
   );
 
+  testWidgets('tablet rail stays pinned and triggers selection haptics', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    final haptics = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'HapticFeedback.vibrate') {
+          haptics.add(call.arguments as String);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      buildApp(
+        MainPage(
+          showAppLaunchDialogs: false,
+          entries: [
+            _StubNavigationEntry('schedule', ownBar: true),
+            _StubNavigationEntry('dualis'),
+          ],
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+
+    for (final size in const [Size(800, 1280), Size(1280, 800)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('destination_schedule')));
+      await tester.pumpAndSettle();
+      final railSchedule = tester.getRect(find.byType(NavigationRail));
+      expect(railSchedule.top, 0);
+      await tester.tap(find.byKey(const ValueKey('destination_dualis')));
+      await tester.pumpAndSettle();
+      final railDualis = tester.getRect(find.byType(NavigationRail));
+      expect(railDualis.top, 0);
+      expect(
+        tester.getRect(find.byType(AppBar)).left,
+        greaterThanOrEqualTo(railDualis.right),
+      );
+    }
+    expect(haptics, contains('HapticFeedbackType.selectionClick'));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 200));
+  });
+
   testWidgets('ScheduleWidget day headers do not overflow in narrow windows', (
     tester,
   ) async {
@@ -139,7 +196,11 @@ class _StubViewModel extends BaseViewModel {}
 class _StubNavigationEntry extends NavigationEntry<_StubViewModel> {
   @override
   final String route;
-  _StubNavigationEntry(this.route);
+  final bool ownBar;
+  _StubNavigationEntry(this.route, {this.ownBar = false});
+
+  @override
+  bool get ownsAppBar => ownBar;
 
   @override
   String title(BuildContext context) =>
@@ -152,5 +213,12 @@ class _StubNavigationEntry extends NavigationEntry<_StubViewModel> {
   _StubViewModel initViewModel() => _StubViewModel();
 
   @override
-  Widget build(BuildContext context) => const Text('Body');
+  Widget build(BuildContext context) => ownBar
+      ? Column(
+          children: [
+            AppBar(automaticallyImplyLeading: false, title: Text(route)),
+            const Expanded(child: Text('Body')),
+          ],
+        )
+      : const Text('Body');
 }

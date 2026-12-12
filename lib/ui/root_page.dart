@@ -11,6 +11,7 @@ import 'package:dualmate/common/logging/perf_overlay_controller.dart';
 import 'package:dualmate/common/logging/sentry_scrubber.dart';
 import 'package:dualmate/common/appstart/interaction_idle_coordinator.dart';
 import 'package:dualmate/common/ui/colors.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/ui/viewmodels/root_view_model.dart';
 import 'package:dualmate/common/appstart/app_initializer.dart';
 import 'package:dualmate/common/appstart/debug_startup_overrides.dart';
@@ -496,7 +497,7 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
     return MaterialApp(
       home: const ColoredBox(
         color: Color(0xFFFFFFFF),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: ExpressiveLoadingIndicator()),
       ),
     );
   }
