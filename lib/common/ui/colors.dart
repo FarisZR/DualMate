@@ -34,24 +34,8 @@ Color colorScheduleEntryUnknown(BuildContext context) =>
     ? const Color(0xffcbcbcb)
     : const Color(0xff515151);
 
-Color colorScheduleGridGridLines(BuildContext context) =>
-    Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.45);
-
 Color colorCurrentTimeIndicator(BuildContext context) =>
     Theme.of(context).colorScheme.primary;
-
-Color colorSuccess(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.light
-    ? const Color(0xFFC91A1A)
-    : const Color(0xFFC91A1A);
-
-Color colorDailyScheduleTimeVerticalConnector() => Colors.grey;
-
-Color colorSeparator() => Colors.grey;
-
-Color colorNoConnectionBackground() => Colors.black87;
-
-Color colorNoConnectionForeground() => Colors.white;
 
 class ColorPalettes {
   ColorPalettes._();

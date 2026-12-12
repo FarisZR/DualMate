@@ -65,6 +65,30 @@ hidden until the selection changed.
   state for pending, passed and failed labels. Listen for both the selected
   semester and the view model's `semesterNames` notification.
 
+## Loading, navigation and setup
+
+- Switch top-level sections immediately. Keep selection feedback and pause
+  hidden section tickers. End outstanding scroll interactions when the active
+  section changes. Related views within Dualis still support swiping.
+- Place the Dates progress line in a fixed layer over the top of the list.
+  A tall viewport can reveal several event windows at once. A footer spinner
+  moved with every batch, and a progress row above the list moved the events
+  when it disappeared. Only retry and end-of-list messages belong in the footer.
+- Settings and Dates share one preferences provider. Publish the date source
+  after the write succeeds and cancel the subscription when the view model
+  is disposed. The mounted Dates tab then follows the DH-Mine switch without
+  requiring another page initialization.
+- Use the timetable editor for both Schedule and Dates setup. An empty
+  configuration needs a setup action and should never report a network failure.
+  The editor supports pasting a URL and submitting from the keyboard.
+- Keep the GPA visible during refresh. Use the shared loading shape for cold
+  starts in Schedule, Canteen and Dualis. Start the weekly request directly
+  from its visibility-checked timer so continuous loading motion cannot
+  starve an idle-priority request.
+- Use initials for overlapping timetable entries narrower than 48dp. Keep
+  the full name in accessibility labels and the detail sheet. DH-Mine dates
+  use a scrollable sheet with room for enlarged text.
+
 # Verification
 
 Run `flutter test` for English and German layout, selection, refresh, loading,

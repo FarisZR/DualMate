@@ -14,6 +14,7 @@ class L {
   String get timetableAdd => _getValue('timetableAdd');
   String get timetableAddDescription => _getValue('timetableAddDescription');
   String get timetableSave => _getValue('timetableSave');
+  String get timetableDone => _getValue("timetableDone");
   String get timetableEdit => _getValue('timetableEdit');
   String get timetableRemove => _getValue('timetableRemove');
   String get timetableRemoveTitle => _getValue('timetableRemoveTitle');
@@ -329,7 +330,6 @@ class L {
 
   String get dialogCancel => _getValue("dialogCancel");
 
-  String get dialogSetRaplaUrlTitle => _getValue("dialogSetRaplaUrlTitle");
 
   String get dialogCalendarAccessNotGranted =>
       _getValue("dialogCalendarAccessNotGranted");
@@ -370,8 +370,6 @@ class L {
   String get dateManagementExportToCalendarDescription =>
       _getValue("dateManagementExportToCalendarDescription");
 
-  String get dateManagementRaplaMissing =>
-      _getValue("dateManagementRaplaMissing");
 
   String get dateManagementEmptyStateBannerMessage =>
       _getValue("dateManagementEmptyStateBannerMessage");
@@ -483,14 +481,6 @@ class L {
   String get classReminderBatterySettings =>
       _getValue("classReminderBatterySettings");
   String get classReminderDismiss => _getValue("classReminderDismiss");
-  String get classReminderSourceChangeTitle =>
-      _getValue("classReminderSourceChangeTitle");
-  String get classReminderSourceChangeMessage =>
-      _getValue("classReminderSourceChangeMessage");
-  String get classReminderSourceChangeCancel =>
-      _getValue("classReminderSourceChangeCancel");
-  String get classReminderSourceChangeConfirm =>
-      _getValue("classReminderSourceChangeConfirm");
 
   String get donateButtonTitle => _getValue("donateButtonTitle");
 

@@ -26,6 +26,7 @@ class _PagerWidgetState extends State<PagerWidget>
     with TickerProviderStateMixin {
   final PreferencesProvider preferencesProvider = KiwiContainer().resolve();
   late TabController _controller;
+  Duration? _duration;
   int _currentPage = 0;
   bool _hasSelection = false;
   int? _pendingPageToPersist;
@@ -33,10 +34,22 @@ class _PagerWidgetState extends State<PagerWidget>
   @override
   void initState() {
     super.initState();
-    _createController();
     widget.forcedPage?.addListener(_handleForcedPage);
-    _handleForcedPage();
     unawaited(_restorePage());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // TabBarView reads its slide duration from the controller, even on index assignment.
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : kTabScrollDuration;
+    if (_duration == duration) return;
+    if (_duration != null) _controller.dispose();
+    _duration = duration;
+    _createController();
+    _handleForcedPage();
   }
 
   void _createController() {
@@ -44,6 +57,7 @@ class _PagerWidgetState extends State<PagerWidget>
       length: widget.pages.length,
       vsync: this,
       initialIndex: _currentPage,
+      animationDuration: _duration,
     )..addListener(_selectionChanged);
   }
 

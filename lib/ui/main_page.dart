@@ -5,6 +5,7 @@ import 'package:dualmate/common/logging/performance_telemetry.dart';
 import 'package:dualmate/common/ui/app_launch_dialogs.dart';
 import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:dualmate/ui/navigation/main_section_controller.dart';
 import 'package:dualmate/ui/navigation/navigation_entry.dart';
 import 'package:dualmate/ui/navigation/router.dart';
@@ -96,10 +97,7 @@ class _MainPageState extends State<MainPage> {
       lease.release();
     }
     _pointerLeases.clear();
-    for (final interactionId in _activeScrollInteractions) {
-      _interactionCoordinator.endInteraction(interactionId);
-    }
-    _activeScrollInteractions.clear();
+    _endScrollInteractions();
     _currentEntryIndex.dispose();
     super.dispose();
   }
@@ -134,7 +132,10 @@ class _MainPageState extends State<MainPage> {
             automaticallyImplyLeading: false,
             primary: primary,
             notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
-            title: Text(currentEntry.title(context)),
+            title: Text(
+              currentEntry.title(context),
+              style: sectionTitleStyle(context),
+            ),
             actions: trailingActions,
           );
           return PopScope<Object?>(
@@ -258,7 +259,10 @@ class _MainPageState extends State<MainPage> {
       index: _currentEntryIndex.value,
       children: List.generate(
         _entries.length,
-        (index) => _buildSection(context, index),
+        (index) => TickerMode(
+          enabled: index == _currentEntryIndex.value,
+          child: _buildSection(context, index),
+        ),
       ),
     );
   }
@@ -295,6 +299,13 @@ class _MainPageState extends State<MainPage> {
     return false;
   }
 
+  void _endScrollInteractions() {
+    for (final interactionId in _activeScrollInteractions) {
+      _interactionCoordinator.endInteraction(interactionId);
+    }
+    _activeScrollInteractions.clear();
+  }
+
   void _selectSection(int index, {bool haptic = false}) {
     if (index == _currentEntryIndex.value && _loadedSections.contains(index))
       return;
@@ -324,6 +335,7 @@ class _MainPageState extends State<MainPage> {
     // fling in the previous section to settle. Preparation itself stays idle.
     unawaited(_prepareSection(index).catchError((_) {}));
     if (_loadedSections.add(index)) setState(() {});
+    if (_currentEntryIndex.value != index) _endScrollInteractions();
     _currentEntryIndex.value = index;
   }
 

@@ -1,9 +1,11 @@
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/dualis/model/module.dart';
 import 'package:dualmate/dualis/model/study_grades.dart';
 import 'package:dualmate/dualis/ui/viewmodels/study_grades_view_model.dart';
 import 'package:dualmate/dualis/ui/widgets/dualis_sliver_content_transition.dart';
 import 'package:dualmate/dualis/ui/widgets/result_tile.dart';
+import 'package:dualmate/common/ui/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:property_change_notifier/property_change_notifier.dart';
@@ -22,7 +24,11 @@ class StudyOverviewPage extends StatelessWidget {
           SliverToBoxAdapter(child: buildGpaCredits(context)),
           SliverToBoxAdapter(child: buildModulesTitle(context)),
           PropertyChangeConsumer<StudyGradesViewModel, String>(
-            properties: const ['allModules', 'isLoadingAllModules'],
+            properties: const [
+              'allModules',
+              'isLoadingAllModules',
+              'isLoadingStudyGrades',
+            ],
             builder:
                 (
                   BuildContext context,
@@ -33,14 +39,22 @@ class StudyOverviewPage extends StatelessWidget {
                     return const SliverToBoxAdapter(child: SizedBox.shrink());
                   }
 
+                  if (model.isLoadingStudyGrades &&
+                      !model.hasStudyGrades &&
+                      model.allModules.isEmpty) {
+                    return const SliverToBoxAdapter(child: SizedBox.shrink());
+                  }
                   final showLoading =
                       model.isLoadingAllModules && model.allModules.isEmpty;
                   return DualisSliverContentTransition(
                     showLoading: showLoading,
                     contentKey: model.allModules,
-                    loadingBuilder: (_) => const SliverToBoxAdapter(
-                      child: _OverviewModulesLoadingPlaceholder(
-                        key: ValueKey<String>('dualis_modules_loading'),
+                    loadingBuilder: (_) => const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: ExpressiveLoadingIndicator(
+                          key: ValueKey<String>('dualis_modules_loading'),
+                        ),
                       ),
                     ),
                     contentBuilder: (_) => _OverviewModulesSliver(
@@ -74,13 +88,18 @@ class StudyOverviewPage extends StatelessWidget {
                   if (model == null) return const SizedBox.shrink();
 
                   return AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
+                    duration: contentTransitionDuration(context),
                     switchInCurve: Curves.easeOut,
                     switchOutCurve: Curves.easeIn,
-                    child: model.isLoadingStudyGrades
-                        ? const _OverviewSummaryLoadingPlaceholder(
-                            key: ValueKey<String>(
-                              'dualis_overview_summary_loading',
+                    child: model.isLoadingStudyGrades && !model.hasStudyGrades
+                        ? const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 48),
+                            child: Center(
+                              child: ExpressiveLoadingIndicator(
+                                key: ValueKey<String>(
+                                  'dualis_overview_summary_loading',
+                                ),
+                              ),
                             ),
                           )
                         : _OverviewSummary(
@@ -125,7 +144,8 @@ class _OverviewSummary extends StatelessWidget {
     final number = NumberFormat.decimalPattern(l.locale.toString()).format;
     final totalGpaText = number(grades.gpaTotal);
     final mainGpaText = number(grades.gpaMainModules);
-    final showMainGpa = grades.gpaMainModules > 0 && mainGpaText != totalGpaText;
+    final showMainGpa =
+        grades.gpaMainModules > 0 && mainGpaText != totalGpaText;
     final totalGpa = _GpaMetric(
       label: l.dualisOverviewGpaTotalModules,
       value: totalGpaText,
@@ -276,87 +296,6 @@ class _OverviewModulesSliver extends StatelessWidget {
           last: index == modules.length - 1,
         );
       },
-    );
-  }
-}
-
-class _OverviewSummaryLoadingPlaceholder extends StatelessWidget {
-  const _OverviewSummaryLoadingPlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: Column(
-        children: const [
-          _MetricLoadingRow(),
-          SizedBox(height: 8),
-          _MetricLoadingRow(),
-          SizedBox(height: 8),
-          _MetricLoadingRow(),
-        ],
-      ),
-    );
-  }
-}
-
-class _MetricLoadingRow extends StatelessWidget {
-  const _MetricLoadingRow();
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.surfaceContainerHighest
-        .withValues(alpha: 0.78);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: <Widget>[
-        Container(
-          width: 86,
-          height: 36,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Container(
-            height: 16,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _OverviewModulesLoadingPlaceholder extends StatelessWidget {
-  const _OverviewModulesLoadingPlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.surfaceContainerHighest
-        .withValues(alpha: 0.78);
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-      child: Column(
-        children: List<Widget>.generate(5, (index) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Container(
-              height: 46,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-          );
-        }),
-      ),
     );
   }
 }

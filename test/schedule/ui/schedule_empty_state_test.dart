@@ -25,13 +25,19 @@ void main() {
 
     expect(find.textContaining("link can't be opened"), findsOneWidget);
     expect(find.text('Check link'), findsOneWidget);
-    expect(find.textContaining('did not configure'), findsNothing);
+    expect(
+      find.textContaining('Add a timetable to see your classes here.'),
+      findsNothing,
+    );
   });
 
   testWidgets('no timetable keeps the setup prompt', (tester) async {
     await tester.pumpWidget(_app(const ScheduleEmptyState()));
 
-    expect(find.textContaining('did not configure'), findsOneWidget);
+    expect(
+      find.textContaining('Add a timetable to see your classes here.'),
+      findsOneWidget,
+    );
     expect(find.text('Configure'), findsOneWidget);
   });
 }

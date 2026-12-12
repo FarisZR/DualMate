@@ -67,8 +67,8 @@ The daily page view does not allow weekends. Instead, the page index is mapped t
 To avoid frame drops while loading a new week:
 
 - The HTML parsing happens in a background isolate.
-- The UI shows animated skeleton cards while a week is loading.
-- The day list switches from skeleton to real content using a short fade.
+- A single centered indicator appears while the first menu loads. The day pager stays mounted and accepts input as soon as meals arrive.
+- Background refresh keeps the displayed meals and selection. Reduced motion skips the indicator fade.
 - Allergen/note chips are deferred to the meal detail bottom sheet on tap so list rows stay lightweight.
 - The selected mensa remains the single active cache source for the page, widget, and background updater.
 
@@ -94,7 +94,7 @@ Day chips grow with the text size. Meal cards wrap dietary badges on the left an
 
 - Parsing: `Isolate.run()` keeps HTML parsing off the UI thread.
 - Storage: `DatabaseAccess.insertBatch()` avoids per-row insert overhead.
-- UI: Skeleton list animation uses one shared controller to avoid per-card rebuilds.
+- Only the small loading shape repaints while waiting for the first menu. Hidden sections pause their tickers.
 - Meal cards avoid heavy inline widgets (leading emoji badge, title, category, and price pill; allergen chips open in the detail sheet).
 
 ## Troubleshooting
@@ -145,7 +145,7 @@ Day chips grow with the text size. Meal cards wrap dietary badges on the left an
 6. **Performance regressions**
    - Confirm parsing still runs in an isolate (`Isolate.run`).
    - Ensure notes remain text-only (avoid reintroducing chips).
-   - Validate skeleton loading is active for empty/first load states.
+   - Check that the indicator disappears after the first response, including an empty menu or an error.
 
 ### Recovery actions
 

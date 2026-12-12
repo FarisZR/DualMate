@@ -8,7 +8,10 @@ import 'package:dualmate/canteen/model/canteen_filter.dart';
 import 'package:dualmate/canteen/ui/widgets/select_canteen_location_dialog.dart';
 import 'package:dualmate/canteen/ui/widgets/meal_card.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:dualmate/common/logging/performance_telemetry.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
+import 'package:dualmate/common/ui/motion.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
 import 'package:dualmate/ui/main_page.dart';
@@ -93,9 +96,7 @@ class _CanteenHeader extends StatelessWidget {
                           locationText,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: sectionTitleStyle(context),
                         ),
                       ),
                       const Icon(Icons.expand_more_rounded, size: 22),
@@ -220,7 +221,7 @@ class _CanteenDayStripState extends State<_CanteenDayStrip> {
                     selected: isSelected,
                     label: MaterialLocalizations.of(context).formatFullDate(day),
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
+                      duration: contentTransitionDuration(context),
                       curve: Curves.easeOutCubic,
                       width: width,
                       decoration: BoxDecoration(
@@ -456,10 +457,13 @@ class _CanteenPageState extends State<CanteenPage> {
                     _buildPageContent(model, visibleDays),
                     IgnorePointer(
                       child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
+                        duration: contentTransitionDuration(context),
                         switchOutCurve: Curves.easeInCubic,
                         child: loading
-                            ? const _CanteenLoadingSkeletonOverlay()
+                            ? const Center(
+                                key: ValueKey<String>('canteen_state_loading_shell'),
+                                child: ExpressiveLoadingIndicator(),
+                              )
                             : null,
                       ),
                     ),
@@ -711,96 +715,6 @@ class _CanteenPageState extends State<CanteenPage> {
     }
 
     return nearest;
-  }
-}
-
-class _CanteenLoadingSkeletonOverlay extends StatelessWidget {
-  const _CanteenLoadingSkeletonOverlay();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final baseColor = colors.surfaceContainerLow;
-    final shimmerColor = colors.surfaceContainerHighest;
-    return IgnorePointer(
-      child: ColoredBox(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        child: KeyedSubtree(
-          key: const ValueKey<String>('canteen_state_loading_shell'),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: Column(
-              children: List<Widget>.generate(4, (index) {
-                return Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: index == 3 ? 0 : 12),
-                    child: _InitialMealSkeletonCard(
-                      baseColor: baseColor,
-                      shimmerColor: shimmerColor,
-                    ),
-                  ),
-                );
-              }),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _InitialMealSkeletonCard extends StatelessWidget {
-  final Color baseColor;
-  final Color shimmerColor;
-
-  const _InitialMealSkeletonCard({
-    required this.baseColor,
-    required this.shimmerColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: baseColor,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final height = constraints.maxHeight;
-          final firstBarHeight = math.min(12.0, height * 0.18);
-          final secondBarHeight = math.min(9.0, height * 0.14);
-          return Stack(
-            children: [
-              Positioned(
-                left: 16,
-                right: 52,
-                top: height * 0.25,
-                height: firstBarHeight,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: shimmerColor,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 16,
-                right: 110,
-                top: height * 0.58,
-                height: secondBarHeight,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: shimmerColor,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
   }
 }
 

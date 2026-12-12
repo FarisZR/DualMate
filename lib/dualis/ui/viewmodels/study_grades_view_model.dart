@@ -37,8 +37,9 @@ class StudyGradesViewModel extends BaseViewModel {
   LoginState _loginState = LoginState.Initializing;
   LoginState get loginState => _loginState;
 
-  StudyGrades _studyGrades = StudyGrades(0, 0, 0, 0);
-  StudyGrades get studyGrades => _studyGrades;
+  StudyGrades? _studyGrades;
+  bool get hasStudyGrades => _studyGrades != null;
+  StudyGrades get studyGrades => _studyGrades ?? StudyGrades(0, 0, 0, 0);
   final CancelableMutex _studyGradesCancellationToken = CancelableMutex();
 
   List<Module> _allModules = [];
@@ -448,7 +449,7 @@ class StudyGradesViewModel extends BaseViewModel {
     await _dualisService.logout();
 
     _loginState = LoginState.LoggedOut;
-    _studyGrades = StudyGrades(0, 0, 0, 0);
+    _studyGrades = null;
     _allModules = [];
     _semesterNames = [];
     _currentSemester = Semester("", []);

@@ -75,6 +75,41 @@ void main() {
     ]);
   });
 
+  testWidgets(
+    'reduced motion switches the content and selection in one frame',
+    (tester) async {
+      KiwiContainer().registerInstance<PreferencesProvider>(
+        PreferencesProvider(
+          _TrackingPreferencesAccess(),
+          _FakeSecureStorageAccess(),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: PagerWidget(
+              pages: [
+                PageDefinition(
+                  text: 'Overview',
+                  builder: (_) => const Text('overview_content'),
+                ),
+                PageDefinition(
+                  text: 'Exams',
+                  builder: (_) => const Text('exams_content'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Exams'));
+      await tester.pump();
+      expect(tester.getTopLeft(find.text('exams_content')).dx, 0);
+      expect(find.text('overview_content'), findsNothing);
+    },
+  );
+
   testWidgets('pending tab selection persists when pager is disposed', (
     tester,
   ) async {

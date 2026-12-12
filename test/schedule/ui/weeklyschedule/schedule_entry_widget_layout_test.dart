@@ -34,6 +34,18 @@ void main() {
     expect(insets.top, 1.2);
   });
 
+  testWidgets(
+    'overlapping classes use initials with the complete accessible title',
+    (tester) async {
+      await tester.pumpWidget(
+        _buildEntryHost(width: 30, height: 110, title: 'Software Engineering'),
+      );
+      expect(find.text('SE'), findsOneWidget);
+      expect(find.bySemanticsLabel('Software Engineering'), findsOneWidget);
+      expect(tester.widget<Text>(find.text('SE')).maxLines, 1);
+    },
+  );
+
   testWidgets('wider cards keep standard overflow strategy', (tester) async {
     await tester.pumpWidget(
       _buildEntryHost(

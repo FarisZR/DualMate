@@ -1,3 +1,4 @@
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:collection/collection.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/dualis/model/exam.dart';
@@ -39,10 +40,12 @@ class ExamResultsPage extends StatelessWidget {
                   return DualisSliverContentTransition(
                     showLoading: showLoading,
                     contentKey: model.currentSemester,
-                    duration: const Duration(milliseconds: 200),
-                    loadingBuilder: (_) => const SliverToBoxAdapter(
-                      child: _SemesterLoadingPlaceholder(
-                        key: ValueKey<String>('dualis_semester_loading'),
+                    loadingBuilder: (_) => const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: ExpressiveLoadingIndicator(
+                          key: ValueKey<String>('dualis_semester_loading'),
+                        ),
                       ),
                     ),
                     contentBuilder: (context) =>
@@ -174,34 +177,6 @@ class _ExamResultsSliver extends StatelessWidget {
           last: examIndex == module.exams.length - 1,
         );
       },
-    );
-  }
-}
-
-class _SemesterLoadingPlaceholder extends StatelessWidget {
-  const _SemesterLoadingPlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.surfaceContainerHighest
-        .withValues(alpha: 0.78);
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-      child: Column(
-        children: List<Widget>.generate(4, (index) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Container(
-              height: 54,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-          );
-        }),
-      ),
     );
   }
 }

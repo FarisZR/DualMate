@@ -1,50 +1,67 @@
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/schedule/ui/customization/timetable_customization_page.dart';
-import 'package:dualmate/schedule/ui/widgets/schedule_empty_state_placeholder.dart';
-import 'package:dualmate/ui/banner_widget.dart';
 import 'package:flutter/material.dart';
 
 class ScheduleEmptyState extends StatelessWidget {
-  /// A timetable is saved but cannot be opened, e.g. a mistyped calendar link.
   final bool unusableTimetable;
+  final bool forDates;
 
-  const ScheduleEmptyState({super.key, this.unusableTimetable = false});
+  const ScheduleEmptyState({
+    super.key,
+    this.unusableTimetable = false,
+    this.forDates = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final l = L.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
-          child: BannerWidget(
-            message: unusableTimetable
-                ? l.scheduleInvalidSourceBannerMessage
-                : l.scheduleEmptyStateBannerMessage,
-            onButtonTap: () async {
-              await Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const TimetableCustomizationPage(),
+    final theme = Theme.of(context);
+    final message = switch ((unusableTimetable, forDates)) {
+      (true, _) => l.scheduleInvalidSourceBannerMessage,
+      (_, true) => l.dateManagementEmptyStateBannerMessage,
+      _ => l.scheduleEmptyStateBannerMessage,
+    };
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(
+            children: [
+              CircleAvatar(
+                radius: 36,
+                backgroundColor: theme.colorScheme.secondaryContainer,
+                foregroundColor: theme.colorScheme.onSecondaryContainer,
+                child: Icon(
+                  forDates
+                      ? Icons.event_outlined
+                      : Icons.calendar_month_outlined,
+                  size: 36,
                 ),
-              );
-            },
-            buttonText: unusableTimetable
-                ? l.scheduleInvalidSourceFix
-                : l.scheduleEmptyStateSetUrl,
-          ),
-        ),
-        Expanded(
-          child: ClipRRect(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: ScheduleEmptyStatePlaceholder(
-                showLessonPlaceholders: false,
               ),
-            ),
+              const SizedBox(height: 16),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const TimetableCustomizationPage(),
+                  ),
+                ),
+                child: Text(
+                  unusableTimetable
+                      ? l.scheduleInvalidSourceFix
+                      : l.scheduleEmptyStateSetUrl,
+                ),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }

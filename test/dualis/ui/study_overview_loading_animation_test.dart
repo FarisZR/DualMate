@@ -4,6 +4,7 @@ import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/dualis/model/exam.dart';
 import 'package:dualmate/dualis/model/exam_grade.dart';
@@ -53,6 +54,7 @@ void main() {
       findsOneWidget,
     );
 
+    expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
     dualisService.completeModules([
       Module(const <Exam>[], 'M1', 'Algorithms', '5', '1.3', ExamState.Passed),
     ]);
@@ -115,12 +117,10 @@ void main() {
     );
 
     final failedRefresh = viewModel.loadStudyGrades();
-    await tester.pump();
-
-    expect(
-      find.byKey(const ValueKey<String>('dualis_overview_summary_loading')),
-      findsOneWidget,
-    );
+    await tester.pumpAndSettle();
+    expect(find.text('1.7'), findsOneWidget);
+    expect(find.text('96 / 210'), findsOneWidget);
+    expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
 
     dualisService.failStudyGrades(ServiceRequestFailed('Http request failed!'));
     expect(await failedRefresh, isFalse);
@@ -196,6 +196,7 @@ void main() {
       findsOneWidget,
     );
 
+    expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
     dualisService.completeSemester(
       'WS2026',
       Semester('WS2026', [

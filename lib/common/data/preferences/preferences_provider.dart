@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:device_calendar/device_calendar.dart';
 import 'package:dualmate/common/application_constants.dart';
 import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
@@ -282,8 +284,12 @@ class PreferencesProvider {
     return await _preferencesAccess.get<bool>(UseDhMineForDates) ?? false;
   }
 
+  final _dateSourceChanges = StreamController<bool>.broadcast();
+  Stream<bool> get dateSourceChanges => _dateSourceChanges.stream;
+
   Future<void> setUseDhMineForDates(bool value) async {
-    return _preferencesAccess.set<bool>(UseDhMineForDates, value);
+    await _preferencesAccess.set<bool>(UseDhMineForDates, value);
+    _dateSourceChanges.add(value);
   }
 
   Future<String?> getSelectedCanteenLocationId() async {

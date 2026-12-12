@@ -39,9 +39,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(heavy.buildCount, 1);
+      bool ticking(String route) => TickerMode.valuesOf(
+        tester.element(find.byKey(ValueKey('main_section_$route'),skipOffstage:false)),
+      ).enabled;
+      expect(ticking('schedule'), isFalse);
+      expect(ticking('heavy'), isTrue);
       await tester.tap(find.byKey(const ValueKey('destination_schedule')));
       await tester.pumpAndSettle();
       expect(schedule.buildCount, 1);
+      expect(ticking('schedule'), isTrue);
+      expect(ticking('heavy'), isFalse);
       await tester.pump();
       await tester.pump();
       expect(heavy.buildCount, 1);

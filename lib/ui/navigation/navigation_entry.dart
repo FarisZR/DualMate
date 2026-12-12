@@ -62,8 +62,6 @@ abstract class NavigationEntry<T extends BaseViewModel> {
     return ChangeNotifierProvider<T>.value(value: model, child: build(context));
   }
 
-  Widget buildRoute(BuildContext context) => activate(context);
-
   Widget build(BuildContext context);
 
   T viewModel() {

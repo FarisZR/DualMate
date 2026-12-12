@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
@@ -204,9 +205,6 @@ class _TimetableCustomizationPageState
         child: Scaffold(
           appBar: AppBar(
             title: Text(l.timetableCustomize),
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-            surfaceTintColor: Colors.transparent,
-            scrolledUnderElevation: 0,
             leading: IconButton(
               onPressed: _close,
               icon: const Icon(Icons.arrow_back),
@@ -618,7 +616,11 @@ class _ConfigureTimetableDialogState extends State<_ConfigureTimetableDialog> {
     final valid = type == ScheduleSourceType.Ical
         ? IcalScheduleSource.isValidUrl(text)
         : _isValidRaplaLink(text);
-    return valid ? null : L.of(context).timetableInvalidUrl;
+    if (valid) return null;
+    final l = L.of(context);
+    return type == ScheduleSourceType.Ical
+        ? l.onboardingIcalUrlInvalid
+        : l.timetableInvalidUrl;
   }
 
   bool _isValidRaplaLink(String value) {
@@ -679,6 +681,7 @@ class _ConfigureTimetableDialogState extends State<_ConfigureTimetableDialog> {
                 TextFormField(
                   controller: label,
                   textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
                   decoration: InputDecoration(labelText: l.timetableClassName),
                   validator: _required,
                 ),
@@ -713,7 +716,23 @@ class _ConfigureTimetableDialogState extends State<_ConfigureTimetableDialog> {
                     keyboardType: TextInputType.url,
                     autocorrect: false,
                     enableSuggestions: false,
-                    decoration: InputDecoration(labelText: l.timetableUrl),
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _submit(),
+                    decoration: InputDecoration(
+                      labelText: l.timetableUrl,
+                      errorMaxLines: 4,
+                      suffixIcon: IconButton(
+                        tooltip: l.onboardingRaplaUrlPaste,
+                        icon: const Icon(Icons.content_paste_rounded),
+                        onPressed: () async {
+                          final data = await Clipboard.getData(
+                            Clipboard.kTextPlain,
+                          );
+                          if (mounted && data?.text != null)
+                            url.text = data!.text!.trim();
+                        },
+                      ),
+                    ),
                     validator: _validateUrl,
                   ),
               ],
@@ -726,7 +745,10 @@ class _ConfigureTimetableDialogState extends State<_ConfigureTimetableDialog> {
           onPressed: () => Navigator.pop(context),
           child: Text(l.dialogCancel),
         ),
-        FilledButton(onPressed: _submit, child: Text(l.dialogOk)),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(widget.source == null ? l.timetableAdd : l.timetableDone),
+        ),
       ],
     );
   }

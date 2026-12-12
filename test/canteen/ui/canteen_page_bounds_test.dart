@@ -12,6 +12,7 @@ import 'package:dualmate/canteen/ui/canteen_page_sync_coordinator.dart';
 import 'package:dualmate/canteen/ui/viewmodels/canteen_view_model.dart';
 import 'package:dualmate/common/data/database_access.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:flutter/material.dart';
@@ -457,6 +458,7 @@ void main() {
       const ValueKey<String>('canteen_page_view'),
     );
     final pageViewElement = tester.element(pageViewFinder);
+    expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('canteen_page_view')),
       findsOneWidget,

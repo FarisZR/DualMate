@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:dualmate/common/logging/performance_telemetry.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
 import 'package:dualmate/schedule/ui/viewmodels/schedule_view_model.dart';
@@ -8,10 +9,9 @@ import 'package:dualmate/schedule/ui/viewmodels/weekly_schedule_view_model.dart'
 import 'package:dualmate/schedule/ui/weeklyschedule/weekly_schedule_page.dart';
 import 'package:dualmate/schedule/ui/widgets/class_reminder_paused_notice.dart';
 import 'package:dualmate/schedule/ui/widgets/schedule_empty_state.dart';
-import 'package:dualmate/schedule/ui/widgets/schedule_empty_state_placeholder.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/ui/main_page.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:provider/provider.dart';
 
@@ -82,36 +82,22 @@ class _SchedulePageState extends State<SchedulePage> {
           final hasScheduleLoadFailure =
               weeklyViewModel.updateFailed || weeklyViewModel.initializeFailed;
 
-          if (!viewModel.didSetupProperly) {
-            final setupPending =
-                viewModel.isInitializingScheduleSource ||
-                !viewModel.didAttemptSetup;
-            if (!setupPending) {
-              return _withTitleBar(
-                context,
-                ScheduleEmptyState(
-                  unusableTimetable: viewModel.hasUnusableTimetable,
-                ),
-              );
-            }
-            if (!hasCachedSchedule) {
-              return _withTitleBar(
-                context,
-                Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: ScheduleEmptyStatePlaceholder(),
-                ),
-              );
-            }
-          }
-
-          if (!hasCachedSchedule && !hasScheduleLoadFailure) {
+          final setupPending =
+              viewModel.isInitializingScheduleSource ||
+              !viewModel.didAttemptSetup;
+          if (!viewModel.didSetupProperly && !setupPending) {
             return _withTitleBar(
               context,
-              Padding(
-                padding: const EdgeInsets.all(32),
-                child: ScheduleEmptyStatePlaceholder(),
+              ScheduleEmptyState(
+                unusableTimetable: viewModel.hasUnusableTimetable,
               ),
+            );
+          }
+          if (!hasCachedSchedule &&
+              (!viewModel.didSetupProperly || !hasScheduleLoadFailure)) {
+            return _withTitleBar(
+              context,
+              const Center(child: ExpressiveLoadingIndicator()),
             );
           }
 
@@ -131,7 +117,10 @@ class _SchedulePageState extends State<SchedulePage> {
       children: [
         AppBar(
           automaticallyImplyLeading: false,
-          title: Text(L.of(context).screenScheduleTitle),
+          title: Text(
+            L.of(context).screenScheduleTitle,
+            style: sectionTitleStyle(context),
+          ),
           actions: bar.actions,
         ),
         Expanded(child: child),
@@ -223,15 +212,9 @@ class _SchedulePageState extends State<SchedulePage> {
         return;
       }
       _weeklyInitTimer = null;
-      SchedulerBinding.instance.scheduleTask<void>(
-        () async {
-          if (!mounted || !_isScheduleSectionVisible) return;
-          _weeklyInitializationStarted = true;
-          await weeklyScheduleViewModel.initialize();
-        },
-        Priority.idle,
-        debugLabel: 'schedule.weeklyInit',
-      );
+      // A looping loading indicator can keep the scheduler busy indefinitely.
+      _weeklyInitializationStarted = true;
+      unawaited(weeklyScheduleViewModel.initialize());
     });
   }
 }

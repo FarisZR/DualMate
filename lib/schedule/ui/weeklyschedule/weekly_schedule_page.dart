@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:developer' as developer;
 
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:dualmate/common/ui/widgets/error_display.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
@@ -935,9 +936,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
             child: Text(
               formatters.month.format(weekStart),
               maxLines: 1,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+              style: sectionTitleStyle(context),
             ),
           ),
           Text(

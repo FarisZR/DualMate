@@ -1,3 +1,4 @@
+import 'package:dualmate/common/ui/motion.dart';
 import 'package:flutter/material.dart';
 
 typedef DualisSliverBuilder = Widget Function(BuildContext context);
@@ -16,7 +17,7 @@ class DualisSliverContentTransition extends StatefulWidget {
     required this.contentKey,
     required this.loadingBuilder,
     required this.contentBuilder,
-    this.duration = const Duration(milliseconds: 220),
+    this.duration = kThemeAnimationDuration,
   });
 
   @override
@@ -47,7 +48,11 @@ class _DualisSliverContentTransitionState
 
     if (widget.showLoading != oldWidget.showLoading ||
         widget.contentKey != oldWidget.contentKey) {
-      _controller.forward(from: 0);
+      if (motionEnabled(context)) {
+        _controller.forward(from: 0);
+      } else {
+        _controller.value = 1;
+      }
     }
   }
 

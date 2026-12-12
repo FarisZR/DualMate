@@ -4,10 +4,9 @@ import 'dart:ui' as ui;
 import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
 import 'package:dualmate/common/appstart/performance_fixture_mode.dart';
 import 'package:dualmate/common/ui/colors.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import '../schedule_test_data.dart';
-import 'package:dualmate/dualis/model/credentials.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
@@ -101,7 +100,7 @@ void main() {
             sourceProvider: sourceProvider,
           );
           KiwiContainer().registerInstance<TimetableRepository>(
-            _EmptyTimetables(),
+            EmptyTimetables(),
           );
           final model = ScheduleViewModel(sourceProvider);
           await tester.pumpWidget(
@@ -204,8 +203,10 @@ void main() {
     await tester.pumpWidget(_wrapSchedulePage(scheduleViewModel));
 
     await tester.pump();
+    expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pump();
+    expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
 
     expect(find.byType(WeeklySchedulePage), findsOneWidget);
     expect(find.text('No connection!'), findsOneWidget);
@@ -255,24 +256,6 @@ void main() {
     await _disposeHarness(tester, scheduleViewModel);
     currentEntryIndex.dispose();
   });
-}
-
-class _EmptyTimetables implements TimetableRepository {
-  @override
-  Future<List<TimetableConfiguration>> load() async => [];
-  @override
-  Future<Map<String, List<String>>> moduleNames() async => {};
-  @override
-  PreferencesProvider get preferences => _EmptyPreferences();
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _EmptyPreferences implements PreferencesProvider {
-  @override
-  Future<Credentials> loadDualisCredentials() async => Credentials('', '');
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void _registerScheduleDependencies({
