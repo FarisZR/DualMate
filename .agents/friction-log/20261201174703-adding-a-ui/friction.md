@@ -1,6 +1,7 @@
 ---
 title: 'Adding a UI string needs edits in three localization files'
 severity: 'minor'
+issue: 'FarisZR/DualMate#163'
 ---
 
 ## Expected Behavior
