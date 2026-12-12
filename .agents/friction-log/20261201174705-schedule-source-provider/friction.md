@@ -1,6 +1,7 @@
 ---
 title: 'schedule_source_provider_test _configuration uses the source type as id'
 severity: 'minor'
+issue: 'FarisZR/DualMate#164'
 ---
 
 ## Expected Behavior

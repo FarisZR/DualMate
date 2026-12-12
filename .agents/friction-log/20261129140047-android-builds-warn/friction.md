@@ -1,6 +1,7 @@
 ---
 title: 'Android builds warn that DualMate still applies the Kotlin Gradle Plugin'
 severity: 'minor'
+issue: 'FarisZR/DualMate#156'
 ---
 
 ### Expected Behavior
