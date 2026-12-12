@@ -1,4 +1,5 @@
 final de = {
+  "loading": "Wird geladen",
   "timetableCustomize": "Stundenplan anpassen",
   "timetableLoadingLessons": "Lehrveranstaltungen werden geladen…",
   "timetableDescription":

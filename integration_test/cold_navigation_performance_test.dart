@@ -1798,10 +1798,15 @@ Future<_ScenarioEvidence> _switchDualisTab(WidgetTester tester) async {
   await _waitFor(tester, book, description: 'Dualis exam tab');
   await tester.tap(book.first, warnIfMissed: false);
   await tester.pump(_pollStep);
-  await _waitFor(
+  final pager = find.descendant(
+    of: find.byType(DualisPage),
+    matching: find.byType(PageView),
+  );
+  await _pumpUntil(
     tester,
-    find.byType(ExamResultsPage),
-    description: 'loaded Dualis exam results page',
+    condition: () => _currentPagePosition(tester, pager) == 1 &&
+        find.byType(ExamResultsPage).evaluate().isNotEmpty,
+    description: 'Dualis exam results page to finish sliding into view',
   );
   return const _ScenarioEvidence(
     finalStateReached: true,

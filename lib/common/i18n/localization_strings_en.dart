@@ -1,4 +1,5 @@
 final en = {
+  "loading": "Loading",
   "timetableCustomize": "Customize timetable",
   "timetableLoadingLessons": "Loading lessons…",
   "timetableDescription": "Choose the modules that appear in your schedule.",

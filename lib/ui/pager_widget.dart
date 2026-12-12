@@ -71,10 +71,6 @@ class _PagerWidgetState extends State<PagerWidget>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    const outer = Radius.circular(24);
-    const inner = Radius.circular(8);
     return Column(
       children: [
         Padding(
@@ -86,87 +82,12 @@ class _PagerWidgetState extends State<PagerWidget>
               final active = _controller.indexIsChanging
                   ? _controller.index
                   : (_controller.animation?.value.round() ?? _controller.index)
-                      .clamp(0, widget.pages.length - 1);
+                        .clamp(0, widget.pages.length - 1);
               return Row(
                 children: [
                   for (var i = 0; i < widget.pages.length; i++) ...[
                     if (i > 0) const SizedBox(width: 2),
-                    Expanded(
-                      child: Builder(
-                        builder: (context) {
-                          final page = widget.pages[i];
-                          final selected = i == active;
-                          final radius = BorderRadius.horizontal(
-                            left: selected || i == 0 ? outer : inner,
-                            right: selected || i == widget.pages.length - 1
-                                ? outer
-                                : inner,
-                          );
-                          final fg = selected
-                              ? colors.onSecondaryContainer
-                              : colors.onSurfaceVariant;
-                          final icon = selected
-                              ? (page.selectedIcon ?? page.icon)
-                              : page.icon;
-                          return Semantics(
-                            selected: selected,
-                            button: true,
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              curve: Curves.easeOutCubic,
-                              decoration: BoxDecoration(
-                                color: selected
-                                    ? colors.secondaryContainer
-                                    : colors.surfaceContainerHigh,
-                                borderRadius: radius,
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: Material(
-                                type: MaterialType.transparency,
-                                child: InkWell(
-                                  key: ValueKey('page_tab_$i'),
-                                  borderRadius: radius,
-                                  onTap: () {
-                                    if (i != _controller.index) {
-                                      HapticFeedback.selectionClick().catchError(
-                                        (Object _) {},
-                                      );
-                                      _controller.animateTo(i);
-                                    }
-                                  },
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 11,
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (icon != null) ...[
-                                          Icon(icon, size: 18, color: fg),
-                                          const SizedBox(width: 8),
-                                        ],
-                                        Flexible(
-                                          child: Text(
-                                            page.text,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.labelLarge
-                                                ?.copyWith(color: fg),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
+                    Expanded(child: _tab(context, i, selected: i == active)),
                   ],
                 ],
               );
@@ -182,6 +103,45 @@ class _PagerWidgetState extends State<PagerWidget>
           ),
         ),
       ],
+    );
+  }
+
+  Widget _tab(BuildContext context, int index, {required bool selected}) {
+    final colors = Theme.of(context).colorScheme;
+    final page = widget.pages[index];
+    final icon = selected ? page.selectedIcon ?? page.icon : page.icon;
+    const outer = Radius.circular(24);
+    const inner = Radius.circular(8);
+    return Semantics(
+      selected: selected,
+      child: FilledButton.tonalIcon(
+        key: ValueKey('page_tab_$index'),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, kMinInteractiveDimension),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          backgroundColor: selected
+              ? colors.secondaryContainer
+              : colors.surfaceContainerHigh,
+          foregroundColor: selected
+              ? colors.onSecondaryContainer
+              : colors.onSurfaceVariant,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.horizontal(
+              left: selected || index == 0 ? outer : inner,
+              right: selected || index == widget.pages.length - 1
+                  ? outer
+                  : inner,
+            ),
+          ),
+        ),
+        onPressed: () {
+          if (index == _controller.index) return;
+          HapticFeedback.selectionClick().catchError((Object _) {});
+          _controller.animateTo(index);
+        },
+        icon: icon == null ? null : Icon(icon, size: 18),
+        label: Text(page.text, textAlign: TextAlign.center),
+      ),
     );
   }
 

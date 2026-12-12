@@ -44,10 +44,14 @@ void main() {
     );
     await tester.pump();
 
-      expect(find.byType(TabBar), findsNothing);
-      expect(find.byKey(const ValueKey('page_tab_0')), findsOneWidget);
-      expect(find.byKey(const ValueKey('page_tab_1')), findsOneWidget);
-      await tester.tap(find.text('Exams'));
+    expect(find.byType(TabBar), findsNothing);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('page_tab_1'))).height,
+      greaterThanOrEqualTo(kMinInteractiveDimension),
+    );
+    expect(find.byKey(const ValueKey('page_tab_0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('page_tab_1')), findsOneWidget);
+    await tester.tap(find.text('Exams'));
     expect(preferencesAccess.writes, isEmpty);
 
     await tester.pumpAndSettle();

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart';
 
 class L {
+  String get loading => _getValue('loading');
   String get timetableCustomize => _getValue('timetableCustomize');
   String get timetableDescription => _getValue('timetableDescription');
   String get timetableMainCourse => _getValue('timetableMainCourse');

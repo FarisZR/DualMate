@@ -1,5 +1,6 @@
 import 'package:dualmate/canteen/data/canteen_meal_entity.dart';
 import 'package:dualmate/canteen/model/meal.dart';
+import 'package:dualmate/canteen/model/meal_type.dart';
 import 'package:dualmate/canteen/ui/widgets/meal_card.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +19,35 @@ Widget _app(Widget child) => MaterialApp(
 );
 
 void main() {
+  testWidgets(
+    'large type and multiple badges leave room for the name and price',
+    (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final meal = Meal(
+        date: DateTime(2026),
+        name: 'Bowl',
+        category: 'Wahlessen 1',
+        price: 12.50,
+        notes: [],
+        mealTypes: [
+          MealType.beef,
+          MealType.pork,
+          MealType.poultry,
+          MealType.vegetarian,
+        ],
+      );
+      await tester.pumpWidget(
+        _app(SizedBox(width: 288, child: MealCard(meal: meal))),
+      );
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.text('Bowl')).width, greaterThan(100));
+      expect(find.textContaining('12.50'), findsOneWidget);
+      // The salad glyph is also available on Android 8.
+      expect(find.textContaining('🥗'), findsOneWidget);
+    },
+  );
+
   testWidgets('tapping the card lists stored notes without guessing a legend', (
     tester,
   ) async {

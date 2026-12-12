@@ -42,9 +42,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
         child: PropertyChangeConsumer<OnboardingViewModel, String>(
           builder: (context, model, _) {
             if (model == null) return const SizedBox.shrink();
-            final step = model.pages[model.currentStep]!;
+            final step = model.currentPage;
             return PopScope<Object?>(
-              canPop: model.stepIndex == 0,
+              canPop: !model.canGoBack,
               onPopInvokedWithResult: (didPop, _) {
                 if (!didPop) model.previousPage();
               },
@@ -92,16 +92,16 @@ class _OnboardingPageState extends State<OnboardingPage> {
                                   >(
                                     key: ValueKey(model.currentStep),
                                     value: step.viewModel(),
-                                    child: step.buildContent(context),
+                                    child: AbsorbPointer(
+                                      absorbing: model.isFinishing,
+                                      child: step.buildContent(context),
+                                    ),
                                   ),
                             ),
                           ),
                           OnboardingButtonBar(
                             viewModel: model,
-                            onNext: () {
-                              FocusScope.of(context).unfocus();
-                              model.nextPage();
-                            },
+                            onNext: _advance,
                             onPrevious: model.previousPage,
                           ),
                         ],
@@ -114,6 +114,18 @@ class _OnboardingPageState extends State<OnboardingPage> {
           },
         ),
       );
+
+  Future<void> _advance() async {
+    FocusScope.of(context).unfocus();
+    try {
+      await viewModel.nextPage();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(L.of(context).timetableSaveError)));
+    }
+  }
 
   void _onboardingFinished() {
     if (!mounted) return;

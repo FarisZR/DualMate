@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dualmate/canteen/business/canteen_location_service.dart';
 import 'package:dualmate/common/application_constants.dart';
 import 'package:dualmate/common/appstart/notification_settings_state.dart';
@@ -204,6 +206,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('theme stays open for a pending write and can retry a failure', (
+    tester,
+  ) async {
+    final preferences =
+        KiwiContainer().resolve<PreferencesProvider>()
+            as _FakePreferencesProvider;
+    final pending = Completer<void>();
+    preferences.themeWrite = pending.future;
+    final root = RootViewModel(preferences);
+    await tester.pumpWidget(_wrapWithApp(root, SettingsPage()));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Color mode'));
+    await tester.tap(find.text('Color mode'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dark'));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(
+      tester.widget<ListTile>(find.widgetWithText(ListTile, 'Light')).enabled,
+      isFalse,
+    );
+    pending.completeError(StateError('write failed'));
+    await tester.pumpAndSettle();
+    expect(root.appTheme, AppTheme.System);
+    expect(find.textContaining('Could not finish saving'), findsOneWidget);
+    preferences.themeWrite = null;
+    await tester.tap(find.text('Light'));
+    await tester.pumpAndSettle();
+    expect(root.appTheme, AppTheme.Light);
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
   testWidgets('settings groups expose the theme picker and current selection', (
     tester,
   ) async {
@@ -371,8 +407,10 @@ class _FakePreferencesProvider implements PreferencesProvider {
   @override
   Future<AppTheme> appTheme() async => AppTheme.System;
 
+  Future<void>? themeWrite;
+
   @override
-  Future<void> setAppTheme(AppTheme theme) async {}
+  Future<void> setAppTheme(AppTheme theme) async => await themeWrite;
 
   @override
   Future<bool> isFirstStart() async => false;

@@ -89,51 +89,63 @@ void main() {
     viewModel.dispose();
   });
 
-  testWidgets('hides a Rapla event from its detail sheet with undo', (
-    WidgetTester tester,
-  ) async {
-    final viewModel = _buildViewModel(
-      useDhMineForDates: false,
-      raplaUrl: 'https://rapla.dhbw-stuttgart.de/rapla?key=abc',
-      importantEvents: _sampleEvents(),
+  for (final failUndo in [false, true]) {
+    testWidgets(
+      'hides only the second timetable event and handles undo (failure: $failUndo)',
+      (WidgetTester tester) async {
+        final viewModel = _buildViewModel(
+          useDhMineForDates: false,
+          raplaUrl: 'https://rapla.dhbw-stuttgart.de/rapla?key=abc',
+          importantEvents: _sampleEvents(sourceIdentity: 'rapla:second'),
+          secondTimetable: true,
+        );
+
+        await tester.pumpWidget(_wrapWithApp(viewModel));
+        await tester.pump(const Duration(milliseconds: 420));
+        await tester.pumpAndSettle();
+
+        final sources =
+            viewModel.timetableSourceProvider as _FakeScheduleSourceProvider;
+        expect(find.text('Exam A'), findsOneWidget);
+        await tester.tap(find.text('Exam A'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ScheduleEntryDetailBottomSheet), findsOneWidget);
+        final hideButton = find.byKey(const ValueKey('hide-class-button'));
+        expect(hideButton, findsOneWidget);
+
+        await tester.tap(hideButton);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ScheduleEntryDetailBottomSheet), findsNothing);
+        expect(sources.timetables.last.includes('Exam A'), isFalse);
+        expect(find.text('Exam A'), findsNothing);
+        expect(find.text('Undo'), findsOneWidget);
+
+        expect(sources.timetables.first.includes('Exam A'), isTrue);
+        expect(
+          tester.widget<SnackBarAction>(find.byType(SnackBarAction)).textColor,
+          isNull,
+        );
+        sources.failUndo = failUndo;
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+
+        expect(sources.timetables.last.includes('Exam A'), !failUndo);
+        expect(sources.timetables.first.includes('Exam A'), isTrue);
+        expect(find.text('Exam A'), failUndo ? findsNothing : findsOneWidget);
+        if (failUndo)
+          expect(
+            find.textContaining('Could not finish saving'),
+            findsOneWidget,
+          );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        viewModel.dispose();
+      },
     );
-
-    await tester.pumpWidget(_wrapWithApp(viewModel));
-    await tester.pump(const Duration(milliseconds: 420));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Exam A'), findsOneWidget);
-    await tester.tap(find.text('Exam A'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(ScheduleEntryDetailBottomSheet), findsOneWidget);
-    final hideButton = find.byKey(const ValueKey('hide-class-button'));
-    expect(hideButton, findsOneWidget);
-
-    await tester.tap(hideButton);
-    await tester.pumpAndSettle();
-
-    expect(find.byType(ScheduleEntryDetailBottomSheet), findsNothing);
-    expect(
-      viewModel.timetableSourceProvider.timetables.single.includes('Exam A'),
-      isFalse,
-    );
-    expect(find.text('Exam A'), findsNothing);
-    expect(find.text('Undo'), findsOneWidget);
-
-    await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
-
-    expect(
-      viewModel.timetableSourceProvider.timetables.single.includes('Exam A'),
-      isTrue,
-    );
-    expect(find.text('Exam A'), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    viewModel.dispose();
-  });
+  }
 
   testWidgets('pull to refresh triggers updateDates in rapla mode', (
     WidgetTester tester,
@@ -529,6 +541,7 @@ Widget _wrapWithApp(
 _TrackingDateManagementViewModel _buildViewModel({
   required bool useDhMineForDates,
   required String raplaUrl,
+  bool secondTimetable = false,
   List<ImportantEvent> importantEvents = const [],
   List<DateEntry> dateEntries = const [],
   Future<void>? raplaLoading,
@@ -554,6 +567,14 @@ _TrackingDateManagementViewModel _buildViewModel({
           label: 'Test',
           type: ScheduleSourceType.Rapla,
           value: raplaUrl,
+          includeAll: true,
+        ),
+      if (secondTimetable)
+        TimetableConfiguration(
+          id: 'rapla:second',
+          label: 'Second',
+          type: ScheduleSourceType.Rapla,
+          value: 'https://rapla.dhbw-stuttgart.de/rapla?key=second',
           includeAll: true,
         ),
     ]),
@@ -602,11 +623,12 @@ class _TrackingDateManagementViewModel extends DateManagementViewModel {
   }
 }
 
-List<ImportantEvent> _sampleEvents() {
+List<ImportantEvent> _sampleEvents({String sourceIdentity = ''}) {
   final now = DateTime.now();
   return [
     ImportantEvent(
       title: 'Exam A',
+      sourceIdentity: sourceIdentity,
       start: now.add(const Duration(days: 1)),
       end: now.add(const Duration(days: 1, hours: 2)),
       type: ScheduleEntryType.Exam,
@@ -757,6 +779,14 @@ class _FakeScheduleProvider extends ScheduleProvider {
 }
 
 class _FakeScheduleSourceProvider extends ScheduleSourceProvider {
+  bool failUndo = false;
+
+  @override
+  Future<bool> setModuleIncluded(ScheduleEntry entry, bool included) {
+    if (included && failUndo) throw StateError('write failed');
+    return super.setModuleIncluded(entry, included);
+  }
+
   _FakeScheduleSourceProvider(
     PreferencesProvider preferencesProvider,
     TestTimetables timetables,

@@ -16,6 +16,7 @@ import 'package:dualmate/common/ui/viewmodels/root_view_model.dart';
 import 'package:dualmate/common/appstart/app_initializer.dart';
 import 'package:dualmate/common/appstart/debug_startup_overrides.dart';
 import 'package:dualmate/common/appstart/locale_preference_sync.dart';
+import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/util/launch_intent.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
@@ -476,14 +477,8 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
                     _interactionNavigatorObserver,
                     rootNavigationObserver,
                   ],
-                  localizationsDelegates: [
-                    const LocalizationDelegate(),
-                    GlobalMaterialLocalizations.delegate,
-                    GlobalWidgetsLocalizations.delegate,
-                    GlobalCupertinoLocalizations.delegate,
-                    DefaultCupertinoLocalizations.delegate,
-                  ],
-                  supportedLocales: const [Locale('en'), Locale('de')],
+                  localizationsDelegates: _delegates,
+                  supportedLocales: _locales,
                   onGenerateRoute: generateRoute,
                 ),
               );
@@ -493,12 +488,21 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
     );
   }
 
+  static const _locales = [Locale('en'), Locale('de')];
+  static const _delegates = <LocalizationsDelegate<dynamic>>[
+    LocalizationDelegate(),
+    GlobalMaterialLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+    DefaultCupertinoLocalizations.delegate,
+  ];
+
   Widget _buildStartupPlaceholder() {
     return MaterialApp(
-      home: const ColoredBox(
-        color: Color(0xFFFFFFFF),
-        child: Center(child: ExpressiveLoadingIndicator()),
-      ),
+      localizationsDelegates: _delegates,
+      supportedLocales: _locales,
+      theme: ColorPalettes.buildTheme(AppTheme.System, systemAccent: _systemAccent),
+      home: const Material(child: Center(child: ExpressiveLoadingIndicator())),
     );
   }
 

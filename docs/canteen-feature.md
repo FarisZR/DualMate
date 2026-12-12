@@ -75,11 +75,13 @@ To avoid frame drops while loading a new week:
 ### Header, day strip, and filters
 The top app bar shows the selected mensa location (tapping opens the same location picker as Settings, applying on confirmation) with the current month as subtitle.
 
-A horizontally scrollable day strip below the app bar lists every weekday with a menu and stays synced with the `PageView` below. Tapping any day jumps to it and centers it in the strip; swiping the menu updates the selected day.
+A horizontally scrollable day strip below the app bar lists every weekday with a menu and stays synced with the `PageView` below. Tapping a day centers it in the strip. Swiping the menu updates the selected day.
 
 Three toggleable Material 3 `FilterChip`s (`No pork`, `Vegetarian`, `Vegan`) sit below the day strip and filter meals in memory without querying the network or database. Tapping an active chip deselects it to show all meals again, and changing a filter preserves the selected day.
 
-While a week refreshes, or after a refresh fails, the current menu stays visible. When an earlier week's menu finishes loading, the selected day does not change.
+While a week refreshes, or after a refresh fails, the current menu stays visible. When an earlier week's menu finishes loading, the strip keeps the selected day in view even if its position changes.
+
+Day chips grow with the text size. Meal cards wrap dietary badges on the left and move the price below the meal name when space is tight. The vegetarian marker uses 🥗 so Android 8 can display it.
 
 ## Widget
 

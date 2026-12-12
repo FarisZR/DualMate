@@ -17,9 +17,9 @@ class OnboardingButtonBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = L.of(context);
-    final canSkip =
-        viewModel.pages[viewModel.currentStep]?.viewModel().canSkip ?? false;
-    final skip = !viewModel.currentPageValid && canSkip;
+    final skip =
+        !viewModel.currentPageValid &&
+        viewModel.currentPage.viewModel().canSkip;
     final text = skip
         ? l.onboardingSkipButton
         : viewModel.isLastStep
@@ -28,21 +28,21 @@ class OnboardingButtonBar extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 24, 16),
       child: OverflowBar(
-        alignment: viewModel.stepIndex == 0
+        alignment: !viewModel.canGoBack
             ? MainAxisAlignment.end
             : MainAxisAlignment.spaceBetween,
         spacing: 8,
         overflowSpacing: 8,
         children: [
-          if (viewModel.stepIndex > 0)
+          if (viewModel.canGoBack)
             TextButton.icon(
-              onPressed: onPrevious,
+              onPressed: viewModel.isFinishing ? null : onPrevious,
               icon: const Icon(Icons.arrow_back_rounded),
               label: Text(l.onboardingBackButton),
             ),
           FilledButton.icon(
             key: const ValueKey('onboarding_continue'),
-            onPressed: viewModel.currentPageValid || canSkip ? onNext : null,
+            onPressed: viewModel.canContinue ? onNext : null,
             iconAlignment: IconAlignment.end,
             icon: Icon(
               viewModel.isLastStep

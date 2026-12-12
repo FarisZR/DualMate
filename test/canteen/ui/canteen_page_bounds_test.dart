@@ -250,6 +250,38 @@ void main() {
     );
   }
 
+  testWidgets(
+    'today stays visible at large type when the previous week arrives',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final week = toMonday(_testToday);
+      final earlier = addDays(week, -7);
+      final menus = {week: _buildWeekMenusWithSingleDayMeal(week, _testToday)};
+      final provider = _FakeCanteenProvider(menus);
+      final model = _createViewModel(provider);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        model.dispose();
+      });
+      await tester.pumpWidget(_wrapWithApp(model, locale: const Locale('de')));
+      await _pumpFor(tester, const Duration(milliseconds: 900));
+      final chip = find.byKey(
+        ValueKey('canteen_day_chip_${_testToday.toIso8601String()}'),
+      );
+      expect(chip.hitTestable(), findsOneWidget);
+      menus[earlier] = _buildWeekMenusWithMealDays(earlier, {
+        for (var i = 0; i < 5; i++) addDays(earlier, i),
+      });
+      await provider.refreshWeek(earlier);
+      await tester.pumpAndSettle();
+      expect(chip.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('quick repeated day taps land on the tapped day', (tester) async {
     final today = _testToday;
     final week = toStartOfDay(toMonday(today));

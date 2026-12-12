@@ -35,7 +35,6 @@ class MealCard extends StatelessWidget {
     final colors = theme.colorScheme;
     const outer = Radius.circular(20);
     const inner = Radius.circular(4);
-    final category = _localizedMealCategory(context, meal.category);
     final price = priceFormatter.format(meal.price);
     return Card.filled(
       color: colors.surfaceContainerLow,
@@ -67,52 +66,16 @@ class MealCard extends StatelessWidget {
                         horizontal: 10,
                         vertical: 8,
                       ),
-                      child: MealTypeBadge(mealTypes: meal.mealTypes),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 64),
+                        child: MealTypeBadge(mealTypes: meal.mealTypes),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
                 ],
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        meal.name,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      if (category.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          category,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: colors.primaryContainer,
-                    shape: const StadiumBorder(),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    child: Text(
-                      price,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: colors.onPrimaryContainer,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
+                  child: _MealHeader(meal: meal, price: price),
                 ),
               ],
             ),
@@ -148,6 +111,86 @@ String _localizedMealCategory(BuildContext context, String category) {
   return category;
 }
 
+class _MealHeader extends StatelessWidget {
+  const _MealHeader({
+    required this.meal,
+    required this.price,
+    this.details = false,
+  });
+
+  final Meal meal;
+  final String price;
+  final bool details;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final category = _localizedMealCategory(context, meal.category);
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          meal.name,
+          style: details
+              ? theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                )
+              : theme.textTheme.titleMedium,
+        ),
+        if (category.isNotEmpty) ...[
+          SizedBox(height: details ? 4 : 2),
+          Text(
+            category,
+            style:
+                (details
+                        ? theme.textTheme.bodyMedium
+                        : theme.textTheme.bodySmall)
+                    ?.copyWith(color: colors.onSurfaceVariant),
+          ),
+        ],
+      ],
+    );
+    final badge = DecoratedBox(
+      decoration: ShapeDecoration(
+        color: colors.primaryContainer,
+        shape: const StadiumBorder(),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Text(
+          price,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: colors.onPrimaryContainer,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 200 * scale) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [title, const SizedBox(height: 8), badge],
+          );
+        }
+        return Row(
+          crossAxisAlignment: details
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
+          children: [
+            Expanded(child: title),
+            const SizedBox(width: 12),
+            badge,
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _MealDetailsSheet extends StatelessWidget {
   final Meal meal;
   final String price;
@@ -168,51 +211,7 @@ class _MealDetailsSheet extends StatelessWidget {
           shrinkWrap: true,
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        meal.name,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _localizedMealCategory(context, meal.category),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: colors.primaryContainer,
-                    shape: const StadiumBorder(),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    child: Text(
-                      price,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: colors.onPrimaryContainer,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            _MealHeader(meal: meal, price: price, details: true),
             const SizedBox(height: 20),
             DecoratedBox(
               decoration: BoxDecoration(

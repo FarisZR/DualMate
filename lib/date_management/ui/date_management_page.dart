@@ -436,7 +436,6 @@ class _DateManagementPageState extends State<DateManagementPage> {
                     isInExamWeek:
                         item.sectionKind == ImportantEventSectionKind.examWeek,
                     onTap: () => _showImportantEventDetailBottomSheet(
-                      context,
                       item.row!.event.event,
                     ),
                     resolvedTheme: theme,
@@ -544,10 +543,7 @@ class _DateManagementPageState extends State<DateManagementPage> {
     );
   }
 
-  void _showImportantEventDetailBottomSheet(
-    BuildContext context,
-    ImportantEvent event,
-  ) {
+  void _showImportantEventDetailBottomSheet(ImportantEvent event) {
     final sourceProvider = Provider.of<DateManagementViewModel>(
       context,
       listen: false,

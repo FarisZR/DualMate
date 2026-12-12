@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/native/widget/widget_helper.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
@@ -49,7 +48,6 @@ showScheduleUndoSnackBar(
   double? width,
   Duration duration = const Duration(seconds: 4),
 }) {
-  final theme = Theme.of(context);
   final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
   return messenger.showSnackBar(
     SnackBar(
@@ -60,9 +58,6 @@ showScheduleUndoSnackBar(
       content: Text(message),
       action: SnackBarAction(
         label: L.of(context).scheduleEntryDetailUndo,
-        textColor: theme.brightness == Brightness.dark
-            ? theme.colorScheme.onSurface
-            : ColorPalettes.main[700],
         onPressed: onUndo,
       ),
     ),
@@ -102,8 +97,9 @@ Future<bool> _setEntryHidden(
   ClassReminderController? reminderController,
   required bool hidden,
 }) async {
+  var changed = false;
   try {
-    if (!await sourceProvider.setModuleIncluded(entry, !hidden)) return false;
+    changed = await sourceProvider.setModuleIncluded(entry, !hidden);
   } catch (error, trace) {
     developer.log(
       'Failed to update module visibility',
@@ -112,9 +108,15 @@ Future<bool> _setEntryHidden(
       stackTrace: trace,
     );
     if (!hidden && context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(L.of(context).timetableSaveError)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(L.of(context).timetableSaveError)),
+      );
+    }
+  }
+  if (!changed) {
+    // Undo took ownership of the deferred reminder reconciliation.
+    if (!hidden) {
+      syncScheduleSideEffects(reminderController: reminderController, widgets: false);
     }
     return false;
   }

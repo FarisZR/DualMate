@@ -34,11 +34,11 @@ hidden until the selection changed.
   `primary` badge for today, a `primary` current-time indicator, and no
   past-time overlay or `< >` week arrows.
 - Switch Dualis Overview and Exams with an M3 Expressive connected button
-  group (`pager_view_switcher`) while preserving horizontal `TabBarView`
-  swiping.
-- Group related settings in connected rows. The color mode picker applies a
-  choice immediately. About keeps the version, privacy policy and licenses
-  together in a scrollable sheet.
+  group (`pager_view_switcher`). Use tonal buttons with 48dp touch targets
+  and keep horizontal `TabBarView` swiping.
+- Group related settings in connected rows. Keep the color mode sheet open
+  during a save and offer a retry in place if it fails. About keeps the
+  version, privacy policy and licenses together in a scrollable sheet.
 - Replace Canteen's stacked headers and prev/next buttons with a location/month
   `AppBar`, a horizontally scrollable day strip synced with the `PageView`,
   and three toggleable single-select `FilterChip`s (`No pork`, `Vegetarian`,
@@ -46,11 +46,17 @@ hidden until the selection changed.
   leading dietary emojis and move allergen chips into the detail sheet.
 - Keep the current canteen menu visible while it refreshes or after a refresh
   fails, use one transition for the first load, and keep the selected day
-  stable when an earlier week finishes loading.
-- Show onboarding steps in a scrolling area above a fixed action bar. Back
-  returns to the previous step. Dates uses direct filter controls, wraps long
-  DH-Mine event names, and shares the Schedule detail sheet's Hide + Undo
-  action (carrying `sourceIdentity` on `ImportantEvent`).
+  visible when an earlier week changes its index. Scale day chips with text
+  size. Share one header between meal cards and details so the price can
+  move below the title when space is tight.
+- Show onboarding steps in a scrolling area above a fixed action bar. Keep
+  a single list of visited steps for Back and saving. Block navigation while
+  Finish saves the selected branch.
+- Dates shares the Schedule detail sheet's Hide and Undo actions. Carry
+  `sourceIdentity` on `ImportantEvent` and use the page context so a failed
+  Undo can still show feedback after the original row disappears.
+- Keep reminder notices below the status bar. Expose one localized loading
+  status to screen readers across startup, Dualis, Dates and customization.
 - Modernize legacy dialogs (`ExactAlarmPermissionDialog`, `RateInStoreDialog`,
   `WidgetHelpDialog`, `HelpDialog`) with M3 `AlertDialog` icons and filled /
   tonal actions.

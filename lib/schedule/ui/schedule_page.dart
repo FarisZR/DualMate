@@ -252,59 +252,39 @@ class ClassReminderPauseAwareContent extends StatelessWidget {
       animation: controller,
       child: child,
       builder: (context, schedule) {
-        final remindersPaused = controller.remindersPaused;
-        final showMissedReminder =
-            !remindersPaused && controller.hasLikelyMissedReminder;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ClipRect(
-              child: AnimatedAlign(
+        final Widget? notice;
+        if (controller.remindersPaused) {
+          notice = ClassReminderPausedNotice(
+            onFixPermissions: controller.openReliablePermissionSettings,
+          );
+        } else if (controller.hasLikelyMissedReminder) {
+          notice = ClassReminderLikelyMissedNotice(
+            onOpenBatterySettings:
+                controller.openBatterySettingsForMissedReminder,
+            onDismiss: controller.dismissLikelyMissedReminder,
+          );
+        } else {
+          notice = null;
+        }
+        return SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AnimatedSize(
                 duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOutCubic,
                 alignment: Alignment.topCenter,
-                heightFactor: remindersPaused ? 1 : 0,
-                child: IgnorePointer(
-                  ignoring: !remindersPaused,
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 120),
-                    opacity: remindersPaused ? 1 : 0,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: ClassReminderPausedNotice(
-                        onFixPermissions:
-                            controller.openReliablePermissionSettings,
+                child: notice == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: notice,
                       ),
-                    ),
-                  ),
-                ),
               ),
-            ),
-            ClipRect(
-              child: AnimatedAlign(
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.topCenter,
-                heightFactor: showMissedReminder ? 1 : 0,
-                child: IgnorePointer(
-                  ignoring: !showMissedReminder,
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 120),
-                    opacity: showMissedReminder ? 1 : 0,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: ClassReminderLikelyMissedNotice(
-                        onOpenBatterySettings:
-                            controller.openBatterySettingsForMissedReminder,
-                        onDismiss: controller.dismissLikelyMissedReminder,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Expanded(child: schedule!),
-          ],
+              Expanded(child: schedule!),
+            ],
+          ),
         );
       },
     );

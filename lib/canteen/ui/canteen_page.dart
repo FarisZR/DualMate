@@ -136,39 +136,23 @@ class _CanteenDayStrip extends StatefulWidget {
 }
 
 class _CanteenDayStripState extends State<_CanteenDayStrip> {
-  static const double _itemWidth = 56;
   static const double _gap = 6;
-  static const double _stride = _itemWidth + _gap;
   static final Map<String, DateFormat> _weekdayFormats = <String, DateFormat>{};
 
   final ScrollController _scrollController = ScrollController();
-  DateTime? _lastScrolledDate;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.selectedDate.addListener(_scrollToSelected);
-  }
+  (DateTime, int, double, double)? _lastTarget;
 
   @override
   void dispose() {
-    widget.selectedDate.removeListener(_scrollToSelected);
     _scrollController.dispose();
     super.dispose();
   }
 
-  void _scrollToSelected() {
-    if (!mounted) return;
-    final model = Provider.of<CanteenViewModel>(context, listen: false);
-    _centerDay(widget.selectedDate.value, model.visibleContentDays);
-  }
-
-  void _centerDay(DateTime date, List<DateTime> days, {bool animate = true}) {
-    final index = days.indexWhere((d) => isAtSameDay(d, date));
-    if (index < 0 || !_scrollController.hasClients) return;
+  void _centerDay(int index, double width, {required bool animate}) {
+    if (!mounted || index < 0 || !_scrollController.hasClients) return;
     final pos = _scrollController.position;
     if (pos.maxScrollExtent <= 0) return;
-    final target = (index * _stride + 16 - (pos.viewportDimension - _itemWidth) / 2)
+    final target = (index * (width + _gap) + 16 - (pos.viewportDimension - width) / 2)
         .clamp(0.0, pos.maxScrollExtent);
     if ((pos.pixels - target).abs() < 4) return;
     if (animate && !MediaQuery.disableAnimationsOf(context)) {
@@ -196,20 +180,26 @@ class _CanteenDayStripState extends State<_CanteenDayStrip> {
       builder: (context, model, _) {
         if (model == null) return const SizedBox();
         final days = model.visibleContentDays;
-        if (days.isEmpty) return const SizedBox.shrink();
+        if (days.isEmpty) {
+          _lastTarget = null;
+          return const SizedBox.shrink();
+        }
+        final scale = math.max(1.0, MediaQuery.textScalerOf(context).scale(14) / 14);
+        final width = 56 * scale;
         return ValueListenableBuilder<DateTime>(
           valueListenable: widget.selectedDate,
           builder: (context, selected, _) {
-            if (_lastScrolledDate == null ||
-                !isAtSameDay(_lastScrolledDate!, selected)) {
-              final initial = _lastScrolledDate == null;
-              _lastScrolledDate = selected;
+            final index = days.indexOf(selected);
+            final target = (selected, index, width, MediaQuery.sizeOf(context).width);
+            if (_lastTarget != target) {
+              final animate = _lastTarget != null && _lastTarget!.$1 != selected;
+              _lastTarget = target;
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) _centerDay(selected, days, animate: !initial);
+                _centerDay(index, width, animate: animate);
               });
             }
             return SizedBox(
-              height: 62,
+              height: 40 * scale + 22,
               child: ListView.separated(
                 key: const ValueKey<String>('canteen_day_strip'),
                 controller: _scrollController,
@@ -232,7 +222,7 @@ class _CanteenDayStripState extends State<_CanteenDayStrip> {
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 180),
                       curve: Curves.easeOutCubic,
-                      width: _itemWidth,
+                      width: width,
                       decoration: BoxDecoration(
                         color: isSelected
                             ? colors.primaryContainer
