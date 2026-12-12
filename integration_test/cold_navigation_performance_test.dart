@@ -1116,14 +1116,15 @@ Future<void> _runCombinedJourney(
         'dualis_scroll_progression': dualisScroll.intermediateFramesRendered,
       };
 
+      final failures = evidence.where((item) => !item.finalStateReached);
       return _ScenarioEvidence(
-        finalStateReached: evidence.every((item) => item.finalStateReached),
+        finalStateReached: failures.isEmpty,
         intermediateFramesRendered: requiredProgressions.values.every(
           (progressed) => progressed,
         ),
-        finalStateDescription:
-            'Fast loaded interactions completed across Schedule, Canteen, '
-            'Dates, and Dualis',
+        finalStateDescription: failures.isEmpty
+            ? 'Fast loaded interactions completed across Schedule, Canteen, Dates, and Dualis'
+            : failures.map((item) => item.finalStateDescription).join(', '),
         animationChecks: requiredProgressions,
       );
     },
@@ -1494,6 +1495,8 @@ Future<_ScenarioEvidence> _flingScrollFirstDescendant(
   for (var index = 0; index < scrollable.evaluate().length; index++) {
     final candidateFinder = scrollable.at(index);
     final candidate = tester.state<ScrollableState>(candidateFinder);
+    // Dualis nests the vertical grades list inside a horizontal pager.
+    if (candidate.position.axis != Axis.vertical) continue;
     if (candidate.position.maxScrollExtent > candidate.position.pixels) {
       state = candidate;
       selectedScrollable = candidateFinder;

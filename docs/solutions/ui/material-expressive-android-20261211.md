@@ -72,3 +72,9 @@ hide/undo, and navigation coverage. Run `scripts/run_cold_navigation_perf_suite.
 on Android to exercise cold launches, section navigation and long lists. The
 harness targets the canteen page view (`canteen_page_view`) and Dualis switcher
 (`pager_view_switcher`) by key.
+
+For the separate combined journey, set `PERF_TARGETS=combined`. The Dualis
+grades list sits inside a horizontal pager, so check the vertical scroll
+position for the list fling and wait for the exam page to finish sliding
+into place after tapping its button. The combined report includes the failed
+steps if a gesture misses its target.
