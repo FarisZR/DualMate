@@ -18,24 +18,42 @@ hidden until the selection changed.
 
 - Generate light and dark color roles from the system accent on Android 12
   and newer (`com.fariszr.dualmate/theme` channel), falling back to DualMate
-  red on older versions. Keep the timetable background neutral so event colors
-  retain their contrast.
+  red on older versions. Use harmonized Material 3 surface containers, theme
+  `outlineVariant` dividers, native `AppBar` scroll-under fills, and the
+  modern progress indicator theme while keeping timetable event colors fixed
+  for contrast.
 - Replace the drawer with a bottom navigation bar on phones and a navigation
-  rail from 600dp. Back from another section returns to Schedule. Settings
-  opens its own route and leaves the active destination selected.
-- Show Dualis Overview and Exams as swipeable tabs.
+  rail from 600dp (with filled selected icons). Back from another section
+  returns to Schedule. Settings opens its own route and leaves the active
+  destination selected.
+- Schedule and Canteen own a single contextual `AppBar` (forwarding shared
+  actions via `MainBarScope`) to avoid stacked duplicate headers.
+- Redesign the weekly schedule on an edge-to-edge `surfaceContainerLow` canvas
+  with `8dp`-rounded `surfaceContainerLowest` hour cells separated by `2dp`
+  gaps, aligned flush with event blocks, centered day headers with a circular
+  `primary` badge for today, a `primary` current-time indicator, and no
+  past-time overlay or `< >` week arrows.
+- Switch Dualis Overview and Exams with an M3 Expressive connected button
+  group (`pager_view_switcher`) while preserving horizontal `TabBarView`
+  swiping.
 - Group related settings in connected rows. The color mode picker applies a
   choice immediately. About keeps the version, privacy policy and licenses
   together in a scrollable sheet.
-- Keep canteen filters outside the day pager. Changing a filter preserves the
-  selected day. Confirming a location still uses the existing location service.
+- Replace Canteen's stacked headers and prev/next buttons with a location/month
+  `AppBar`, a horizontally scrollable day strip synced with the `PageView`,
+  and three toggleable single-select `FilterChip`s (`No pork`, `Vegetarian`,
+  `Vegan`, no redundant `All` chip). Keep grouped `MealCard`s scannable with
+  leading dietary emojis and move allergen chips into the detail sheet.
 - Keep the current canteen menu visible while it refreshes or after a refresh
-  fails, and use one transition for the first load. Replace the "Go back"
-  button with a day menu and previous/next buttons. The timetable's week
-  header uses the same `PeriodButtons` pair.
+  fails, use one transition for the first load, and keep the selected day
+  stable when an earlier week finishes loading.
 - Show onboarding steps in a scrolling area above a fixed action bar. Back
-  returns to the previous step. Dates uses direct filter controls, and DH-Mine
-  dates are rows in which long names wrap.
+  returns to the previous step. Dates uses direct filter controls, wraps long
+  DH-Mine event names, and shares the Schedule detail sheet's Hide + Undo
+  action (carrying `sourceIdentity` on `ImportantEvent`).
+- Modernize legacy dialogs (`ExactAlarmPermissionDialog`, `RateInStoreDialog`,
+  `WidgetHelpDialog`, `HelpDialog`) with M3 `AlertDialog` icons and filled /
+  tonal actions.
 - Stack the two GPA values when space is limited. Show credit progress only
   when the total is known. Build result rows lazily and use the exam grade
   state for pending, passed and failed labels. Listen for both the selected
@@ -43,8 +61,8 @@ hidden until the selection changed.
 
 # Verification
 
-Run `flutter test` for English and German layout, selection, refresh, loading
-and navigation coverage. Run `scripts/run_cold_navigation_perf_suite.sh` on
-Android to exercise cold launches, section navigation and long lists. The
-harness targets the canteen page view by key because the filter row also
-scrolls horizontally.
+Run `flutter test` for English and German layout, selection, refresh, loading,
+hide/undo, and navigation coverage. Run `scripts/run_cold_navigation_perf_suite.sh`
+on Android to exercise cold launches, section navigation and long lists. The
+harness targets the canteen page view (`canteen_page_view`) and Dualis switcher
+(`pager_view_switcher`) by key.
