@@ -123,42 +123,50 @@ class _OverviewSummary extends StatelessWidget {
     final gained = grades.creditsGained;
     final total = grades.creditsTotal;
     final number = NumberFormat.decimalPattern(l.locale.toString()).format;
+    final totalGpaText = number(grades.gpaTotal);
+    final mainGpaText = number(grades.gpaMainModules);
+    final showMainGpa = grades.gpaMainModules > 0 && mainGpaText != totalGpaText;
     final totalGpa = _GpaMetric(
       label: l.dualisOverviewGpaTotalModules,
-      value: number(grades.gpaTotal),
+      value: totalGpaText,
       background: colors.primaryContainer,
       foreground: colors.onPrimaryContainer,
     );
-    final mainGpa = _GpaMetric(
-      label: l.dualisOverviewGpaMainModules,
-      value: number(grades.gpaMainModules),
-      background: colors.tertiaryContainer,
-      foreground: colors.onTertiaryContainer,
-    );
+    final mainGpa = showMainGpa
+        ? _GpaMetric(
+            label: l.dualisOverviewGpaMainModules,
+            value: mainGpaText,
+            background: colors.tertiaryContainer,
+            foreground: colors.onTertiaryContainer,
+          )
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth <
-                MediaQuery.textScalerOf(context).scale(300)) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [totalGpa, const SizedBox(height: 8), mainGpa],
+        if (mainGpa == null)
+          totalGpa
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth <
+                  MediaQuery.textScalerOf(context).scale(300)) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [totalGpa, const SizedBox(height: 8), mainGpa],
+                );
+              }
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: totalGpa),
+                    const SizedBox(width: 8),
+                    Expanded(child: mainGpa),
+                  ],
+                ),
               );
-            }
-            return IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: totalGpa),
-                  const SizedBox(width: 8),
-                  Expanded(child: mainGpa),
-                ],
-              ),
-            );
-          },
-        ),
+            },
+          ),
         const SizedBox(height: 8),
         DecoratedBox(
           decoration: BoxDecoration(

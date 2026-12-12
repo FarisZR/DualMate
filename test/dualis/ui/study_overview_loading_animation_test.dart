@@ -145,6 +145,32 @@ void main() {
     );
   });
 
+  testWidgets('hides main modules GPA card when equal to total GPA', (
+    tester,
+  ) async {
+    final dualisService = _BlockingDualisService();
+    final preferences = PreferencesProvider(
+      _FakePreferencesAccess(),
+      _FakeSecureStorageAccess(),
+    );
+    final viewModel = StudyGradesViewModel(
+      preferences,
+      dualisService,
+      ScheduleSourceProvider(preferences, true, TestTimetables()),
+    );
+    addTearDown(viewModel.dispose);
+
+    await tester.pumpWidget(_wrapWithApp(viewModel));
+    final load = viewModel.loadStudyGrades();
+    await tester.pump();
+    dualisService.completeStudyGrades(StudyGrades(1.7, 1.7, 210, 96));
+    expect(await load, isTrue);
+    await tester.pumpAndSettle();
+
+    expect(find.text('GPA total'), findsOneWidget);
+    expect(find.text('GPA main modules'), findsNothing);
+  });
+
   testWidgets('shows loading placeholder while semester modules are fetched', (
     tester,
   ) async {
