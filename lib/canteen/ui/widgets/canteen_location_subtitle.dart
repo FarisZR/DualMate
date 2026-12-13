@@ -15,9 +15,8 @@ class CanteenLocationSubtitle extends StatelessWidget {
       if (location.usesDhbwApp)
         Text(
           L.of(context).canteenPoweredByDhbwApp,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
     ];
 

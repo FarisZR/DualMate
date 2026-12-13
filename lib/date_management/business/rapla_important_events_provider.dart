@@ -58,10 +58,21 @@ class RaplaImportantEventsProvider {
   }
 
   static List<ScheduleEntry> filterImportantEntries(Schedule schedule) {
-    var filteredEntries = schedule.entries
-        .where((entry) => _isImportantEntry(entry))
+    final seen = <Object>{};
+    return schedule.entries
+        .where(
+          (entry) =>
+              _isImportantEntry(entry) &&
+              seen.add((
+                entry.sourceIdentity,
+                entry.title,
+                entry.type,
+                entry.start,
+                entry.end,
+                entry.professor,
+              )),
+        )
         .toList(growable: false);
-    return _dedupeEntries(filteredEntries);
   }
 
   static bool _isImportantEntry(ScheduleEntry entry) {
@@ -70,125 +81,70 @@ class RaplaImportantEventsProvider {
         entry.type == ScheduleEntryType.SpecialEvent;
   }
 
-  static List<ScheduleEntry> _dedupeEntries(List<ScheduleEntry> entries) {
-    var seenKeys = <String>{};
-    var result = <ScheduleEntry>[];
-
-    for (var entry in entries) {
-      var key =
-          '${entry.sourceIdentity}-${entry.title}-${entry.type}-${entry.start.toIso8601String()}-${entry.end.toIso8601String()}-${entry.professor}';
-      if (seenKeys.add(key)) {
-        result.add(entry);
-      }
-    }
-
-    return result;
-  }
-
+  /// Joins entries of one timetable, title and type that fall on consecutive
+  /// calendar days into a single event. Exams always stay separate.
   static List<ImportantEvent> mergeImportantEntries(
     List<ScheduleEntry> entries,
   ) {
-    if (entries.isEmpty) return [];
-
-    var grouped = <String, List<ScheduleEntry>>{};
-    for (var entry in entries) {
-      var key = '${entry.sourceIdentity}-${entry.title}-${entry.type}';
-      grouped.putIfAbsent(key, () => []).add(entry);
+    final groups = <Object, List<ScheduleEntry>>{};
+    for (final entry in entries) {
+      groups
+          .putIfAbsent((
+            entry.sourceIdentity,
+            entry.title,
+            entry.type,
+          ), () => [])
+          .add(entry);
     }
 
-    var mergedEntries = <ImportantEvent>[];
-    grouped.forEach((_, groupEntries) {
-      groupEntries.sort((a, b) {
-        var c = a.start.compareTo(b.start);
-        if (c != 0) return c;
-        c = a.end.compareTo(b.end);
-        if (c != 0) return c;
-        return a.professor.compareTo(b.professor);
-      });
-      if (groupEntries.first.type == ScheduleEntryType.Exam) {
-        for (var entry in groupEntries) {
-          mergedEntries.add(
-            ImportantEvent(
-              title: entry.title,
-              start: entry.start,
-              end: entry.end,
-              professor: entry.professor,
-              details: entry.details,
-              room: entry.room,
-              type: entry.type,
-              sourceIdentity: entry.sourceIdentity,
-            ),
-          );
-        }
-        return;
+    final merged = <ImportantEvent>[];
+    for (final group in groups.values) {
+      group.sort(_compareEntries);
+      if (group.first.type == ScheduleEntryType.Exam) {
+        merged.addAll(group.map((entry) => _toEvent(entry, entry.end)));
+        continue;
       }
 
-      var currentEnd = toStartOfDay(groupEntries.first.start);
-      var currentTitle = groupEntries.first.title;
-      var currentType = groupEntries.first.type;
-      var currentEventStart = groupEntries.first.start;
-      var currentEventEnd = groupEntries.first.end;
-      var currentProfessor = groupEntries.first.professor;
-      var currentDetails = groupEntries.first.details;
-      var currentRoom = groupEntries.first.room;
-      var currentSourceIdentity = groupEntries.first.sourceIdentity;
-
-      void flushCurrent() {
-        mergedEntries.add(
-          ImportantEvent(
-            title: currentTitle,
-            start: currentEventStart,
-            end: currentEventEnd,
-            professor: currentProfessor,
-            details: currentDetails,
-            room: currentRoom,
-            type: currentType,
-            sourceIdentity: currentSourceIdentity,
-          ),
-        );
-      }
-
-      for (var i = 1; i < groupEntries.length; i++) {
-        var entry = groupEntries[i];
-        var entryDate = toStartOfDay(entry.start);
-
-        if (_shouldMerge(entry, currentTitle, currentType, currentEnd)) {
-          currentEnd = entryDate;
-          if (entry.end.isAfter(currentEventEnd)) {
-            currentEventEnd = entry.end;
-          }
+      var first = group.first;
+      var end = first.end;
+      var lastDay = toStartOfDay(first.start);
+      for (final entry in group.skip(1)) {
+        final day = toStartOfDay(entry.start);
+        if (isAtSameDay(day, tomorrow(lastDay))) {
+          lastDay = day;
+          if (entry.end.isAfter(end)) end = entry.end;
           continue;
         }
-
-        flushCurrent();
-        currentTitle = entry.title;
-        currentType = entry.type;
-        currentEnd = entryDate;
-        currentEventStart = entry.start;
-        currentEventEnd = entry.end;
-        currentProfessor = entry.professor;
-        currentDetails = entry.details;
-        currentRoom = entry.room;
+        merged.add(_toEvent(first, end));
+        first = entry;
+        end = entry.end;
+        lastDay = day;
       }
+      merged.add(_toEvent(first, end));
+    }
 
-      flushCurrent();
-    });
-
-    return sortImportantEvents(mergedEntries);
+    return sortImportantEvents(merged);
   }
 
-  static bool _shouldMerge(
-    ScheduleEntry entry,
-    String currentTitle,
-    ScheduleEntryType currentType,
-    DateTime currentEnd,
-  ) {
-    if (entry.type != currentType) return false;
-    if (entry.title != currentTitle) return false;
-    if (entry.type == ScheduleEntryType.Exam) return false;
+  static int _compareEntries(ScheduleEntry a, ScheduleEntry b) {
+    var comparison = a.start.compareTo(b.start);
+    if (comparison != 0) return comparison;
+    comparison = a.end.compareTo(b.end);
+    if (comparison != 0) return comparison;
+    return a.professor.compareTo(b.professor);
+  }
 
-    var entryDate = toStartOfDay(entry.start);
-    return isAtSameDay(entryDate, addDays(currentEnd, 1));
+  static ImportantEvent _toEvent(ScheduleEntry entry, DateTime end) {
+    return ImportantEvent(
+      title: entry.title,
+      start: entry.start,
+      end: end,
+      professor: entry.professor,
+      details: entry.details,
+      room: entry.room,
+      type: entry.type,
+      sourceIdentity: entry.sourceIdentity,
+    );
   }
 
   List<ImportantEvent> _buildImportantEvents(Schedule schedule) {

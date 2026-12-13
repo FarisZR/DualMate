@@ -39,16 +39,14 @@ class CanteenDayRenderState {
   }
 
   CanteenDayRenderState copyWith({
-    List<Meal>? meals,
-    bool? hasWeekData,
     bool? isLoading,
     Object? error = _notSpecified,
     Object? lastUpdated = _notSpecified,
   }) {
     return CanteenDayRenderState(
       date: date,
-      meals: meals ?? this.meals,
-      hasWeekData: hasWeekData ?? this.hasWeekData,
+      meals: meals,
+      hasWeekData: hasWeekData,
       isLoading: isLoading ?? this.isLoading,
       error: identical(error, _notSpecified) ? this.error : error as String?,
       lastUpdated: identical(lastUpdated, _notSpecified)
@@ -84,7 +82,6 @@ const Object _notSpecified = Object();
 /// Immutable render snapshot for one loaded week.
 class CanteenWeekRenderState {
   final DateTime weekStart;
-  final List<DailyMenu> menus;
   final List<CanteenDayRenderState> days;
   final List<DateTime> contentDays;
   final bool isLoading;
@@ -94,14 +91,12 @@ class CanteenWeekRenderState {
 
   CanteenWeekRenderState({
     required this.weekStart,
-    required List<DailyMenu> menus,
     required List<CanteenDayRenderState> days,
     required List<DateTime> contentDays,
     required this.isLoading,
     required this.error,
     required this.lastUpdated,
-  }) : menus = List<DailyMenu>.unmodifiable(menus),
-       days = List<CanteenDayRenderState>.unmodifiable(days),
+  }) : days = List<CanteenDayRenderState>.unmodifiable(days),
        contentDays = List<DateTime>.unmodifiable(contentDays),
        _daysByDate = Map<DateTime, CanteenDayRenderState>.unmodifiable(
          <DateTime, CanteenDayRenderState>{
@@ -113,7 +108,7 @@ class CanteenWeekRenderState {
     DateTime weekStart, {
     bool isLoading = false,
   }) {
-    final normalizedWeekStart = toStartOfDay(toMonday(weekStart));
+    final normalizedWeekStart = toStartOfWeek(weekStart);
     final days = List<CanteenDayRenderState>.generate(5, (index) {
       return CanteenDayRenderState(
         date: addDays(normalizedWeekStart, index),
@@ -126,9 +121,6 @@ class CanteenWeekRenderState {
     }, growable: false);
     return CanteenWeekRenderState(
       weekStart: normalizedWeekStart,
-      menus: [
-        for (final day in days) DailyMenu(date: day.date, meals: day.meals),
-      ],
       days: days,
       contentDays: const <DateTime>[],
       isLoading: isLoading,
@@ -145,7 +137,7 @@ class CanteenWeekRenderState {
     String? error,
     DateTime? lastUpdated,
   }) {
-    final normalizedWeekStart = toStartOfDay(toMonday(weekStart));
+    final normalizedWeekStart = toStartOfWeek(weekStart);
     final sourceByDate = <DateTime, List<Meal>>{};
     for (final menu in sourceMenus) {
       final day = toStartOfDay(menu.date);
@@ -153,7 +145,6 @@ class CanteenWeekRenderState {
     }
 
     final days = <CanteenDayRenderState>[];
-    final menus = <DailyMenu>[];
     final contentDays = <DateTime>[];
     for (var index = 0; index < 5; index++) {
       final date = addDays(normalizedWeekStart, index);
@@ -172,13 +163,11 @@ class CanteenWeekRenderState {
         lastUpdated: lastUpdated,
       );
       days.add(day);
-      menus.add(DailyMenu(date: date, meals: meals));
       if (meals.isNotEmpty) contentDays.add(date);
     }
 
     return CanteenWeekRenderState(
       weekStart: normalizedWeekStart,
-      menus: menus,
       days: days,
       contentDays: contentDays,
       isLoading: isLoading,
@@ -192,21 +181,10 @@ class CanteenWeekRenderState {
   }
 
   CanteenWeekRenderState copyWith({
-    List<DailyMenu>? menus,
-    List<CanteenDayRenderState>? days,
-    List<DateTime>? contentDays,
     bool? isLoading,
     Object? error = _notSpecified,
     Object? lastUpdated = _notSpecified,
   }) {
-    assert(
-      (menus == null) == (days == null),
-      'menus and days must be supplied together so their entries correspond.',
-    );
-    assert(
-      menus == null || menus.length == days!.length,
-      'menus and days must contain corresponding entries.',
-    );
     final nextIsLoading = isLoading ?? this.isLoading;
     final nextError = identical(error, _notSpecified)
         ? this.error
@@ -215,25 +193,23 @@ class CanteenWeekRenderState {
         ? this.lastUpdated
         : lastUpdated as DateTime?;
     final nextDays =
-        days ??
-        (nextIsLoading == this.isLoading &&
-                nextError == this.error &&
-                nextLastUpdated == this.lastUpdated
-            ? this.days
-            : this.days
-                  .map(
-                    (day) => day.copyWith(
-                      isLoading: nextIsLoading,
-                      error: nextError,
-                      lastUpdated: nextLastUpdated,
-                    ),
-                  )
-                  .toList(growable: false));
+        nextIsLoading == this.isLoading &&
+            nextError == this.error &&
+            nextLastUpdated == this.lastUpdated
+        ? days
+        : days
+              .map(
+                (day) => day.copyWith(
+                  isLoading: nextIsLoading,
+                  error: nextError,
+                  lastUpdated: nextLastUpdated,
+                ),
+              )
+              .toList(growable: false);
     return CanteenWeekRenderState(
       weekStart: weekStart,
-      menus: menus ?? this.menus,
       days: nextDays,
-      contentDays: contentDays ?? this.contentDays,
+      contentDays: contentDays,
       isLoading: nextIsLoading,
       error: nextError,
       lastUpdated: nextLastUpdated,

@@ -1,7 +1,8 @@
+import 'package:dualmate/common/util/service_request_failed.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/common/util/http_cancellation.dart';
-import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/common/util/parsing_utils.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/rapla/rapla_response_parser.dart';
@@ -114,7 +115,7 @@ class RaplaScheduleSource extends ScheduleSource {
       );
     }
 
-    try {
+    return parseOrThrow(() {
       var schedule = responseParser.parseSchedule(
         response.body,
         requestedMonday: date,
@@ -127,11 +128,7 @@ class RaplaScheduleSource extends ScheduleSource {
       final isMonth =
           !body.contains('week_table') && body.contains('month_table');
       return (schedule, isMonth);
-    } on ParseException catch (_) {
-      rethrow;
-    } catch (exception, trace) {
-      throw ParseException.withInner(exception, trace);
-    }
+    });
   }
 
   ///
@@ -226,28 +223,4 @@ class RaplaScheduleSource extends ScheduleSource {
 
     return false;
   }
-}
-
-enum FailureReason { Success, RequestError, ParseError }
-
-class ScheduleOrFailure {
-  final FailureReason reason;
-  final Schedule? schedule;
-  final Object? exception;
-  final StackTrace? trace;
-
-  bool get success => reason == FailureReason.Success;
-
-  ScheduleOrFailure.success(this.schedule)
-    : reason = FailureReason.Success,
-      exception = null,
-      trace = null;
-
-  ScheduleOrFailure.failParseError(this.exception, this.trace)
-    : reason = FailureReason.ParseError,
-      schedule = null;
-
-  ScheduleOrFailure.failRequestError(this.exception, this.trace)
-    : reason = FailureReason.RequestError,
-      schedule = null;
 }

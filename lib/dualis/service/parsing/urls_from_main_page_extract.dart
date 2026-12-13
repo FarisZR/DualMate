@@ -1,5 +1,6 @@
 import 'package:dualmate/dualis/service/dualis_website_model.dart';
-import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/common/util/parsing_utils.dart';
+import 'package:dualmate/dualis/service/parsing/dualis_html_utils.dart';
 import 'package:html/parser.dart';
 
 class UrlsFromMainPageExtract {
@@ -8,12 +9,7 @@ class UrlsFromMainPageExtract {
     DualisUrls dualsUrls,
     String endpointUrl,
   ) {
-    try {
-      _parseMainPage(body, dualsUrls, endpointUrl);
-    } catch (e, trace) {
-      if (e.runtimeType is ParseException) rethrow;
-      throw ParseException.withInner(e, trace);
-    }
+    parseOrThrow(() => _parseMainPage(body, dualsUrls, endpointUrl));
   }
 
   void _parseMainPage(

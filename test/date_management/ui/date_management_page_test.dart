@@ -1,8 +1,6 @@
 import 'dart:async';
 
-import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
-import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/date_management/ui/widgets/date_detail_bottom_sheet.dart';
@@ -42,6 +40,8 @@ import '../../schedule/schedule_test_data.dart';
 
 import 'package:provider/provider.dart';
 
+import '../../support/in_memory_storage.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -79,8 +79,8 @@ void main() {
     'switching date sources updates the mounted tab without a restart',
     (tester) async {
       final preferences = PreferencesProvider(
-        _FakePreferencesAccess({}),
-        _FakeSecureStorageAccess(),
+        InMemoryPreferencesAccess({}),
+        InMemorySecureStorageAccess(),
       );
       final model = _buildViewModel(
         useDhMineForDates: false,
@@ -637,7 +637,7 @@ _TrackingDateManagementViewModel _buildViewModel({
   Future<List<ImportantEvent>>? nextPage,
   PreferencesProvider? preferences,
 }) {
-  final preferencesAccess = _FakePreferencesAccess({
+  final preferencesAccess = InMemoryPreferencesAccess({
     PreferencesProvider.UseDhMineForDates: useDhMineForDates,
     PreferencesProvider.RaplaUrlKey: raplaUrl,
     PreferencesProvider.LastViewedDateEntryDatabase: '',
@@ -645,7 +645,7 @@ _TrackingDateManagementViewModel _buildViewModel({
   });
   final preferencesProvider =
       preferences ??
-      PreferencesProvider(preferencesAccess, _FakeSecureStorageAccess());
+      PreferencesProvider(preferencesAccess, InMemorySecureStorageAccess());
 
   final dateEntryProvider = _FakeDateEntryProvider(dateEntries);
   final sources = _FakeScheduleSourceProvider(
@@ -731,36 +731,6 @@ List<ImportantEvent> _sampleEvents({String sourceIdentity = ''}) {
       type: ScheduleEntryType.PublicHoliday,
     ),
   ];
-}
-
-class _FakePreferencesAccess extends PreferencesAccess {
-  final Map<String, Object?> _store;
-
-  _FakePreferencesAccess(this._store);
-
-  @override
-  Future<void> set<T>(String key, T value) async {
-    _store[key] = value;
-  }
-
-  @override
-  Future<T?> get<T>(String key) async {
-    return _store[key] as T?;
-  }
-}
-
-class _FakeSecureStorageAccess extends SecureStorageAccess {
-  final Map<String, String?> _store = {};
-
-  @override
-  Future<void> set(String key, String value) async {
-    _store[key] = value;
-  }
-
-  @override
-  Future<String?> get(String key) async {
-    return _store[key];
-  }
 }
 
 class _FakeDateEntryProvider extends DateEntryProvider {

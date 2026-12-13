@@ -61,19 +61,13 @@ class _SwitchingSelectedScraper implements DualisScraper {
   ]) async => const <DualisModule>[];
 
   @override
-  Future<List<DualisExam>> loadModuleExams(
+  Future<List<Exam>> loadModuleExams(
     String moduleDetailsUrl, [
     CancellationToken? cancellationToken,
   ]) async {
     loadModuleExamsCalls += 1;
-    return <DualisExam>[
-      DualisExam(
-        'Klausur',
-        'Software Engineering',
-        ExamGrade.graded('1.7'),
-        '1',
-        'SoSe 2026',
-      ),
+    return <Exam>[
+      Exam('Klausur', ExamGrade.graded('1.7'), 'SoSe 2026'),
     ];
   }
 
@@ -150,12 +144,12 @@ class _RecordingOriginalScraper implements DualisScraper {
   ]) async => const <DualisModule>[];
 
   @override
-  Future<List<DualisExam>> loadModuleExams(
+  Future<List<Exam>> loadModuleExams(
     String moduleDetailsUrl, [
     CancellationToken? cancellationToken,
   ]) async {
     loadModuleExamsCalls += 1;
-    return const <DualisExam>[];
+    return const <Exam>[];
   }
 
   @override

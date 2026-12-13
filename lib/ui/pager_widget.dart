@@ -9,14 +9,8 @@ import 'package:kiwi/kiwi.dart';
 class PagerWidget extends StatefulWidget {
   final List<PageDefinition> pages;
   final String? pagesId;
-  final ValueNotifier<int?>? forcedPage;
 
-  const PagerWidget({
-    super.key,
-    required this.pages,
-    this.pagesId,
-    this.forcedPage,
-  });
+  const PagerWidget({super.key, required this.pages, this.pagesId});
 
   @override
   State<PagerWidget> createState() => _PagerWidgetState();
@@ -34,7 +28,6 @@ class _PagerWidgetState extends State<PagerWidget>
   @override
   void initState() {
     super.initState();
-    widget.forcedPage?.addListener(_handleForcedPage);
     unawaited(_restorePage());
   }
 
@@ -49,7 +42,6 @@ class _PagerWidgetState extends State<PagerWidget>
     if (_duration != null) _controller.dispose();
     _duration = duration;
     _createController();
-    _handleForcedPage();
   }
 
   void _createController() {
@@ -69,16 +61,10 @@ class _PagerWidgetState extends State<PagerWidget>
       _currentPage = _currentPage.clamp(0, widget.pages.length - 1);
       _createController();
     }
-    if (widget.forcedPage != oldWidget.forcedPage) {
-      oldWidget.forcedPage?.removeListener(_handleForcedPage);
-      widget.forcedPage?.addListener(_handleForcedPage);
-      _handleForcedPage();
-    }
   }
 
   @override
   void dispose() {
-    widget.forcedPage?.removeListener(_handleForcedPage);
     _controller.dispose();
     super.dispose();
   }
@@ -188,14 +174,6 @@ class _PagerWidgetState extends State<PagerWidget>
       return;
     _currentPage = page;
     _controller.index = page;
-  }
-
-  void _handleForcedPage() {
-    final page = widget.forcedPage?.value;
-    if (page == null || page < 0 || page >= widget.pages.length) return;
-    _hasSelection = true;
-    _controller.index = page;
-    widget.forcedPage?.value = null;
   }
 }
 

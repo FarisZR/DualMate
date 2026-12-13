@@ -1,109 +1,44 @@
 import 'dart:io';
 
-import 'package:dualmate/native/widget/android_widget_helper.dart';
+import 'package:dualmate/common/logging/crash_reporting.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
-///
-/// Flutter part of the native widgets. This class calls the native platform
-/// methods to enable/disable or update the widget
-///
 class WidgetHelper {
-  static WidgetHelper? _instance;
+  static const platform = MethodChannel('com.fariszr.dualmate/widget');
 
-  factory WidgetHelper() {
-    _instance ??= _createInstance();
-    return _instance!;
-  }
+  final bool _isAndroid;
 
-  static WidgetHelper _createInstance() {
-    if (Platform.isAndroid) {
-      return AndroidWidgetHelper();
+  WidgetHelper({bool? isAndroid}) : _isAndroid = isAndroid ?? Platform.isAndroid;
+
+  Future<void> requestWidgetRefresh() async {
+    if (!_isAndroid) return;
+    try {
+      await platform.invokeMethod('requestWidgetRefresh');
+    } on Exception catch (exception, trace) {
+      if (kDebugMode) {
+        debugPrint(
+          'WidgetHelper.requestWidgetRefresh failed: $exception\n$trace',
+        );
+      }
+      await reportException(exception, trace);
     }
-    return VoidWidgetHelper();
   }
 
-  ///
-  /// Updates the widgets. This may not be immediateley but an update is
-  /// scheduled and will happen soon.
-  ///
-  Future<void> requestWidgetRefresh() {
-    _instance ??= _createInstance();
-    return _instance!.requestWidgetRefresh();
+  Future<bool> canScheduleExactAlarms() async {
+    if (!_isAndroid) return true;
+    try {
+      return await platform.invokeMethod<bool>('canScheduleExactAlarms') ??
+          false;
+    } on Exception catch (_) {
+      return false;
+    }
   }
 
-  ///
-  /// Checks if widgets are supported by the device
-  ///
-  Future<bool> areWidgetsSupported() {
-    _instance ??= _createInstance();
-    return _instance!.areWidgetsSupported();
-  }
-
-  ///
-  /// Enables the widget. When the widget is in "enabled" state it will provide
-  /// its full functionality.
-  ///
-  Future<void> enableWidget() {
-    _instance ??= _createInstance();
-    return _instance!.enableWidget();
-  }
-
-  ///
-  /// Disables the widget. When the widget is in "disabled" state it will
-  /// only provide placeholder content or limited functionality.
-  ///
-  Future<void> disableWidget() {
-    _instance ??= _createInstance();
-    return _instance!.disableWidget();
-  }
-
-  ///
-  /// Checks if exact alarms can be scheduled on the device.
-  ///
-  Future<bool> canScheduleExactAlarms() {
-    _instance ??= _createInstance();
-    return _instance!.canScheduleExactAlarms();
-  }
-
-  ///
-  /// Requests the exact alarm permission on Android 12+.
-  ///
-  Future<void> requestExactAlarmPermission() {
-    _instance ??= _createInstance();
-    return _instance!.requestExactAlarmPermission();
-  }
-}
-
-///
-/// Implementation of the WidgetHelper which does nothing
-///
-class VoidWidgetHelper implements WidgetHelper {
-  @override
-  Future<void> disableWidget() {
-    return Future.value();
-  }
-
-  @override
-  Future<void> enableWidget() {
-    return Future.value();
-  }
-
-  @override
-  Future<void> requestWidgetRefresh() {
-    return Future.value();
-  }
-
-  @override
-  Future<bool> areWidgetsSupported() {
-    return Future.value(false);
-  }
-
-  @override
-  Future<bool> canScheduleExactAlarms() {
-    return Future.value(true);
-  }
-
-  @override
-  Future<void> requestExactAlarmPermission() {
-    return Future.value();
+  Future<void> requestExactAlarmPermission() async {
+    if (!_isAndroid) return;
+    try {
+      await platform.invokeMethod('requestExactAlarmPermission');
+    } on PlatformException catch (_) {}
   }
 }

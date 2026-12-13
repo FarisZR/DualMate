@@ -30,7 +30,7 @@ void main() {
       expect(before.meals.single.name, 'Pasta');
       provider.online = false;
       await model.loadWeek(day, forceRefresh: true);
-      expect(model.errorForWeek(day), isNotNull);
+      expect(model.dayContentStateFor(day).day.error, isNotNull);
       expect(model.visibleContentDays, [day]);
       expect(model.dayContentStateFor(day), before);
     },
@@ -72,14 +72,14 @@ void main() {
 
     model.primeVisibleWeek(day);
     await _settle(model, week);
-    expect(model.errorForWeek(week), isNotNull);
+    expect(model.dayContentStateFor(week).day.error, isNotNull);
 
     provider.online = true;
     model.primeVisibleWeek(day);
     await _settle(model, week);
 
-    expect(model.errorForWeek(week), isNull);
-    expect(model.weeklyMenusFor(week).expand((menu) => menu.meals), isNotEmpty);
+    expect(model.dayContentStateFor(week).day.error, isNull);
+    expect(model.contentDaysForWeek(week), isNotEmpty);
   });
   test('switching canteen reloads the week the page shows', () async {
     // On a Sunday the page shows Monday of the next week.
@@ -103,10 +103,7 @@ void main() {
     await _settle(model, shownWeek);
 
     expect(model.hasWeekData(shownWeek), isTrue);
-    expect(
-      model.weeklyMenusFor(shownWeek).expand((menu) => menu.meals),
-      isNotEmpty,
-    );
+    expect(model.contentDaysForWeek(shownWeek), isNotEmpty);
   });
 }
 
@@ -143,7 +140,7 @@ class _OfflineThenOnlineProvider extends CanteenProvider {
   ]) async {
     await gate?.future;
     if (!online) throw StateError('offline');
-    final day = toStartOfDay(toMonday(date));
+    final day = toStartOfWeek(date);
     return [
       DailyMenu(
         date: day,

@@ -4,8 +4,5 @@ class DailyMenu {
   final DateTime date;
   final List<Meal> meals;
 
-  DailyMenu({
-    required this.date,
-    required this.meals,
-  });
+  DailyMenu({required this.date, required this.meals});
 }

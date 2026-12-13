@@ -33,7 +33,7 @@ class BackgroundScheduleUpdate extends TaskCallback {
       return;
     }
 
-    var today = toDayOfWeek(toStartOfDay(DateTime.now()), DateTime.monday);
+    var today = toStartOfWeek(DateTime.now());
     var end = addDays(today, 14);
 
     var cancellationToken = CancellationToken();
@@ -51,40 +51,23 @@ class BackgroundScheduleUpdate extends TaskCallback {
               ? KiwiContainer().resolve<ClassReminderController>()
               : null);
       await controller?.queue.drain();
-    } on ScheduleQueryFailedException catch (e, trace) {
-      print("Background schedule update failed");
-      print(e.innerException.toString());
-      print(trace);
-      await AppDiagnostics.instance.reportCaughtException(
-        e,
-        trace,
-        message: 'Background schedule update failed',
-        tags: {'feature': 'schedule'},
-        contexts: {
-          'schedule_update': {
-            'origin': ScheduleRefreshOrigin.backgroundPeriodic.name,
-            'kind': 'query_failed',
-          },
-        },
-      );
-      print("Background schedule update status: failure");
-      print(
-        "Background schedule update next: retry in ${_updateInterval.inHours}h",
-      );
-      return;
     } catch (e, trace) {
-      print("Background schedule update unexpected failure");
-      print(e);
+      final queryFailed = e is ScheduleQueryFailedException;
+      final failure = queryFailed
+          ? 'Background schedule update failed'
+          : 'Background schedule update unexpected failure';
+      print(failure);
+      print(e is ScheduleQueryFailedException ? e.innerException : e);
       print(trace);
       await AppDiagnostics.instance.reportCaughtException(
         e,
         trace,
-        message: 'Background schedule update unexpected failure',
+        message: failure,
         tags: {'feature': 'schedule'},
         contexts: {
           'schedule_update': {
             'origin': ScheduleRefreshOrigin.backgroundPeriodic.name,
-            'kind': 'unexpected',
+            'kind': queryFailed ? 'query_failed' : 'unexpected',
           },
         },
       );
@@ -97,19 +80,6 @@ class BackgroundScheduleUpdate extends TaskCallback {
 
     try {
       await widgetHelper.requestWidgetRefresh();
-    } on Exception catch (e, trace) {
-      print("Background schedule widget refresh failed");
-      print(e);
-      print(trace);
-      await AppDiagnostics.instance.reportCaughtException(
-        e,
-        trace,
-        message: 'Background schedule widget refresh failed',
-        tags: {'feature': 'widgets'},
-        contexts: {
-          'widget_refresh': {'task': name},
-        },
-      );
     } catch (e, trace) {
       print("Background schedule widget refresh failed");
       print(e);

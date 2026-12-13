@@ -1,8 +1,6 @@
 import 'dart:async';
 
-import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
-import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/dualis/model/exam.dart';
@@ -23,6 +21,8 @@ import '../../schedule/schedule_test_data.dart';
 
 import 'package:property_change_notifier/property_change_notifier.dart';
 import 'package:provider/provider.dart';
+
+import '../../support/in_memory_storage.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -105,7 +105,6 @@ void main() {
               (index) => Exam(
                 index == 0 ? longExamName : 'Exam $index',
                 ExamGrade.graded('1,7'),
-                ExamState.Passed,
                 'SoSe 2026',
               ),
             ),
@@ -166,7 +165,7 @@ void main() {
       _ImmediateDualisService(
         semester: Semester('WS', [
           Module(
-            [Exam('Project', ExamGrade.passed(), ExamState.Failed, 'WS')],
+            [Exam('Project', ExamGrade.passed(), 'WS')],
             'a',
             'Systems',
             '5',
@@ -175,8 +174,8 @@ void main() {
           ),
           Module(
             [
-              Exam('Lab', ExamGrade.failed(), ExamState.Failed, 'WS'),
-              Exam('Report', ExamGrade.notGraded(), ExamState.Failed, 'WS'),
+              Exam('Lab', ExamGrade.failed(), 'WS'),
+              Exam('Report', ExamGrade.notGraded(), 'WS'),
             ],
             'b',
             'Architecture',
@@ -249,8 +248,8 @@ void main() {
 
 StudyGradesViewModel _buildViewModel(DualisService service) {
   final preferences = PreferencesProvider(
-    _MapPreferencesAccess(),
-    _MapSecureStorageAccess(),
+    InMemoryPreferencesAccess(),
+    InMemorySecureStorageAccess(),
   );
   return StudyGradesViewModel(
     preferences,
@@ -342,24 +341,4 @@ class _BlockingSemesterService extends _ImmediateDualisService {
   void complete(Semester semester) {
     _semesterCompleter.complete(semester);
   }
-}
-
-class _MapPreferencesAccess extends PreferencesAccess {
-  final Map<String, Object?> values = <String, Object?>{};
-
-  @override
-  Future<void> set<T>(String key, T value) async {
-    values[key] = value;
-  }
-
-  @override
-  Future<T?> get<T>(String key) async => values[key] as T?;
-}
-
-class _MapSecureStorageAccess extends SecureStorageAccess {
-  @override
-  Future<void> set(String key, String value) async {}
-
-  @override
-  Future<String?> get(String key) async => null;
 }

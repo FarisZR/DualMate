@@ -1,58 +1,54 @@
-import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
-import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/features/local_calendar_feature.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-void main() {
-  test(
-    'calendar sync preference is forced off when feature is disabled',
-    () async {
-      final preferencesAccess = _FakePreferencesAccess({
-        'isCalendarSyncEnabled': true,
-        'SelectedCalendarId': 'calendar-1',
-      });
-      final provider = PreferencesProvider(
-        preferencesAccess,
-        _FakeSecureStorageAccess(),
-      );
+import '../../support/in_memory_storage.dart';
 
-      expect(await provider.isCalendarSyncEnabled(), isFalse);
-      expect(await provider.getSelectedCalendar(), isNull);
+void main() {
+  late InMemoryPreferencesAccess preferencesAccess;
+  late PreferencesProvider provider;
+
+  setUp(() {
+    preferencesAccess = InMemoryPreferencesAccess({
+      'isCalendarSyncEnabled': true,
+      'SelectedCalendarId': 'calendar-1',
+    });
+    provider = PreferencesProvider(
+      preferencesAccess,
+      InMemorySecureStorageAccess(),
+    );
+  });
+
+  test(
+    'calendar sync preference follows the local calendar build flag',
+    () async {
+      expect(
+        await provider.isCalendarSyncEnabled(),
+        isLocalCalendarFeatureEnabled,
+      );
 
       await provider.setIsCalendarSyncEnabled(true);
+      expect(
+        preferencesAccess.values['isCalendarSyncEnabled'],
+        isLocalCalendarFeatureEnabled,
+      );
+
+      await provider.setIsCalendarSyncEnabled(false);
+      expect(await provider.isCalendarSyncEnabled(), isFalse);
+      expect(preferencesAccess.values['isCalendarSyncEnabled'], isFalse);
+    },
+  );
+
+  test(
+    'clearing the selected calendar stores an empty id in every build',
+    () async {
       await provider.setSelectedCalendar(null);
 
-      expect(
-        await preferencesAccess.get<bool>('isCalendarSyncEnabled'),
-        isFalse,
-      );
-      expect(await preferencesAccess.get<String>('SelectedCalendarId'), '');
+      expect(preferencesAccess.values['SelectedCalendarId'], '');
+      if (!isLocalCalendarFeatureEnabled) {
+        // The enabled build resolves the id against native calendars instead.
+        expect(await provider.getSelectedCalendar(), isNull);
+      }
     },
-    skip: isLocalCalendarFeatureEnabled
-        ? 'Only applies when local calendar support is compiled out.'
-        : false,
   );
-}
-
-class _FakePreferencesAccess extends PreferencesAccess {
-  final Map<String, Object?> _values;
-
-  _FakePreferencesAccess(this._values);
-
-  @override
-  Future<T?> get<T>(String key) async => _values[key] as T?;
-
-  @override
-  Future<void> set<T>(String key, T value) async {
-    _values[key] = value;
-  }
-}
-
-class _FakeSecureStorageAccess extends SecureStorageAccess {
-  @override
-  Future<String?> get(String key) async => null;
-
-  @override
-  Future<void> set(String key, String value) async {}
 }

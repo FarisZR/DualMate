@@ -3,12 +3,10 @@ import 'dart:async';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
-import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import '../../schedule_test_data.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
-import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/schedule/ui/viewmodels/weekly_schedule_view_model.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/weekly_schedule_page.dart';
 import 'package:flutter/material.dart';
@@ -23,7 +21,7 @@ void main() {
     'builds without transient exception before weekly initialization',
     (tester) async {
       final provider = _TrackingScheduleProvider(const <ScheduleEntry>[]);
-      final sourceProvider = _FakeScheduleSourceProvider();
+      final sourceProvider = FakeScheduleSourceProvider();
       final viewModel = WeeklyScheduleViewModel(
         provider,
         sourceProvider,
@@ -50,18 +48,19 @@ void main() {
       final provider = _TrackingScheduleProvider(<ScheduleEntry>[
         _entry(DateTime(2026, 2, 9), 'CACHED_ENTRY'),
       ]);
-      final sourceProvider = _FakeScheduleSourceProvider();
+      final sourceProvider = FakeScheduleSourceProvider();
       final viewModel = WeeklyScheduleViewModel(
         provider,
         sourceProvider,
         nowProvider: () => DateTime(2026, 2, 10, 10, 0),
       );
 
-      expect(viewModel.isInitializationComplete, isFalse);
+      expect(viewModel.weekSchedule, isNull);
+      expect(provider.cachedRequests, isEmpty);
+      expect(provider.updatedOrigins, isEmpty);
       await viewModel.initialize();
       await tester.pump();
 
-      expect(viewModel.isInitializationComplete, isTrue);
       expect(provider.cachedRequests, isNotEmpty);
       expect(viewModel.weekSchedule?.entries.single.title, 'CACHED_ENTRY');
       expect(provider.updatedOrigins, isEmpty);
@@ -82,7 +81,7 @@ void main() {
 
   testWidgets('pull to refresh reloads the visible week', (tester) async {
     final provider = _TrackingScheduleProvider(const <ScheduleEntry>[]);
-    final sourceProvider = _FakeScheduleSourceProvider();
+    final sourceProvider = FakeScheduleSourceProvider();
     final viewModel = WeeklyScheduleViewModel(
       provider,
       sourceProvider,
@@ -123,7 +122,7 @@ void main() {
         _entry(DateTime(2026, 2, 16), 'NEXT_MONDAY'),
       ];
       final provider = _TrackingScheduleProvider(entries);
-      final sourceProvider = _FakeScheduleSourceProvider();
+      final sourceProvider = FakeScheduleSourceProvider();
       final nowOnTuesday = DateTime(2026, 2, 10, 11, 0);
       final viewModel = WeeklyScheduleViewModel(
         provider,
@@ -182,7 +181,7 @@ void main() {
         _entry(DateTime(2026, 2, 10), keepTitle),
       ];
       final provider = _TrackingScheduleProvider(entries);
-      final sourceProvider = _FakeScheduleSourceProvider();
+      final sourceProvider = FakeScheduleSourceProvider();
       final viewModel = WeeklyScheduleViewModel(
         provider,
         sourceProvider,
@@ -203,7 +202,7 @@ void main() {
       expect(find.text(keepTitle), findsOneWidget);
 
       provider.setHiddenTitles({hiddenTitle});
-      sourceProvider.fireScheduleSourceChanged();
+      sourceProvider.emitSourceChanged();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
 
@@ -223,7 +222,7 @@ void main() {
     final provider = _QueuedBlockingTrackingScheduleProvider(
       const <ScheduleEntry>[],
     );
-    final sourceProvider = _FakeScheduleSourceProvider();
+    final sourceProvider = FakeScheduleSourceProvider();
     final viewModel = WeeklyScheduleViewModel(
       provider,
       sourceProvider,
@@ -275,7 +274,7 @@ void main() {
       final provider = _QueuedBlockingTrackingScheduleProvider(
         const <ScheduleEntry>[],
       );
-      final sourceProvider = _FakeScheduleSourceProvider();
+      final sourceProvider = FakeScheduleSourceProvider();
       final viewModel = WeeklyScheduleViewModel(
         provider,
         sourceProvider,
@@ -441,55 +440,4 @@ class _RangeRequest {
   final DateTime end;
 
   _RangeRequest(this.start, this.end);
-}
-
-class _FakeScheduleSourceProvider implements ScheduleSourceProvider {
-  final ScheduleSource _source = _FakeScheduleSource();
-  final List<OnDidChangeScheduleSource> _callbacks =
-      <OnDidChangeScheduleSource>[];
-
-  @override
-  ScheduleSource get currentScheduleSource => _source;
-
-  @override
-  bool didSetupCorrectly() => true;
-
-  @override
-  void addDidChangeScheduleSourceCallback(OnDidChangeScheduleSource callback) {
-    _callbacks.add(callback);
-  }
-
-  @override
-  void removeDidChangeScheduleSourceCallback(
-    OnDidChangeScheduleSource callback,
-  ) {
-    _callbacks.remove(callback);
-  }
-
-  void fireScheduleSourceChanged() {
-    for (final callback in List.of(_callbacks)) {
-      callback(_source, true);
-    }
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    throw UnsupportedError(
-      'Unexpected ScheduleSourceProvider call: $invocation',
-    );
-  }
-}
-
-class _FakeScheduleSource implements ScheduleSource {
-  @override
-  bool canQuery() => true;
-
-  @override
-  Future<ScheduleQueryResult> querySchedule(
-    DateTime from,
-    DateTime to, [
-    CancellationToken? cancellationToken,
-  ]) async {
-    return ScheduleQueryResult(Schedule(), const []);
-  }
 }

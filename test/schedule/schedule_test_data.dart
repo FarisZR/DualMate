@@ -1,4 +1,5 @@
 import 'package:dualmate/common/data/database_access.dart';
+import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
@@ -14,7 +15,9 @@ import 'package:dualmate/schedule/data/schedule_entry_entity.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_entity.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
 import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
+import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
+import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/model/schedule_query_information.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -160,4 +163,68 @@ class ScheduleTestStack {
       provider,
     );
   }
+}
+
+/// A schedule source that answers every query with an empty schedule.
+class EmptyScheduleSource implements ScheduleSource {
+  final bool _canQuery;
+
+  EmptyScheduleSource({bool canQuery = true}) : _canQuery = canQuery;
+
+  @override
+  bool canQuery() => _canQuery;
+
+  @override
+  Future<ScheduleQueryResult> querySchedule(
+    DateTime from,
+    DateTime to, [
+    CancellationToken? cancellationToken,
+  ]) async => ScheduleQueryResult(Schedule(), const []);
+}
+
+/// A configured source provider around one [ScheduleSource]; every other
+/// call is unexpected.
+class FakeScheduleSourceProvider implements ScheduleSourceProvider {
+  @override
+  final ScheduleSource currentScheduleSource;
+  @override
+  List<TimetableConfiguration> timetables;
+  bool valid;
+  final _callbacks = <OnDidChangeScheduleSource>[];
+
+  FakeScheduleSourceProvider({
+    ScheduleSource? source,
+    this.valid = true,
+    this.timetables = const [],
+  }) : currentScheduleSource = source ?? EmptyScheduleSource();
+
+  @override
+  ScheduleSourceType get currentScheduleSourceType => ScheduleSourceType.None;
+
+  @override
+  bool didSetupCorrectly() => valid;
+
+  @override
+  Future<bool> setupScheduleSource() async => valid;
+
+  @override
+  void addDidChangeScheduleSourceCallback(OnDidChangeScheduleSource callback) =>
+      _callbacks.add(callback);
+
+  @override
+  void removeDidChangeScheduleSourceCallback(
+    OnDidChangeScheduleSource callback,
+  ) => _callbacks.remove(callback);
+
+  void emitSourceChanged({bool valid = true}) {
+    this.valid = valid;
+    for (final callback in List.of(_callbacks)) {
+      callback(currentScheduleSource, valid);
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnsupportedError(
+    'Unexpected ScheduleSourceProvider call: $invocation',
+  );
 }

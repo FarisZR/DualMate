@@ -1,7 +1,6 @@
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
-import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -17,7 +16,7 @@ import '../schedule_test_data.dart';
 WeeklyScheduleViewModel weeklyModel(ScheduleProvider provider) =>
     WeeklyScheduleViewModel(
       provider,
-      _TestSources(),
+      FakeScheduleSourceProvider(),
       nowProvider: () => DateTime(2026, 12, 1, 10),
     );
 
@@ -46,40 +45,6 @@ Widget weeklyTestApp(
       home: const Scaffold(body: WeeklySchedulePage()),
     ),
   );
-}
-
-class _TestSources implements ScheduleSourceProvider {
-  final ScheduleSource _source = _FakeScheduleSource();
-
-  @override
-  ScheduleSource get currentScheduleSource => _source;
-
-  @override
-  bool didSetupCorrectly() => true;
-
-  @override
-  void addDidChangeScheduleSourceCallback(OnDidChangeScheduleSource callback) {}
-
-  @override
-  void removeDidChangeScheduleSourceCallback(
-    OnDidChangeScheduleSource callback,
-  ) {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnsupportedError('Unexpected call: $invocation');
-}
-
-class _FakeScheduleSource implements ScheduleSource {
-  @override
-  bool canQuery() => true;
-
-  @override
-  Future<ScheduleQueryResult> querySchedule(
-    DateTime from,
-    DateTime to, [
-    CancellationToken? cancellationToken,
-  ]) async => ScheduleQueryResult(Schedule(), const []);
 }
 
 ScheduleEntry classEntry(DateTime day, String title) => ScheduleEntry(

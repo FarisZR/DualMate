@@ -1,11 +1,10 @@
 import 'package:dualmate/common/util/string_utils.dart';
-import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/common/util/parsing_utils.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:html/dom.dart';
 import 'package:intl/intl.dart';
 
 class RaplaParsingUtils {
-  static const String WEEK_BLOCK_CLASS = "week_block";
   static const String TOOLTIP_CLASS = "tooltip";
   static const String INFOTABLE_CLASS = "infotable";
   static const String PERSON_CLASS = "person";
@@ -306,35 +305,5 @@ class RaplaParsingUtils {
         .toList();
 
     return concatStringList(metadata, ", ");
-  }
-
-  static String readYearOrThrow(Document document) {
-    // The only reliable way to read the year of this schedule is to parse the
-    // selected year in the date selector
-    var comboBoxes = document.getElementsByTagName("select");
-
-    String year = "";
-    for (var box in comboBoxes) {
-      if (box.attributes.containsKey("name") &&
-          box.attributes["name"] == "year") {
-        var entries = box.getElementsByTagName("option");
-
-        for (var entry in entries) {
-          if (entry.attributes.containsKey("selected") &&
-              entry.attributes["selected"] == "") {
-            year = entry.text;
-
-            break;
-          }
-        }
-
-        break;
-      }
-    }
-
-    if (year.isEmpty) {
-      throw ElementNotFoundParseException("year selector");
-    }
-    return year;
   }
 }

@@ -40,41 +40,35 @@ class StudyGradesViewModel extends BaseViewModel {
   StudyGrades? _studyGrades;
   bool get hasStudyGrades => _studyGrades != null;
   StudyGrades get studyGrades => _studyGrades ?? StudyGrades(0, 0, 0, 0);
-  final CancelableMutex _studyGradesCancellationToken = CancelableMutex();
 
   List<Module> _allModules = [];
   List<Module> get allModules => _allModules;
-  final CancelableMutex _allModulesCancellationToken = CancelableMutex();
 
   List<String> _semesterNames = [];
   List<String> get allSemesterNames => _semesterNames;
-  final CancelableMutex _semesterNamesCancellationToken = CancelableMutex();
 
   Semester _currentSemester = Semester("", []);
   Semester get currentSemester => _currentSemester;
-  final CancelableMutex _currentSemesterCancellationToken = CancelableMutex();
 
   String _currentSemesterName = "";
   String get currentSemesterName => _currentSemesterName;
 
-  String _currentLoadingSemesterName = "";
+  final _studyGradesLoad = _DualisLoad("studyGrades", "isLoadingStudyGrades");
+  final _allModulesLoad = _DualisLoad("allModules", "isLoadingAllModules");
+  final _semesterNamesLoad = _DualisLoad(
+    "semesterNames",
+    "isLoadingSemesterNames",
+  );
+  final _currentSemesterLoad = _DualisLoad(
+    "currentSemester",
+    "isLoadingCurrentSemester",
+  );
 
-  bool _isLoadingStudyGrades = false;
-  bool get isLoadingStudyGrades => _isLoadingStudyGrades;
+  bool get isLoadingStudyGrades => _studyGradesLoad.isLoading;
+  bool get isLoadingAllModules => _allModulesLoad.isLoading;
+  bool get isLoadingSemesterNames => _semesterNamesLoad.isLoading;
+  bool get isLoadingCurrentSemester => _currentSemesterLoad.isLoading;
 
-  bool _isLoadingAllModules = false;
-  bool get isLoadingAllModules => _isLoadingAllModules;
-
-  bool _isLoadingSemesterNames = false;
-  bool get isLoadingSemesterNames => _isLoadingSemesterNames;
-
-  bool _isLoadingCurrentSemester = false;
-  bool get isLoadingCurrentSemester => _isLoadingCurrentSemester;
-
-  int _studyGradesLoadEpoch = 0;
-  int _allModulesLoadEpoch = 0;
-  int _semesterNamesLoadEpoch = 0;
-  int _currentSemesterLoadEpoch = 0;
   bool _pageActivationInFlight = false;
   bool _refreshInFlight = false;
   bool _autoRestoreSuppressed = false;
@@ -175,209 +169,122 @@ class StudyGradesViewModel extends BaseViewModel {
   }
 
   Future<bool> loadStudyGrades() async {
-    final epoch = ++_studyGradesLoadEpoch;
-    _isLoadingStudyGrades = true;
-    notifyListeners("isLoadingStudyGrades");
-
-    await _studyGradesCancellationToken.acquireAndCancelOther();
-    if (epoch != _studyGradesLoadEpoch) {
-      _studyGradesCancellationToken.release();
-      return false;
-    }
-
-    var loaded = false;
-    try {
-      final loadedStudyGrades = await PerformanceTelemetry.instance.measureTask(
-        'dualis.results.parse',
-        args: {'sourceType': 'unknown'},
-        action: (task) async {
-          final grades = await _dualisService.queryStudyGrades(
-            _studyGradesCancellationToken.token,
-          );
-          task.setData('loadedEntryCount', 1);
-          return grades;
-        },
-      );
-      _applyDualisState(() {
-        _studyGrades = loadedStudyGrades;
-      });
-      loaded = true;
-    } on OperationCancelledException catch (_) {
-    } catch (error, stackTrace) {
-      if (shouldSuppressDiagnosticsException(error)) {
-        unawaited(
-          AppDiagnostics.instance.reportCaughtException(
-            error,
-            stackTrace,
-            message: 'Dualis study-grades refresh failed',
-            tags: const {'feature': 'dualis', 'operation': 'study_grades'},
-          ),
-        );
-      } else {
-        Error.throwWithStackTrace(error, stackTrace);
-      }
-    } finally {
-      _studyGradesCancellationToken.release();
-      if (epoch != _studyGradesLoadEpoch) {
-        return false;
-      }
-      _isLoadingStudyGrades = false;
-      notifyListeners("studyGrades");
-      notifyListeners("isLoadingStudyGrades");
-    }
-
-    return loaded;
+    final loaded = await _load(
+      _studyGradesLoad,
+      query: _dualisService.queryStudyGrades,
+      count: (_) => 1,
+      apply: (grades) => _studyGrades = grades,
+      reportExpectedFailures: true,
+    );
+    return loaded ?? false;
   }
 
   Future<void> loadAllModules() async {
-    final epoch = ++_allModulesLoadEpoch;
-    _isLoadingAllModules = true;
-    notifyListeners("isLoadingAllModules");
+    await _load(
+      _allModulesLoad,
+      query: _dualisService.queryAllModules,
+      count: (modules) => modules.length,
+      apply: (modules) => _allModules = modules,
+    );
+  }
 
-    await _allModulesCancellationToken.acquireAndCancelOther();
-    if (epoch != _allModulesLoadEpoch) {
-      _allModulesCancellationToken.release();
+  Future<void> loadSemester(String semesterName, {bool force = false}) async {
+    if (_currentSemesterName == semesterName &&
+        (!force || _currentSemesterLoad.isLoading)) {
       return;
     }
-
-    try {
-      final loadedModules = await PerformanceTelemetry.instance.measureTask(
-        'dualis.results.parse',
-        args: {'sourceType': 'unknown'},
-        action: (task) async {
-          final modules = await _dualisService.queryAllModules(
-            _allModulesCancellationToken.token,
-          );
-          task.setData('loadedEntryCount', modules.length);
-          return modules;
-        },
-      );
-      _applyDualisState(() {
-        _allModules = loadedModules;
-      });
-    } on OperationCancelledException catch (_) {
-    } finally {
-      _allModulesCancellationToken.release();
-      if (epoch != _allModulesLoadEpoch) {
-        return;
-      }
-      _isLoadingAllModules = false;
-      notifyListeners("allModules");
-      notifyListeners("isLoadingAllModules");
-    }
-  }
-
-  Future<void> loadSemester(String semesterName) async {
-    await loadSemesterByName(semesterName);
-  }
-
-  Future<void> loadSemesterByName(
-    String semesterName, {
-    bool force = false,
-  }) async {
-    if (!force && _currentSemesterName == semesterName) {
-      return Future.value();
-    }
-
-    if (_currentLoadingSemesterName == semesterName) return Future.value();
 
     await _preferencesProvider.setLastViewedSemester(semesterName);
 
-    final epoch = ++_currentSemesterLoadEpoch;
-    _currentLoadingSemesterName = semesterName;
     _currentSemesterName = semesterName;
-    _isLoadingCurrentSemester = true;
+    _currentSemesterLoad.isLoading = true;
     _currentSemester = Semester("", []);
     notifyListeners("currentSemesterName");
     notifyListeners("currentSemester");
-    notifyListeners("isLoadingCurrentSemester");
 
-    await _currentSemesterCancellationToken.acquireAndCancelOther();
-    if (epoch != _currentSemesterLoadEpoch) {
-      _currentSemesterCancellationToken.release();
-      return;
-    }
-
-    try {
-      final loadedSemester = await PerformanceTelemetry.instance.measureTask(
-        'dualis.results.parse',
-        args: {'sourceType': 'unknown'},
-        action: (task) async {
-          final semester = await _dualisService.querySemester(
-            semesterName,
-            _currentSemesterCancellationToken.token,
-          );
-          task.setData('loadedEntryCount', semester.modules.length);
-          return semester;
-        },
-      );
-      _applyDualisState(() {
-        _currentSemester = loadedSemester;
-      });
-    } on OperationCancelledException catch (_) {
-    } finally {
-      _currentSemesterCancellationToken.release();
-      if (epoch != _currentSemesterLoadEpoch) {
-        return;
-      }
-      _currentLoadingSemesterName = "";
-      _isLoadingCurrentSemester = false;
-      notifyListeners("currentSemester");
-      notifyListeners("isLoadingCurrentSemester");
-    }
+    await _load(
+      _currentSemesterLoad,
+      query: (token) => _dualisService.querySemester(semesterName, token),
+      count: (semester) => semester.modules.length,
+      apply: (semester) => _currentSemester = semester,
+    );
   }
 
-  Future<void> loadSemesterNames() async {
-    await loadSemesterNamesForCurrentSelection();
-  }
-
-  Future<void> loadSemesterNamesForCurrentSelection({
+  Future<void> loadSemesterNames({
     String? preferredSemesterName,
     bool forceCurrentSemesterReload = false,
   }) async {
-    final epoch = ++_semesterNamesLoadEpoch;
-    _isLoadingSemesterNames = true;
-    notifyListeners("isLoadingSemesterNames");
+    final loaded = await _load(
+      _semesterNamesLoad,
+      query: _dualisService.querySemesterNames,
+      count: (names) => names.length,
+      apply: (names) => _semesterNames = names,
+    );
 
-    await _semesterNamesCancellationToken.acquireAndCancelOther();
-    if (epoch != _semesterNamesLoadEpoch) {
-      _semesterNamesCancellationToken.release();
-      return;
-    }
-
-    try {
-      final loadedSemesterNames = await PerformanceTelemetry.instance
-          .measureTask(
-            'dualis.results.parse',
-            args: {'sourceType': 'unknown'},
-            action: (task) async {
-              final semesterNames = await _dualisService.querySemesterNames(
-                _semesterNamesCancellationToken.token,
-              );
-              task.setData('loadedEntryCount', semesterNames.length);
-              return semesterNames;
-            },
-          );
-      _applyDualisState(() {
-        _semesterNames = loadedSemesterNames;
-      });
-    } on OperationCancelledException catch (_) {
-    } finally {
-      _semesterNamesCancellationToken.release();
-      if (epoch != _semesterNamesLoadEpoch) {
-        return;
-      }
-      _isLoadingSemesterNames = false;
-      notifyListeners("semesterNames");
-      notifyListeners("isLoadingSemesterNames");
-    }
-
-    if (epoch == _semesterNamesLoadEpoch) {
+    if (loaded != null) {
       await _loadInitialSemester(
         preferredSemesterName: preferredSemesterName,
         force: forceCurrentSemesterReload,
       );
     }
+  }
+
+  /// Runs one load of [load], cancelling the previous one. Returns null when a
+  /// newer load superseded it, otherwise whether the result was applied.
+  Future<bool?> _load<T>(
+    _DualisLoad load, {
+    required Future<T> Function(CancellationToken token) query,
+    required int Function(T result) count,
+    required void Function(T result) apply,
+    bool reportExpectedFailures = false,
+  }) async {
+    final epoch = ++load.epoch;
+    load.isLoading = true;
+    notifyListeners(load.loadingProperty);
+
+    await load.mutex.acquireAndCancelOther();
+    if (epoch != load.epoch) {
+      load.mutex.release();
+      return null;
+    }
+
+    var loaded = false;
+    try {
+      final result = await PerformanceTelemetry.instance.measureTask(
+        'dualis.results.parse',
+        args: {'sourceType': 'unknown'},
+        action: (task) async {
+          final result = await query(load.mutex.token);
+          task.setData('loadedEntryCount', count(result));
+          return result;
+        },
+      );
+      _applyDualisState(() => apply(result));
+      loaded = true;
+    } on OperationCancelledException catch (_) {
+    } catch (error, stackTrace) {
+      if (!reportExpectedFailures ||
+          !shouldSuppressDiagnosticsException(error)) {
+        rethrow;
+      }
+      unawaited(
+        AppDiagnostics.instance.reportCaughtException(
+          error,
+          stackTrace,
+          message: 'Dualis study-grades refresh failed',
+          tags: const {'feature': 'dualis', 'operation': 'study_grades'},
+        ),
+      );
+    } finally {
+      load.mutex.release();
+      // A newer load owns the loading state, so this one ends silently.
+      if (epoch != load.epoch) return null;
+      load.isLoading = false;
+      notifyListeners(load.valueProperty);
+      notifyListeners(load.loadingProperty);
+    }
+
+    return loaded;
   }
 
   Future<void> refreshData({bool force = false}) async {
@@ -396,7 +303,7 @@ class StudyGradesViewModel extends BaseViewModel {
       await Future.wait<void>([
         studyGradesLoad.then<void>((_) {}),
         loadAllModules(),
-        loadSemesterNamesForCurrentSelection(
+        loadSemesterNames(
           preferredSemesterName: preferredSemesterName,
           forceCurrentSemesterReload: preferredSemesterName.isNotEmpty,
         ),
@@ -423,16 +330,16 @@ class StudyGradesViewModel extends BaseViewModel {
     var requestedSemester = preferredSemesterName ?? _currentSemesterName;
     if (requestedSemester.isNotEmpty &&
         _semesterNames.contains(requestedSemester)) {
-      await loadSemesterByName(requestedSemester, force: force);
+      await loadSemester(requestedSemester, force: force);
       return;
     }
 
     var lastViewedSemester = await _preferencesProvider.getLastViewedSemester();
 
     if (_semesterNames.contains(lastViewedSemester)) {
-      await loadSemesterByName(lastViewedSemester, force: force);
+      await loadSemester(lastViewedSemester, force: force);
     } else {
-      await loadSemesterByName(_semesterNames.first, force: force);
+      await loadSemester(_semesterNames.first, force: force);
     }
   }
 
@@ -441,10 +348,14 @@ class StudyGradesViewModel extends BaseViewModel {
     _loginState = LoginState.LoggingOut;
     notifyListeners("loginState");
 
-    _semesterNamesCancellationToken.cancel();
-    _currentSemesterCancellationToken.cancel();
-    _allModulesCancellationToken.cancel();
-    _studyGradesCancellationToken.cancel();
+    for (final load in [
+      _semesterNamesLoad,
+      _currentSemesterLoad,
+      _allModulesLoad,
+      _studyGradesLoad,
+    ]) {
+      load.mutex.cancel();
+    }
 
     await _dualisService.logout();
 
@@ -454,11 +365,10 @@ class StudyGradesViewModel extends BaseViewModel {
     _semesterNames = [];
     _currentSemester = Semester("", []);
     _currentSemesterName = "";
-    _currentLoadingSemesterName = "";
-    _isLoadingStudyGrades = false;
-    _isLoadingAllModules = false;
-    _isLoadingSemesterNames = false;
-    _isLoadingCurrentSemester = false;
+    _studyGradesLoad.isLoading = false;
+    _allModulesLoad.isLoading = false;
+    _semesterNamesLoad.isLoading = false;
+    _currentSemesterLoad.isLoading = false;
 
     notifyListeners();
   }
@@ -527,4 +437,14 @@ class StudyGradesViewModel extends BaseViewModel {
 
     return DateTime.now().difference(lastRefreshAt) >= _staleRefreshDuration;
   }
+}
+
+class _DualisLoad {
+  final String valueProperty;
+  final String loadingProperty;
+  final CancelableMutex mutex = CancelableMutex();
+  int epoch = 0;
+  bool isLoading = false;
+
+  _DualisLoad(this.valueProperty, this.loadingProperty);
 }

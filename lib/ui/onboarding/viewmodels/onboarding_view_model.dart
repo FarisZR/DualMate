@@ -1,22 +1,25 @@
-import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/logging/analytics.dart';
 import 'package:dualmate/common/ui/viewmodels/base_view_model.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
+import 'package:dualmate/ui/onboarding/viewmodels/schedule_url_view_model.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/select_source_view_model.dart';
 import 'package:dualmate/ui/onboarding/onboardin_step.dart';
 
 typedef OnboardingFinished = void Function();
 
 class OnboardingViewModel extends BaseViewModel {
-  final PreferencesProvider preferencesProvider;
   final ScheduleSourceProvider scheduleSourceProvider;
   final OnboardingFinished _onboardingFinished;
 
-  final Map<String, OnboardingStep> pages = {
+  late final Map<String, OnboardingStep> pages = {
     "selectSource": SelectSourceOnboardingStep(),
-    "rapla": RaplaOnboardingStep(),
-    "ical": IcalOnboardingStep(),
+    "rapla": ScheduleUrlOnboardingStep(
+      ScheduleUrlViewModel.rapla(scheduleSourceProvider),
+    ),
+    "ical": ScheduleUrlOnboardingStep(
+      ScheduleUrlViewModel.ical(scheduleSourceProvider),
+    ),
     "dualis": DualisCredentialsOnboardingStep(),
     "canteenLocation": SelectCanteenLocationOnboardingStep(),
   };
@@ -36,11 +39,7 @@ class OnboardingViewModel extends BaseViewModel {
   bool _didStepForward = true;
   bool get didStepForward => _didStepForward;
 
-  OnboardingViewModel(
-    this.preferencesProvider,
-    this.scheduleSourceProvider,
-    this._onboardingFinished,
-  ) {
+  OnboardingViewModel(this.scheduleSourceProvider, this._onboardingFinished) {
     for (var page in pages.values) {
       page.viewModel().addListener(() {
         notifyIfMounted("currentPageValid");

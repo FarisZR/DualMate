@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
-import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import '../../schedule_test_data.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
@@ -14,25 +13,32 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
-    'equivalent visible schedule results keep the same snapshot version',
+    'equivalent visible schedule results suppress duplicate weekSchedule notifications',
     () async {
       final provider = _EquivalentScheduleProvider(<ScheduleEntry>[
         _entry(DateTime(2026, 2, 9), 'CURRENT_WEEK'),
       ]);
       final viewModel = WeeklyScheduleViewModel(
         provider,
-        _FakeScheduleSourceProvider(),
+        FakeScheduleSourceProvider(),
         nowProvider: () => DateTime(2026, 2, 10, 10),
       );
       addTearDown(viewModel.dispose);
 
-      final weekStart = DateTime(2026, 2, 9);
-      final weekEnd = DateTime(2026, 2, 16);
-      await viewModel.updateSchedule(weekStart, weekEnd, force: true);
-
-      final initialSnapshot = viewModel.visibleScheduleSnapshot!;
       var notifications = 0;
       viewModel.addListener((_) => notifications += 1, const ['weekSchedule']);
+
+      final weekStart = DateTime(2026, 2, 9);
+      final weekEnd = DateTime(2026, 2, 16);
+      await viewModel.updateSchedule(
+        weekStart,
+        weekEnd,
+        force: true,
+        awaitRefresh: true,
+      );
+
+      expect(notifications, 1);
+      expect(viewModel.weekSchedule!.entries.single.title, 'CURRENT_WEEK');
 
       await viewModel.updateSchedule(
         weekStart,
@@ -41,15 +47,8 @@ void main() {
         awaitRefresh: true,
       );
 
-      expect(notifications, 0);
-      expect(
-        viewModel.visibleScheduleSnapshot!.version,
-        initialSnapshot.version,
-      );
-      expect(
-        viewModel.visibleScheduleSnapshot!.entries.single.title,
-        'CURRENT_WEEK',
-      );
+      expect(notifications, 1);
+      expect(viewModel.weekSchedule!.entries.single.title, 'CURRENT_WEEK');
     },
   );
 
@@ -59,7 +58,7 @@ void main() {
       final provider = _CacheThenUpdatedScheduleProvider();
       final viewModel = WeeklyScheduleViewModel(
         provider,
-        _FakeScheduleSourceProvider(),
+        FakeScheduleSourceProvider(),
         nowProvider: () => DateTime(2026, 2, 10, 10),
       );
       addTearDown(viewModel.dispose);
@@ -96,7 +95,7 @@ void main() {
       final provider = _CacheThenUpdatedScheduleProvider();
       final viewModel = WeeklyScheduleViewModel(
         provider,
-        _FakeScheduleSourceProvider(),
+        FakeScheduleSourceProvider(),
         nowProvider: () => DateTime(2026, 2, 10, 10),
       );
       addTearDown(viewModel.dispose);
@@ -127,7 +126,7 @@ void main() {
         _entry(DateTime(2026, 2, 9), 'CURRENT_WEEK'),
         _entry(DateTime(2026, 2, 16), 'NEXT_WEEK'),
       ]),
-      _FakeScheduleSourceProvider(),
+      FakeScheduleSourceProvider(),
       nowProvider: () => DateTime(2026, 2, 10, 10),
     );
     addTearDown(viewModel.dispose);
@@ -163,7 +162,7 @@ void main() {
           _entry(DateTime(2026, 2, 9), 'WEEK_A'),
           _entry(DateTime(2026, 2, 16), 'WEEK_B'),
         ]),
-        _FakeScheduleSourceProvider(),
+        FakeScheduleSourceProvider(),
         nowProvider: () => DateTime(2026, 2, 10, 10),
       );
       addTearDown(viewModel.dispose);
@@ -192,7 +191,7 @@ void main() {
             _entry(DateTime(2026, 2, 9), 'WEEK_A'),
             _entry(DateTime(2026, 2, 16), 'WEEK_B'),
           ]),
-          _FakeScheduleSourceProvider(),
+          FakeScheduleSourceProvider(),
           nowProvider: () => DateTime(2026, 2, 10, 10),
         );
 
@@ -227,7 +226,7 @@ void main() {
   test('openWeekContaining completes when cached week read fails', () async {
     final viewModel = WeeklyScheduleViewModel(
       _FailingCachedScheduleProvider(),
-      _FakeScheduleSourceProvider(),
+      FakeScheduleSourceProvider(),
       nowProvider: () => DateTime(2026, 2, 10, 10),
     );
     addTearDown(viewModel.dispose);
@@ -245,7 +244,7 @@ void main() {
         final provider = _FakeScheduleProvider(const <ScheduleEntry>[]);
         final viewModel = WeeklyScheduleViewModel(
           provider,
-          _FakeScheduleSourceProvider(),
+          FakeScheduleSourceProvider(),
           nowProvider: () => DateTime(2026, 2, 10, 10),
         );
 
@@ -270,7 +269,7 @@ void main() {
       final provider = _FakeScheduleProvider(const <ScheduleEntry>[]);
       final viewModel = WeeklyScheduleViewModel(
         provider,
-        _FakeScheduleSourceProvider(),
+        FakeScheduleSourceProvider(),
         nowProvider: () => DateTime(2026, 2, 10, 10),
       );
 
@@ -299,7 +298,7 @@ void main() {
       );
       final viewModel = WeeklyScheduleViewModel(
         provider,
-        _FakeScheduleSourceProvider(),
+        FakeScheduleSourceProvider(),
         nowProvider: () => DateTime(2026, 2, 16, 9),
       );
 
@@ -326,7 +325,7 @@ void main() {
         final provider = _FakeScheduleProvider(const <ScheduleEntry>[]);
         final viewModel = WeeklyScheduleViewModel(
           provider,
-          _FakeScheduleSourceProvider(),
+          FakeScheduleSourceProvider(),
           nowProvider: () => DateTime(2026, 2, 10, 10),
         );
 
@@ -360,7 +359,7 @@ void main() {
         final provider = _FailingFirstUpdateScheduleProvider();
         final viewModel = WeeklyScheduleViewModel(
           provider,
-          _FakeScheduleSourceProvider(),
+          FakeScheduleSourceProvider(),
           nowProvider: () => DateTime(2026, 2, 10, 10),
         );
 
@@ -392,7 +391,7 @@ void main() {
         var requestId = 1;
         final viewModel = WeeklyScheduleViewModel(
           provider,
-          _FakeScheduleSourceProvider(),
+          FakeScheduleSourceProvider(),
           nowProvider: () => DateTime(2026, 2, 10, 10),
         );
 
@@ -594,44 +593,5 @@ class _MetadataBlockingScheduleProvider extends _FakeScheduleProvider {
       return;
     }
     completer.complete(null);
-  }
-}
-
-class _FakeScheduleSourceProvider implements ScheduleSourceProvider {
-  final ScheduleSource _source = _FakeScheduleSource();
-
-  @override
-  ScheduleSource get currentScheduleSource => _source;
-
-  @override
-  bool didSetupCorrectly() => true;
-
-  @override
-  void addDidChangeScheduleSourceCallback(OnDidChangeScheduleSource callback) {}
-
-  @override
-  void removeDidChangeScheduleSourceCallback(
-    OnDidChangeScheduleSource callback,
-  ) {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    throw UnsupportedError(
-      'Unexpected ScheduleSourceProvider call: $invocation',
-    );
-  }
-}
-
-class _FakeScheduleSource implements ScheduleSource {
-  @override
-  bool canQuery() => true;
-
-  @override
-  Future<ScheduleQueryResult> querySchedule(
-    DateTime from,
-    DateTime to, [
-    CancellationToken? cancellationToken,
-  ]) async {
-    return ScheduleQueryResult(Schedule(), const []);
   }
 }

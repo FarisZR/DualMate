@@ -1,91 +1,11 @@
 package com.fariszr.dualmate.widget.canteen
 
-import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Bundle
-import android.os.Build
-import android.util.Log
-import android.view.View
-import android.widget.RemoteViews
-import com.fariszr.dualmate.MainActivity
 import com.fariszr.dualmate.R
-import com.fariszr.dualmate.widget.WidgetHelper
+import com.fariszr.dualmate.widget.MultiDayAppWidgetProvider
 
-class CanteenTodayWidget : AppWidgetProvider() {
-    override fun onAppWidgetOptionsChanged(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetId: Int,
-        newOptions: Bundle
-    ) {
-        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-        appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.canteen_entries_list_view)
-    }
-
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        for (appWidgetId in appWidgetIds) {
-            updateAppWidget(context, appWidgetManager, appWidgetId)
-        }
-    }
-
-    private fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
-        Log.d("CanteenTodayWidget", "Updating widget with id $appWidgetId")
-
-        val views = RemoteViews(context.packageName, R.layout.widget_canteen_today)
-
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            0,
-            Intent(context, MainActivity::class.java).apply {
-                action = "com.fariszr.dualmate.OPEN_CANTEEN"
-            },
-            pendingIntentFlags()
-        )
-
-        if (WidgetHelper(context).isWidgetEnabled()) {
-            views.setViewVisibility(R.id.layout_purchase, View.INVISIBLE)
-            views.setViewVisibility(R.id.canteen_entries_list_view, View.VISIBLE)
-
-            updateCanteenEntryList(context, views, appWidgetManager, appWidgetId, pendingIntent)
-            views.setViewVisibility(R.id.layout_empty_state, View.INVISIBLE)
-        } else {
-            views.setViewVisibility(R.id.layout_empty_state, View.INVISIBLE)
-            views.setViewVisibility(R.id.canteen_entries_list_view, View.INVISIBLE)
-            views.setViewVisibility(R.id.layout_purchase, View.VISIBLE)
-        }
-
-        appWidgetManager.updateAppWidget(appWidgetId, views)
-    }
-
-    private fun updateCanteenEntryList(
-        context: Context,
-        views: RemoteViews,
-        appWidgetManager: AppWidgetManager,
-        id: Int,
-        pendingIntent: PendingIntent
-    ) {
-        val intent = Intent(context, CanteenRemoteViewsService::class.java).apply {
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-            data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
-        }
-        views.setRemoteAdapter(R.id.canteen_entries_list_view, intent)
-        views.setPendingIntentTemplate(R.id.canteen_entries_list_view, pendingIntent)
-
-        appWidgetManager.notifyAppWidgetViewDataChanged(id, R.id.canteen_entries_list_view)
-    }
-
-
-    companion object {
-        private fun pendingIntentFlags(): Int {
-            var flags = PendingIntent.FLAG_UPDATE_CURRENT
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                flags = flags or PendingIntent.FLAG_MUTABLE
-            }
-            return flags
-        }
-    }
+class CanteenTodayWidget : MultiDayAppWidgetProvider() {
+    override val layoutResId = R.layout.widget_canteen_today
+    override val listViewId = R.id.canteen_entries_list_view
+    override val openAction = "com.fariszr.dualmate.OPEN_CANTEEN"
+    override val serviceClass = CanteenRemoteViewsService::class.java
 }

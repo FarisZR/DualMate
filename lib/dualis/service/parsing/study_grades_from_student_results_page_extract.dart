@@ -1,16 +1,12 @@
 import 'package:dualmate/dualis/model/study_grades.dart';
-import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/common/util/parsing_utils.dart';
+import 'package:dualmate/dualis/service/parsing/dualis_html_utils.dart';
 import 'package:html/dom.dart';
 import 'package:html/parser.dart';
 
 class StudyGradesFromStudentResultsPageExtract {
   StudyGrades extractStudyGradesFromStudentsResultsPage(String body) {
-    try {
-      return _extractStudyGradesFromStudentsResultsPage(body);
-    } catch (e, trace) {
-      if (e.runtimeType is ParseException) rethrow;
-      throw ParseException.withInner(e, trace);
-    }
+    return parseOrThrow(() => _extractStudyGradesFromStudentsResultsPage(body));
   }
 
   StudyGrades _extractStudyGradesFromStudentsResultsPage(String body) {

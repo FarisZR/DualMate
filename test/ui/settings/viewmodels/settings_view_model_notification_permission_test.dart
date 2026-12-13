@@ -1,12 +1,11 @@
 import 'package:dualmate/common/background/task_callback.dart';
-import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
-import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/ui/notification_api.dart';
 import 'package:dualmate/ui/settings/viewmodels/settings_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../canteen/test_canteen_location_service.dart';
+import '../../../support/in_memory_storage.dart';
 
 void main() {
   test('enabling next-day notifications requests runtime permission', () async {
@@ -124,7 +123,7 @@ class _FakePreferencesProvider extends PreferencesProvider {
   final Map<String, Object?> _values = <String, Object?>{};
 
   _FakePreferencesProvider()
-    : super(_FakePreferencesAccess(), _FakeSecureStorageAccess());
+    : super(InMemoryPreferencesAccess(), InMemorySecureStorageAccess());
 
   @override
   Future<T?> get<T>(String key) async {
@@ -178,32 +177,4 @@ class _FakePreferencesProvider extends PreferencesProvider {
 
   @override
   Future<String?> getSelectedCanteenLocationId() async => null;
-}
-
-class _FakePreferencesAccess extends PreferencesAccess {
-  final Map<String, Object?> _values = <String, Object?>{};
-
-  @override
-  Future<T?> get<T>(String key) async {
-    return _values[key] as T?;
-  }
-
-  @override
-  Future<void> set<T>(String key, T value) async {
-    _values[key] = value;
-  }
-}
-
-class _FakeSecureStorageAccess extends SecureStorageAccess {
-  final Map<String, String> _values = <String, String>{};
-
-  @override
-  Future<String?> get(String key) async {
-    return _values[key];
-  }
-
-  @override
-  Future<void> set(String key, String value) async {
-    _values[key] = value;
-  }
 }

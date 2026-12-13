@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/common/util/parsing_utils.dart';
 import 'package:dualmate/dualis/service/parsing/semesters_from_course_result_page_extract.dart';
 import 'package:flutter_test/flutter_test.dart';
 

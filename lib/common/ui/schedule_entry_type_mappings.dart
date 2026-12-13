@@ -1,10 +1,8 @@
-import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:flutter/material.dart';
 
 typedef ColorDelegate = Color Function(BuildContext context);
-typedef TextDelegate = String Function(BuildContext context);
 
 final Map<ScheduleEntryType, ColorDelegate> scheduleEntryTypeColorMapping = {
   ScheduleEntryType.PublicHoliday: colorScheduleEntryPublicHoliday,
@@ -15,26 +13,9 @@ final Map<ScheduleEntryType, ColorDelegate> scheduleEntryTypeColorMapping = {
   ScheduleEntryType.Unknown: colorScheduleEntryUnknown,
 };
 
-final Map<ScheduleEntryType, TextDelegate> scheduleEntryTypeTextMapping = {
-  ScheduleEntryType.PublicHoliday: (c) =>
-      L.of(c).scheduleEntryTypePublicHoliday,
-  ScheduleEntryType.Class: (c) => L.of(c).scheduleEntryTypeClass,
-  ScheduleEntryType.Exam: (c) => L.of(c).scheduleEntryTypeExam,
-  ScheduleEntryType.Online: (c) => L.of(c).scheduleEntryTypeOnline,
-  ScheduleEntryType.SpecialEvent: (c) => L.of(c).scheduleEntryTypeSpecialEvent,
-  ScheduleEntryType.Unknown: (c) => L.of(c).scheduleEntryTypeUnknown,
-};
-
 Color scheduleEntryTypeToColor(
   BuildContext context,
   ScheduleEntryType type,
 ) {
   return scheduleEntryTypeColorMapping[type]!(context);
-}
-
-String scheduleEntryTypeToReadableString(
-  BuildContext context,
-  ScheduleEntryType type,
-) {
-  return scheduleEntryTypeTextMapping[type]!(context);
 }

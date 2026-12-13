@@ -111,35 +111,14 @@ class DhbwAppCanteenSource {
     String site,
     CancellationToken token,
   ) async {
-    final requestCancellationToken = http.CancellationToken();
-    String? body;
-
-    try {
-      token.setCancellationCallback(requestCancellationToken.cancel);
-
-      body = await _loadSitePayloadResponse(
+    final body = await loadCanteenResponse(
+      token,
+      'DHBW.app canteen request failed',
+      (requestToken) => _loadSitePayloadResponse(
         Uri.https('api.dhbw.app', '/mensa/$site'),
-        requestCancellationToken,
-      );
-    } on http.OperationCanceledError catch (_) {
-      throw OperationCancelledException();
-    } on CanteenRequestFailed {
-      rethrow;
-    } catch (ex, trace) {
-      if (requestCancellationToken.isCanceled) {
-        throw OperationCancelledException();
-      }
-      throw CanteenRequestFailed('DHBW.app canteen request failed', ex, trace);
-    } finally {
-      token.setCancellationCallback(null);
-    }
-
-    if (body == null) {
-      if (requestCancellationToken.isCanceled) {
-        throw OperationCancelledException();
-      }
-      throw CanteenRequestFailed('DHBW.app canteen request failed');
-    }
+        requestToken,
+      ),
+    );
 
     return compute(
       _decodeDhbwAppSitePayload,

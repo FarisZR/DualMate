@@ -1,8 +1,8 @@
+import 'package:dualmate/common/util/service_request_failed.dart';
+
 import 'dart:async';
 
-import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
-import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/dualis/model/credentials.dart';
 import 'package:dualmate/dualis/model/module.dart';
@@ -13,10 +13,10 @@ import 'package:dualmate/dualis/ui/viewmodels/study_grades_view_model.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
-import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../schedule/schedule_test_data.dart';
+import '../../../support/in_memory_storage.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -99,7 +99,7 @@ void main() {
   );
 
   test(
-    'loadSemesterByName notifies loading cleanup after an unexpected failure',
+    'loadSemester notifies loading cleanup after an unexpected failure',
     () async {
       final service = _StudyGradesTestService(blockFirstModulesRequest: false)
         ..querySemesterError = StateError('semester parser regression');
@@ -120,7 +120,7 @@ void main() {
       ]);
 
       await expectLater(
-        viewModel.loadSemesterByName('SoSe2026'),
+        viewModel.loadSemester('SoSe2026'),
         throwsA(isA<StateError>()),
       );
 
@@ -129,33 +129,36 @@ void main() {
     },
   );
 
-  test('loadSemesterNamesForCurrentSelection notifies loading cleanup after an unexpected failure', () async {
-    final service = _StudyGradesTestService(blockFirstModulesRequest: false)
-      ..querySemesterNamesError = StateError('semester names regression');
-    final viewModel = StudyGradesViewModel(
-      _buildPreferences(),
-      service,
-      _noTimetables(),
-    );
-    addTearDown(viewModel.dispose);
-    final loadingStates = <bool>[];
-    var contentNotifications = 0;
-    viewModel.addListener(
-      (_) => loadingStates.add(viewModel.isLoadingSemesterNames),
-      const ['isLoadingSemesterNames'],
-    );
-    viewModel.addListener((_) => contentNotifications += 1, const [
-      'semesterNames',
-    ]);
+  test(
+    'loadSemesterNames notifies loading cleanup after an unexpected failure',
+    () async {
+      final service = _StudyGradesTestService(blockFirstModulesRequest: false)
+        ..querySemesterNamesError = StateError('semester names regression');
+      final viewModel = StudyGradesViewModel(
+        _buildPreferences(),
+        service,
+        _noTimetables(),
+      );
+      addTearDown(viewModel.dispose);
+      final loadingStates = <bool>[];
+      var contentNotifications = 0;
+      viewModel.addListener(
+        (_) => loadingStates.add(viewModel.isLoadingSemesterNames),
+        const ['isLoadingSemesterNames'],
+      );
+      viewModel.addListener((_) => contentNotifications += 1, const [
+        'semesterNames',
+      ]);
 
-    await expectLater(
-      viewModel.loadSemesterNamesForCurrentSelection(),
-      throwsA(isA<StateError>()),
-    );
+      await expectLater(
+        viewModel.loadSemesterNames(),
+        throwsA(isA<StateError>()),
+      );
 
-    expect(loadingStates, <bool>[true, false]);
-    expect(contentNotifications, 1);
-  });
+      expect(loadingStates, <bool>[true, false]);
+      expect(contentNotifications, 1);
+    },
+  );
 
   test('loadAllModules ignores stale cleanup notifications', () async {
     final service = _OverlappingLoadsService();
@@ -179,7 +182,7 @@ void main() {
     );
   });
 
-  test('loadSemesterByName ignores stale cleanup notifications', () async {
+  test('loadSemester ignores stale cleanup notifications', () async {
     final service = _OverlappingLoadsService();
     final viewModel = StudyGradesViewModel(
       _buildPreferences(),
@@ -191,8 +194,8 @@ void main() {
     await _expectStaleCleanupNotificationsIgnored(
       viewModel: viewModel,
       requests: service.semesterRequests,
-      startOlderLoad: () => viewModel.loadSemesterByName('Older'),
-      startNewerLoad: () => viewModel.loadSemesterByName('Newer'),
+      startOlderLoad: () => viewModel.loadSemester('Older'),
+      startNewerLoad: () => viewModel.loadSemester('Newer'),
       completeRequest: (index) => service.semesterRequests.complete(
         index,
         Semester(index == 0 ? 'Older' : 'Newer', const <Module>[]),
@@ -203,30 +206,27 @@ void main() {
     );
   });
 
-  test(
-    'loadSemesterNamesForCurrentSelection ignores stale cleanup notifications',
-    () async {
-      final service = _OverlappingLoadsService();
-      final viewModel = StudyGradesViewModel(
-        _buildPreferences(),
-        service,
-        _noTimetables(),
-      );
-      addTearDown(viewModel.dispose);
+  test('loadSemesterNames ignores stale cleanup notifications', () async {
+    final service = _OverlappingLoadsService();
+    final viewModel = StudyGradesViewModel(
+      _buildPreferences(),
+      service,
+      _noTimetables(),
+    );
+    addTearDown(viewModel.dispose);
 
-      await _expectStaleCleanupNotificationsIgnored(
-        viewModel: viewModel,
-        requests: service.semesterNamesRequests,
-        startOlderLoad: viewModel.loadSemesterNamesForCurrentSelection,
-        startNewerLoad: viewModel.loadSemesterNamesForCurrentSelection,
-        completeRequest: (index) =>
-            service.semesterNamesRequests.complete(index, const <String>[]),
-        contentProperty: 'semesterNames',
-        loadingProperty: 'isLoadingSemesterNames',
-        isLoading: () => viewModel.isLoadingSemesterNames,
-      );
-    },
-  );
+    await _expectStaleCleanupNotificationsIgnored(
+      viewModel: viewModel,
+      requests: service.semesterNamesRequests,
+      startOlderLoad: viewModel.loadSemesterNames,
+      startNewerLoad: viewModel.loadSemesterNames,
+      completeRequest: (index) =>
+          service.semesterNamesRequests.complete(index, const <String>[]),
+      contentProperty: 'semesterNames',
+      loadingProperty: 'isLoadingSemesterNames',
+      isLoading: () => viewModel.isLoadingSemesterNames,
+    );
+  });
 
   for (final usesDualisTimetable in [true, false]) {
     test('logging out of grades keeps credentials only for a Dualis timetable, '
@@ -519,8 +519,8 @@ ScheduleSourceProvider _noTimetables([
 
 PreferencesProvider _buildPreferences() {
   return PreferencesProvider(
-    _FakePreferencesAccess(),
-    _FakeSecureStorageAccess(),
+    InMemoryPreferencesAccess(),
+    InMemorySecureStorageAccess(),
   );
 }
 
@@ -789,32 +789,4 @@ class _ParallelRefreshService extends DualisService {
 
   @override
   void clearCache() {}
-}
-
-class _FakePreferencesAccess extends PreferencesAccess {
-  final Map<String, Object?> _store = <String, Object?>{};
-
-  @override
-  Future<void> set<T>(String key, T value) async {
-    _store[key] = value;
-  }
-
-  @override
-  Future<T?> get<T>(String key) async {
-    return _store[key] as T?;
-  }
-}
-
-class _FakeSecureStorageAccess extends SecureStorageAccess {
-  final Map<String, String?> _store = <String, String?>{};
-
-  @override
-  Future<void> set(String key, String value) async {
-    _store[key] = value;
-  }
-
-  @override
-  Future<String?> get(String key) async {
-    return _store[key];
-  }
 }

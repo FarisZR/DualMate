@@ -1,3 +1,4 @@
+import 'package:dualmate/dualis/model/exam.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/dualis/model/study_grades.dart';
 import 'package:dualmate/dualis/service/dualis_scraper.dart';
@@ -181,12 +182,12 @@ class _RecordingDualisScraper implements DualisScraper {
   }
 
   @override
-  Future<List<DualisExam>> loadModuleExams(
+  Future<List<Exam>> loadModuleExams(
     String moduleDetailsUrl, [
     CancellationToken? cancellationToken,
   ]) async {
     loadModuleExamsCalls += 1;
-    return const <DualisExam>[];
+    return const <Exam>[];
   }
 
   @override

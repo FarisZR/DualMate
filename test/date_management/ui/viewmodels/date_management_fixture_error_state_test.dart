@@ -1,7 +1,6 @@
+import 'package:dualmate/common/util/service_request_failed.dart';
 import 'package:dualmate/common/appstart/performance_fixture_mode.dart';
-import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
-import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/date_management/business/date_entry_provider.dart';
 import 'package:dualmate/date_management/business/rapla_important_events_provider.dart';
@@ -18,24 +17,24 @@ import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
-import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../schedule/schedule_test_data.dart';
+import '../../../support/in_memory_storage.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('prepare loads preferences without a remote date request', () async {
     final preferences = PreferencesProvider(
-      _FakePreferencesAccess({
+      InMemoryPreferencesAccess({
         PreferencesProvider.UseDhMineForDates: true,
         PreferencesProvider.RaplaUrlKey: '',
         PreferencesProvider.LastViewedDateEntryDatabase: '',
         PreferencesProvider.LastViewedDateEntryYear: DateTime.now().year
             .toString(),
       }),
-      _FakeSecureStorageAccess(),
+      InMemorySecureStorageAccess(),
     );
     final dateEntryProvider = _ThrowingDateEntryProvider();
     final viewModel = DateManagementViewModel(
@@ -62,14 +61,14 @@ void main() {
       }
 
       final preferences = PreferencesProvider(
-        _FakePreferencesAccess({
+        InMemoryPreferencesAccess({
           PreferencesProvider.UseDhMineForDates: true,
           PreferencesProvider.RaplaUrlKey: '',
           PreferencesProvider.LastViewedDateEntryDatabase: '',
           PreferencesProvider.LastViewedDateEntryYear: DateTime.now().year
               .toString(),
         }),
-        _FakeSecureStorageAccess(),
+        InMemorySecureStorageAccess(),
       );
 
       final dateEntryProvider = _ThrowingDateEntryProvider();
@@ -95,35 +94,6 @@ void main() {
       );
     },
   );
-}
-
-class _FakePreferencesAccess extends PreferencesAccess {
-  final Map<String, Object?> _store;
-  _FakePreferencesAccess(this._store);
-
-  @override
-  Future<void> set<T>(String key, T value) async {
-    _store[key] = value;
-  }
-
-  @override
-  Future<T?> get<T>(String key) async {
-    return _store[key] as T?;
-  }
-}
-
-class _FakeSecureStorageAccess extends SecureStorageAccess {
-  final Map<String, String?> _store = {};
-
-  @override
-  Future<void> set(String key, String value) async {
-    _store[key] = value;
-  }
-
-  @override
-  Future<String?> get(String key) async {
-    return _store[key];
-  }
 }
 
 class _ThrowingDateEntryProvider extends DateEntryProvider {

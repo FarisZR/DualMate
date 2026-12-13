@@ -29,6 +29,15 @@ void _debugScheduleError(String message, Object error, StackTrace trace) {
   }
 }
 
+Future<void> _reportScheduleError(
+  String message,
+  Object error,
+  StackTrace trace,
+) {
+  _debugScheduleError(message, error, trace);
+  return reportException(error, trace);
+}
+
 class WeeklyScheduleViewModel extends BaseViewModel {
   static const visibleWeekNoticeProperty = 'visibleWeekNotice';
   static const Duration _initialRefreshDelay = Duration(seconds: 8);
@@ -110,15 +119,11 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   Timer? _windowRefreshTimer;
 
   VisibleWeeklyScheduleSnapshot? _visibleScheduleSnapshot;
-  int _visibleScheduleVersion = 0;
   bool _isVisiblePaging = false;
   _QueuedVisibleScheduleResult? _queuedVisibleScheduleResult;
   int _visibleStateRequestId = 0;
 
   DateTime get now => _nowProvider();
-
-  VisibleWeeklyScheduleSnapshot? get visibleScheduleSnapshot =>
-      _visibleScheduleSnapshot;
 
   bool get visibleWeekNeedsInitialFetch {
     if (!_hasCurrentDateRange) {
@@ -145,11 +150,10 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   DateTime? _widgetLockExpiresAt;
   int _visibleUpdateRequestId = 0;
 
-  DateTime? lastRequestedStart;
-  DateTime? lastRequestedEnd;
+  DateTime? _lastRequestedStart;
+  DateTime? _lastRequestedEnd;
 
   bool _initialized = false;
-  bool _initializationComplete = false;
 
   WeeklyScheduleViewModel(
     this.scheduleProvider,
@@ -163,7 +167,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
   static DateTime _resolveInitialWeekStart(DateTime Function()? nowProvider) {
     final now = (nowProvider ?? DateTime.now)();
-    return toStartOfDay(toDayOfWeek(now, DateTime.monday));
+    return toStartOfWeek(now);
   }
 
   Future<void> prepareCachedSchedule() async {
@@ -171,7 +175,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     if (_hasUserSelectedWeek) return;
     final sourceGeneration = _scheduleSourceGeneration;
     final visibleStateRequestId = _visibleStateRequestId;
-    final start = toStartOfDay(toDayOfWeek(now, DateTime.monday));
+    final start = toStartOfWeek(now);
     final end = toNextWeek(start);
     currentDateStart = start;
     currentDateEnd = end;
@@ -200,22 +204,15 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     } catch (error, trace) {
       initializeFailed = true;
       notifyIfMounted("initializeFailed");
-      _debugScheduleError("Weekly schedule init failed", error, trace);
-      await reportException(error, trace);
-    } finally {
-      _initializationComplete = true;
+      await _reportScheduleError("Weekly schedule init failed", error, trace);
     }
   }
-
-  bool get isInitializationComplete => _initializationComplete;
 
   static WeeklyDisplayRange resolveWeeklyDisplayRange(
     DateTime referenceStart,
     Schedule? schedule,
   ) {
-    final weekStart = toStartOfDay(
-      toDayOfWeek(referenceStart, DateTime.monday),
-    );
+    final weekStart = toStartOfWeek(referenceStart);
     final weekEnd = toStartOfDay(toDayOfWeek(referenceStart, DateTime.friday));
 
     if (schedule == null) {
@@ -237,6 +234,17 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     return WeeklyDisplayRange(weekStart, displayEnd);
   }
 
+  /// Hours shown in the grid: 7 to 17, widened to fit every class.
+  static ({int start, int end}) resolveDisplayHours(Schedule schedule) {
+    var startHour = 7;
+    var lastEndHour = 16;
+    for (final entry in schedule.entries) {
+      startHour = min(startHour, entry.start.hour);
+      lastEndHour = max(lastEndHour, entry.end.hour);
+    }
+    return (start: startHour, end: lastEndHour + 1);
+  }
+
   Future<void> _initViewModel() async {
     final sourceGeneration = _scheduleSourceGeneration;
     await PerformanceTelemetry.instance.measureTask(
@@ -246,7 +254,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         // Initialization is deferred to idle time. If the student already
         // paged to another week, keep that week instead of snapping back.
         if (!_hasUserSelectedWeek) {
-          currentDateStart = toStartOfDay(toDayOfWeek(now, DateTime.monday));
+          currentDateStart = toStartOfWeek(now);
           currentDateEnd = toNextWeek(currentDateStart);
         }
         final start = currentDateStart;
@@ -271,8 +279,11 @@ class WeeklyScheduleViewModel extends BaseViewModel {
           if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
           initializeFailed = true;
           notifyIfMounted("initializeFailed");
-          _debugScheduleError("Weekly schedule init failed", error, trace);
-          await reportException(error, trace);
+          await _reportScheduleError(
+            "Weekly schedule init failed",
+            error,
+            trace,
+          );
           ensureUpdateNowTimerRunning();
           _ensureWindowRefreshTimer();
           task.setCoarseStatus('network_error');
@@ -333,8 +344,11 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         }
         await updateSchedule(currentDateStart, currentDateEnd);
       } catch (error, trace) {
-        _debugScheduleError("Weekly schedule refresh failed", error, trace);
-        await reportException(error, trace);
+        await _reportScheduleError(
+          "Weekly schedule refresh failed",
+          error,
+          trace,
+        );
       }
     });
   }
@@ -354,12 +368,11 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     try {
       await updateSchedule(start, end, force: true, applyToVisibleState: false);
     } catch (error, trace) {
-      _debugScheduleError(
+      await _reportScheduleError(
         "Weekly schedule widget refresh failed",
         error,
         trace,
       );
-      await reportException(error, trace);
     }
   }
 
@@ -399,12 +412,11 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       await updateSchedule(currentDateStart, currentDateEnd, force: true);
     } catch (error, trace) {
       if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
-      _debugScheduleError(
+      await _reportScheduleError(
         "Weekly schedule source refresh failed",
         error,
         trace,
       );
-      await reportException(error, trace);
     }
   }
 
@@ -450,32 +462,31 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
     final displayRange = resolveWeeklyDisplayRange(start, schedule);
     if (schedule != null) {
-      displayStartHour = min(7, schedule.getStartTime()?.hour ?? 7);
-      displayEndHour = max(17, (schedule.getEndTime()?.hour ?? 0) + 1);
+      final hours = resolveDisplayHours(schedule);
+      displayStartHour = hours.start;
+      displayEndHour = hours.end;
     }
 
     clippedDateStart = displayRange.start;
     clippedDateEnd = displayRange.end;
 
     final previousSnapshot = _visibleScheduleSnapshot;
-    final nextSnapshot = VisibleWeeklyScheduleSnapshot.fromSchedule(
-      version: _visibleScheduleVersion + 1,
+    final nextSnapshot = VisibleWeeklyScheduleSnapshot(
       weekStart: currentDateStart,
       weekEnd: currentDateEnd,
       displayStart: displayRange.start,
       displayEnd: displayRange.end,
       displayStartHour: displayStartHour,
       displayEndHour: displayEndHour,
-      schedule: weekSchedule,
+      entries: weekSchedule?.entries ?? const <ScheduleEntry>[],
     );
     final visibleSnapshotChanged =
         previousSnapshot == null ||
         !previousSnapshot.hasSameVisibleContent(nextSnapshot);
-    if (visibleSnapshotChanged) _visibleScheduleVersion++;
-    _visibleScheduleSnapshot = nextSnapshot.withVersion(
-      _visibleScheduleVersion,
-    );
-    if (visibleSnapshotChanged) notifyIfMounted("weekSchedule");
+    if (visibleSnapshotChanged) {
+      _visibleScheduleSnapshot = nextSnapshot;
+      notifyIfMounted("weekSchedule");
+    }
   }
 
   void _applyVisibleSchedule(
@@ -520,7 +531,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     DateTime date, {
     bool Function()? isCurrentRequest,
   }) async {
-    final weekStart = toStartOfDay(toDayOfWeek(date, DateTime.monday));
+    final weekStart = toStartOfWeek(date);
     final weekEnd = toNextWeek(weekStart);
     if (isCurrentRequest?.call() == false) return;
     _commitVisibleWeek(weekStart, weekEnd);
@@ -551,7 +562,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   }
 
   Future<void> openWeekContainingFromWidget(DateTime date) async {
-    final weekStart = toStartOfDay(toDayOfWeek(date, DateTime.monday));
+    final weekStart = toStartOfWeek(date);
     final weekEnd = toNextWeek(weekStart);
     _lockWidgetWeek(weekStart, weekEnd);
     _commitVisibleWeek(weekStart, weekEnd);
@@ -579,23 +590,11 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       },
       action: (_) async {
         try {
-          final memorySchedule = reload ? null : getCachedWeek(start, end);
-          final cachedSchedule = await PerformanceTelemetry.instance
-              .measureTask(
-                'schedule.cache.read',
-                args: {
-                  'isCacheHit': memorySchedule != null,
-                  'weekOffset': _weekOffsetFromCurrent(start),
-                  'sourceType': _coarseSourceType(),
-                },
-                action: (task) async {
-                  final schedule =
-                      memorySchedule ??
-                      await scheduleProvider.getCachedSchedule(start, end);
-                  task.setData('cachedEntryCount', schedule.entries.length);
-                  return schedule;
-                },
-              );
+          final cachedSchedule = await _readCachedWeek(
+            start,
+            end,
+            reload: reload,
+          );
           if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
           if (visibleStateRequestId != _visibleStateRequestId) return;
           if (isCurrentRequest != null && !isCurrentRequest()) return;
@@ -608,12 +607,38 @@ class WeeklyScheduleViewModel extends BaseViewModel {
             visibleStateRequestId: visibleStateRequestId,
           );
         } catch (error, trace) {
-          _debugScheduleError("Failed to open cached week", error, trace);
-          await reportException(error, trace);
+          await _reportScheduleError(
+            "Failed to open cached week",
+            error,
+            trace,
+          );
         }
       },
     );
     return visibleStateRequestId;
+  }
+
+  Future<Schedule> _readCachedWeek(
+    DateTime start,
+    DateTime end, {
+    bool reload = false,
+  }) {
+    final memorySchedule = reload ? null : getCachedWeek(start, end);
+    return PerformanceTelemetry.instance.measureTask(
+      'schedule.cache.read',
+      args: {
+        'isCacheHit': memorySchedule != null,
+        'weekOffset': _weekOffsetFromCurrent(start),
+        'sourceType': _coarseSourceType(),
+      },
+      action: (task) async {
+        final schedule =
+            memorySchedule ??
+            await scheduleProvider.getCachedSchedule(start, end);
+        task.setData('cachedEntryCount', schedule.entries.length);
+        return schedule;
+      },
+    );
   }
 
   Future updateSchedule(
@@ -635,8 +660,8 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       return;
     }
 
-    lastRequestedEnd = end;
-    lastRequestedStart = start;
+    _lastRequestedEnd = end;
+    _lastRequestedStart = start;
 
     final sourceGeneration = _scheduleSourceGeneration;
     final visibleStateRequestId = _visibleStateRequestId;
@@ -667,7 +692,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       return;
     }
 
-    if (lastRequestedStart != start || lastRequestedEnd != end) {
+    if (_lastRequestedStart != start || _lastRequestedEnd != end) {
       _updateMutex.release();
       return;
     }
@@ -736,22 +761,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
 
     var cancellationToken = _updateMutex.token;
 
-    final memorySchedule = getCachedWeek(start, end);
-    var cachedSchedule = await PerformanceTelemetry.instance.measureTask(
-      'schedule.cache.read',
-      args: {
-        'isCacheHit': memorySchedule != null,
-        'weekOffset': _weekOffsetFromCurrent(start),
-        'sourceType': _coarseSourceType(),
-      },
-      action: (cacheTask) async {
-        final schedule =
-            memorySchedule ??
-            await scheduleProvider.getCachedSchedule(start, end);
-        cacheTask.setData('cachedEntryCount', schedule.entries.length);
-        return schedule;
-      },
-    );
+    var cachedSchedule = await _readCachedWeek(start, end);
     cancellationToken.throwIfCancelled();
     if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return false;
     _window(start, end).schedule = cachedSchedule;
@@ -1399,21 +1409,13 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   }
 
   int _weekOffsetFromCurrent(DateTime weekStart) {
-    final currentWeekStart = toStartOfDay(toDayOfWeek(now, DateTime.monday));
+    final currentWeekStart = toStartOfWeek(now);
     return toStartOfDay(weekStart).difference(currentWeekStart).inDays ~/ 7;
   }
 
   String _coarseSourceType() {
     try {
-      switch (scheduleSourceProvider.currentScheduleSourceType) {
-        case ScheduleSourceType.Rapla:
-          return 'rapla';
-        case ScheduleSourceType.Ical:
-          return 'ical';
-        case ScheduleSourceType.Dualis:
-        case ScheduleSourceType.None:
-          return 'unknown';
-      }
+      return scheduleSourceProvider.currentScheduleSourceType.telemetryName;
     } catch (_) {
       return 'unknown';
     }

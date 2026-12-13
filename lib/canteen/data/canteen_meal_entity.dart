@@ -39,7 +39,6 @@ class CanteenMealEntity extends DatabaseEntity {
     }
 
     _meal = Meal(
-      id: map["id"],
       date: date,
       name: map["name"] ?? "",
       category: map["category"] ?? "",
@@ -52,7 +51,6 @@ class CanteenMealEntity extends DatabaseEntity {
   @override
   Map<String, dynamic> toMap() {
     return {
-      "id": _meal.id,
       "date": _meal.date.millisecondsSinceEpoch,
       "name": _meal.name,
       "category": _meal.category,

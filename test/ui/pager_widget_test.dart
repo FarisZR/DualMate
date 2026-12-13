@@ -1,10 +1,11 @@
 import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
-import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/ui/pager_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kiwi/kiwi.dart';
+
+import '../support/in_memory_storage.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -22,7 +23,7 @@ void main() {
   ) async {
     final preferencesAccess = _TrackingPreferencesAccess();
     KiwiContainer().registerInstance<PreferencesProvider>(
-      PreferencesProvider(preferencesAccess, _FakeSecureStorageAccess()),
+      PreferencesProvider(preferencesAccess, InMemorySecureStorageAccess()),
     );
 
     await tester.pumpWidget(
@@ -81,7 +82,7 @@ void main() {
       KiwiContainer().registerInstance<PreferencesProvider>(
         PreferencesProvider(
           _TrackingPreferencesAccess(),
-          _FakeSecureStorageAccess(),
+          InMemorySecureStorageAccess(),
         ),
       );
       await tester.pumpWidget(
@@ -115,7 +116,7 @@ void main() {
   ) async {
     final preferencesAccess = _TrackingPreferencesAccess();
     KiwiContainer().registerInstance<PreferencesProvider>(
-      PreferencesProvider(preferencesAccess, _FakeSecureStorageAccess()),
+      PreferencesProvider(preferencesAccess, InMemorySecureStorageAccess()),
     );
 
     await tester.pumpWidget(
@@ -151,7 +152,7 @@ void main() {
   ) async {
     final preferencesAccess = _TrackingPreferencesAccess();
     KiwiContainer().registerInstance<PreferencesProvider>(
-      PreferencesProvider(preferencesAccess, _FakeSecureStorageAccess()),
+      PreferencesProvider(preferencesAccess, InMemorySecureStorageAccess()),
     );
 
     await tester.pumpWidget(
@@ -195,12 +196,4 @@ class _TrackingPreferencesAccess extends PreferencesAccess {
 
   @override
   Future<T?> get<T>(String key) async => null;
-}
-
-class _FakeSecureStorageAccess extends SecureStorageAccess {
-  @override
-  Future<void> set(String key, String value) async {}
-
-  @override
-  Future<String?> get(String key) async => null;
 }

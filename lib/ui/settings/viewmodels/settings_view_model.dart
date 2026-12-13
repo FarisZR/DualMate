@@ -8,9 +8,6 @@ import 'package:dualmate/common/logging/perf_overlay_controller.dart';
 import 'package:dualmate/canteen/business/canteen_location_service.dart';
 import 'package:dualmate/canteen/model/canteen_location.dart';
 
-///
-/// The view model for the settings page.
-///
 class SettingsViewModel extends BaseViewModel {
   static const int DeveloperTapThreshold = 6;
 

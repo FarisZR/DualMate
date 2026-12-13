@@ -14,8 +14,20 @@ DateTime addDays(DateTime dateTime, int days) {
   return dateTime.copyWith(day: dateTime.day + days);
 }
 
-DateTime toMonday(DateTime dateTime) {
-  return addDays(dateTime, 1 - dateTime.weekday);
+/// Local midnight of the Monday that starts the week containing [dateTime].
+DateTime toStartOfWeek(DateTime dateTime) {
+  return DateTime(
+    dateTime.year,
+    dateTime.month,
+    dateTime.day - (dateTime.weekday - DateTime.monday),
+  );
+}
+
+/// `yyyy-MM-dd` of the calendar day, independent of the time of day.
+String calendarDayKey(DateTime dateTime) {
+  return '${dateTime.year.toString().padLeft(4, '0')}-'
+      '${dateTime.month.toString().padLeft(2, '0')}-'
+      '${dateTime.day.toString().padLeft(2, '0')}';
 }
 
 DateTime toPreviousWeek(DateTime dateTime) {
@@ -49,10 +61,6 @@ DateTime toNextMonth(DateTime dateTime) {
     dateTime.minute,
     dateTime.second,
   );
-}
-
-DateTime toTimeOfDay(DateTime dateTime, int hour, int minute) {
-  return DateTime(dateTime.year, dateTime.month, dateTime.day, hour, minute);
 }
 
 DateTime toTimeOfDayInFuture(DateTime dateTime, int hour, int minute) {

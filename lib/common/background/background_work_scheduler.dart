@@ -1,37 +1,50 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:dualmate/common/appstart/app_initializer.dart';
+import 'package:dualmate/common/appstart/performance_fixture_mode.dart';
 import 'package:dualmate/common/logging/app_diagnostics.dart';
 import 'package:dualmate/common/logging/sentry_configuration.dart';
 import 'package:dualmate/common/background/task_callback.dart';
+import 'package:dualmate/common/background/void_background_work_scheduler.dart';
 import 'package:dualmate/common/background/work_scheduler_service.dart';
 import 'package:flutter/widgets.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:workmanager/workmanager.dart';
 
-///
-/// Provides functionality to register tasks which will execute after a
-/// specified amount of time or at a specific time. Depending on the android
-/// version and device the tasks will be executed even if the app is closed.
-///
+/// Reliable background scheduling only works on Android.
+WorkSchedulerService createWorkScheduler() =>
+    Platform.isAndroid && !isPerformanceFixtureMode
+    ? BackgroundWorkScheduler()
+    : VoidBackgroundWorkScheduler();
+
+Future<void> runRegisteredTask(String name) async {
+  final container = KiwiContainer();
+  if (!container.isRegistered<TaskCallback>(name: name)) return;
+  await container.resolve<TaskCallback>(name).run();
+}
+
+/// Runs registered tasks through Android WorkManager, even while the app is
+/// closed. Scheduling a task again under the same id replaces the old one.
 class BackgroundWorkScheduler extends WorkSchedulerService {
   static Future<void>? _sentryInitFuture;
 
-  final Map<String, TaskCallback> _taskCallbacks = {};
   final Workmanager workmanager = Workmanager();
 
   BackgroundWorkScheduler() {
-    _setupBackgroundScheduling();
+    print("Initialize background scheduling");
+    unawaited(workmanager.initialize(callbackDispatcher));
   }
 
-  ///
-  /// Schedules a task after a specified amount of time. The id must be unique.
-  /// If you schedule two tasks with the same id, the first one will be canceled.
-  ///
   @override
-  Future<void> scheduleOneShotTaskIn(
-      Duration delay, String id, String name) async {
+  Future<void> scheduleOneShotTaskAt(
+    DateTime date,
+    String id,
+    String name,
+  ) async {
+    final delay = date.difference(DateTime.now());
     print(
       "Scheduling one shot task: $id. With a delay of ${delay.inMinutes} minutes.",
     );
@@ -44,34 +57,13 @@ class BackgroundWorkScheduler extends WorkSchedulerService {
     );
   }
 
-  ///
-  /// Schedules a task a specific point in time. The id must be unique.
-  /// If you schedule two tasks with the same id, the first one will be canceled.
-  /// The name determines the callback which will be called.
-  ///
-  @override
-  Future<void> scheduleOneShotTaskAt(
-    DateTime date,
-    String id,
-    String name,
-  ) async {
-    await scheduleOneShotTaskIn(date.difference(DateTime.now()), id, name);
-  }
-
-  ///
-  /// Cancels the task with the given id
-  ///
   @override
   Future<void> cancelTask(String id) async {
     await workmanager.cancelByUniqueName(id);
     print("Cancelled task $id");
   }
 
-  ///
-  /// Schedules one task which will be executed periodically. The first
-  /// execution will be after the specified delay.
-  /// The name determines the callback which will be called.
-  ///
+  /// The first run happens after [delay]; [id] also names the callback.
   @override
   Future<void> schedulePeriodic(
     Duration delay,
@@ -89,28 +81,13 @@ class BackgroundWorkScheduler extends WorkSchedulerService {
       existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
       initialDelay: delay,
       constraints: Constraints(
-        networkType:
-            needsNetwork ? NetworkType.connected : NetworkType.notRequired,
+        networkType: needsNetwork
+            ? NetworkType.connected
+            : NetworkType.notRequired,
       ),
     );
   }
 
-  ///
-  /// Registers a callback function for when a task was executed
-  ///
-  @override
-  void registerTask(TaskCallback task) {
-    _taskCallbacks[task.getName()] = task;
-  }
-
-  @override
-  Future<void> executeTask(String id) async {
-    await _taskCallbacks[id]?.run();
-  }
-
-  ///
-  /// Entry point for when a background task is executed
-  ///
   @pragma('vm:entry-point')
   static Future<bool> backgroundTaskMain(taskId, inputData) async {
     try {
@@ -118,11 +95,12 @@ class BackgroundWorkScheduler extends WorkSchedulerService {
 
       await _ensureSentryInitialized();
 
-      await initializeApp(true);
+      await initializeAppBackground(
+        true,
+        createWorkScheduler: createWorkScheduler,
+      );
 
-      WorkSchedulerService scheduler = KiwiContainer().resolve();
-
-      await scheduler.executeTask(taskId);
+      await runRegisteredTask(taskId);
     } catch (e, trace) {
       print("Background task failed:");
       print(e);
@@ -177,20 +155,14 @@ class BackgroundWorkScheduler extends WorkSchedulerService {
     }
   }
 
-  Future<void> _setupBackgroundScheduling() async {
-    print("Initialize background scheduling");
-
-    await workmanager.initialize(
-      callbackDispatcher,
-    );
-  }
-
   @override
   bool isSchedulingAvailable() {
     return true;
   }
 }
 
+/// WorkManager stores a handle to this function, so its name and library must
+/// stay stable for tasks scheduled by an earlier app version.
 @pragma('vm:entry-point')
 void callbackDispatcher() {
   WidgetsFlutterBinding.ensureInitialized();

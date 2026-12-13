@@ -4,6 +4,7 @@ import 'package:dualmate/schedule/business/schedule_source_identity.dart';
 import 'package:dualmate/common/logging/app_diagnostics.dart';
 import 'package:dualmate/common/logging/performance_telemetry.dart';
 import 'package:dualmate/common/ui/notification_api.dart';
+import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
@@ -114,9 +115,7 @@ class ClassReminderController extends ChangeNotifier {
     if (hasReminders && permissionsGranted) {
       await reconcileUpcoming(waitForCompletion: true);
     } else if (remindersPaused) {
-      for (final id in _knownSourceIdentities) {
-        await _pauseSource(id);
-      }
+      await _pauseKnownSources();
     }
     _initialized = true;
     notifyListeners();
@@ -167,9 +166,7 @@ class ClassReminderController extends ChangeNotifier {
     if (_permissionsGranted == false &&
         hasReminders &&
         (!wasKnown || previous != _permissionsGranted)) {
-      for (final id in _knownSourceIdentities) {
-        await _pauseSource(id);
-      }
+      await _pauseKnownSources();
     }
     if (scheduleWhenRestored &&
         !previous &&
@@ -213,33 +210,12 @@ class ClassReminderController extends ChangeNotifier {
   }
 
   ClassReminderRule? ruleFor(ScheduleEntry entry) {
-    final canonical = CanonicalClassName.fromTitle(entry.title);
-    final identity = _sourceProvider.identityForEntry(entry);
-    return _oneTimeRulesByOccurrence[_occurrenceRuleKey(
-          '$identity|$canonical',
-          entry.start,
-        )] ??
-        _recurringRulesByTitle['$identity|$canonical'];
-  }
-
-  bool hasReminderForTitle(String title) {
-    final canonical = CanonicalClassName.fromTitle(title);
-    return _rules.any((rule) => rule.canonicalTitle == canonical);
-  }
-
-  Future<void> removeRemindersForTitle(String title) async {
-    final canonical = CanonicalClassName.fromTitle(title);
-    final ruleIds = _rules
-        .where((rule) => rule.canonicalTitle == canonical)
-        .map((rule) => rule.id)
-        .toList(growable: false);
-    if (ruleIds.isEmpty) return;
-    await _repository.applyRuleChanges(
-      upserts: const [],
-      removedRuleIds: ruleIds,
+    final key = _ruleKey(
+      _sourceProvider.identityForEntry(entry),
+      CanonicalClassName.fromTitle(entry.title),
     );
-    await _reloadRules();
-    await reconcileUpcoming(waitForCompletion: false);
+    return _oneTimeRulesByOccurrence[_occurrenceRuleKey(key, entry.start)] ??
+        _recurringRulesByTitle[key];
   }
 
   Future<ReminderActivationResult> saveReminder({
@@ -255,22 +231,26 @@ class ClassReminderController extends ChangeNotifier {
       return ReminderActivationResult.permissionsRequired;
 
     final canonical = CanonicalClassName.fromTitle(entry.title);
-    final obsoleteRuleIds = _applicableRuleIds(entry, canonical: canonical);
+    final sourceIdentity = _sourceProvider.identityForEntry(entry);
+    final oneTime = scope == ClassReminderScope.oneTime;
+    final obsoleteRuleIds = _applicableRuleIds(
+      entry,
+      canonical: canonical,
+      sourceIdentity: sourceIdentity,
+    );
     final rule = ClassReminderRule(
       id: ClassReminderIdentity.ruleId(
         scope: scope,
         canonicalTitle: canonical,
-        sourceIdentity: _sourceProvider.identityForEntry(entry),
-        occurrenceStart: scope == ClassReminderScope.oneTime
-            ? entry.start
-            : null,
+        sourceIdentity: sourceIdentity,
+        occurrenceStart: oneTime ? entry.start : null,
       ),
       scope: scope,
       canonicalTitle: canonical,
       offset: offset,
-      sourceIdentity: _sourceProvider.identityForEntry(entry),
-      occurrenceStart: scope == ClassReminderScope.oneTime ? entry.start : null,
-      occurrenceEnd: scope == ClassReminderScope.oneTime ? entry.end : null,
+      sourceIdentity: sourceIdentity,
+      occurrenceStart: oneTime ? entry.start : null,
+      occurrenceEnd: oneTime ? entry.end : null,
     );
     await _repository.applyRuleChanges(
       upserts: [rule],
@@ -285,6 +265,7 @@ class ClassReminderController extends ChangeNotifier {
     final ruleIds = _applicableRuleIds(
       entry,
       canonical: CanonicalClassName.fromTitle(entry.title),
+      sourceIdentity: _sourceProvider.identityForEntry(entry),
     );
     await _repository.applyRuleChanges(
       upserts: const [],
@@ -373,8 +354,8 @@ class ClassReminderController extends ChangeNotifier {
     await PerformanceTelemetry.instance.measureTask(
       'schedule.reminders.reconcile',
       args: {
-        'windowStart': _dateOnly(request.start),
-        'windowEnd': _dateOnly(request.end),
+        'windowStart': calendarDayKey(request.start),
+        'windowEnd': calendarDayKey(request.end),
         'queueWaitMs': queueWait.inMilliseconds,
         'coalescedRequestCount': request.coalescedRequestCount,
       },
@@ -406,11 +387,12 @@ class ClassReminderController extends ChangeNotifier {
   List<String> _applicableRuleIds(
     ScheduleEntry entry, {
     required String canonical,
+    required String sourceIdentity,
   }) {
     final applicable = _rules.where(
       (rule) =>
           rule.canonicalTitle == canonical &&
-          rule.sourceIdentity == _sourceProvider.identityForEntry(entry) &&
+          rule.sourceIdentity == sourceIdentity &&
           (rule.scope == ClassReminderScope.recurring ||
               rule.occurrenceStart == entry.start),
     );
@@ -452,21 +434,24 @@ class ClassReminderController extends ChangeNotifier {
     _recurringRulesByTitle = {
       for (final rule in _rules)
         if (rule.scope == ClassReminderScope.recurring)
-          '${rule.sourceIdentity}|${rule.canonicalTitle}': rule,
+          _ruleKey(rule.sourceIdentity, rule.canonicalTitle): rule,
     };
     _oneTimeRulesByOccurrence = {
       for (final rule in _rules)
         if (rule.scope == ClassReminderScope.oneTime &&
             rule.occurrenceStart != null)
           _occurrenceRuleKey(
-            '${rule.sourceIdentity}|${rule.canonicalTitle}',
+            _ruleKey(rule.sourceIdentity, rule.canonicalTitle),
             rule.occurrenceStart!,
           ): rule,
     };
   }
 
-  String _occurrenceRuleKey(String canonicalTitle, DateTime start) =>
-      '$canonicalTitle|${start.toUtc().millisecondsSinceEpoch}';
+  String _ruleKey(String sourceIdentity, String canonicalTitle) =>
+      '$sourceIdentity|$canonicalTitle';
+
+  String _occurrenceRuleKey(String ruleKey, DateTime start) =>
+      '$ruleKey|${start.toUtc().millisecondsSinceEpoch}';
 
   bool _sameRules(
     List<ClassReminderRule> previous,
@@ -487,6 +472,12 @@ class ClassReminderController extends ChangeNotifier {
       }
     }
     return true;
+  }
+
+  Future<void> _pauseKnownSources() async {
+    for (final id in _knownSourceIdentities) {
+      await _pauseSource(id);
+    }
   }
 
   Future<void> _pauseSource(String sourceIdentity) async {
@@ -566,9 +557,6 @@ class ClassReminderController extends ChangeNotifier {
       tags: {'feature': 'class_reminders'},
     );
   }
-
-  String _dateOnly(DateTime value) =>
-      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
   @override
   void dispose() {

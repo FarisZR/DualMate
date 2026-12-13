@@ -14,21 +14,12 @@ class ScheduleUpdateRequestGate {
     DateTime now, {
     bool force = false,
   }) {
-    if (force) {
-      _lastRequestAt = now;
-      _lastStart = start;
-      _lastEnd = end;
-      return true;
-    }
-
-    final isSameRange = _lastStart != null &&
-        _lastEnd != null &&
+    final lastRequestAt = _lastRequestAt;
+    if (!force &&
+        lastRequestAt != null &&
         _lastStart == start &&
-        _lastEnd == end;
-
-    if (isSameRange &&
-        _lastRequestAt != null &&
-        now.difference(_lastRequestAt!) < minInterval) {
+        _lastEnd == end &&
+        now.difference(lastRequestAt) < minInterval) {
       return false;
     }
 

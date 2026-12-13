@@ -64,33 +64,51 @@ class _TimetableCustomizationPageState
     super.dispose();
   }
 
+  Future<bool> _confirmDialog({
+    required String title,
+    required String message,
+    required String confirmLabel,
+  }) async {
+    final l = L.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l.dialogCancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
+  void _popWithResult(bool result) {
+    setState(() => _canPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.pop(context, result);
+    });
+  }
+
   Future<void> _close() async {
     if (model.saving) return;
     if (model.dirty) {
       final l = L.of(context);
-      final discard = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(l.timetableDiscardTitle),
-          content: Text(l.timetableDiscardMessage),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(l.dialogCancel),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(l.timetableDiscard),
-            ),
-          ],
-        ),
+      final discard = await _confirmDialog(
+        title: l.timetableDiscardTitle,
+        message: l.timetableDiscardMessage,
+        confirmLabel: l.timetableDiscard,
       );
-      if (discard != true || !mounted) return;
+      if (!discard || !mounted) return;
     }
-    setState(() => _canPop = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.pop(context, false);
-    });
+    _popWithResult(false);
   }
 
   Future<bool> _confirmSelectedClasses() async {
@@ -132,10 +150,7 @@ class _TimetableCustomizationPageState
     try {
       await model.save();
       if (!mounted) return;
-      setState(() => _canPop = true);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.pop(context, true);
-      });
+      _popWithResult(true);
     } catch (_) {
       if (mounted) _showError(L.of(context).timetableSaveError);
     }
@@ -172,24 +187,12 @@ class _TimetableCustomizationPageState
 
   Future<void> _remove(TimetableConfiguration source) async {
     final l = L.of(context);
-    final remove = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l.timetableRemoveTitle.replaceAll('{name}', source.label)),
-        content: Text(l.timetableRemoveMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l.dialogCancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l.timetableRemove),
-          ),
-        ],
-      ),
+    final remove = await _confirmDialog(
+      title: l.timetableRemoveTitle.replaceAll('{name}', source.label),
+      message: l.timetableRemoveMessage,
+      confirmLabel: l.timetableRemove,
     );
-    if (remove == true) model.remove(source);
+    if (remove) model.remove(source);
   }
 
   @override

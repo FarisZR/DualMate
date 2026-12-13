@@ -89,27 +89,4 @@ class ColorPalettes {
     800: Color(0xFFb30414),
     900: Color(0xFF990411),
   });
-
-  static const MaterialColor secondary = MaterialColor(0xFFCECED0, <int, Color>{
-    050: Color(0xFFF9F9F9),
-    100: Color(0xFFF0F0F1),
-    200: Color(0xFFE7E7E8),
-    300: Color(0xFFDDDDDE),
-    400: Color(0xFFD5D5D7),
-    500: Color(0xFFCECED0),
-    600: Color(0xFFC9C9CB),
-    700: Color(0xFFC2C2C4),
-    800: Color(0xFFBCBCBE),
-    900: Color(0xFFB0B0B3),
-  });
-
-  static const MaterialColor secondaryAccent = MaterialColor(
-    0xFFFFFFFF,
-    <int, Color>{
-      100: Color(0xFFFFFFFF),
-      200: Color(0xFFFFFFFF),
-      400: Color(0xFFFFFFFF),
-      700: Color(0xFFEAEAFF),
-    },
-  );
 }

@@ -1,3 +1,4 @@
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/ui/motion.dart';
 import 'package:flutter/material.dart';
 
@@ -7,7 +8,7 @@ typedef DualisSliverBuilder = Widget Function(BuildContext context);
 class DualisSliverContentTransition extends StatefulWidget {
   final bool showLoading;
   final Object? contentKey;
-  final DualisSliverBuilder loadingBuilder;
+  final Key loadingKey;
   final DualisSliverBuilder contentBuilder;
   final Duration duration;
 
@@ -15,7 +16,7 @@ class DualisSliverContentTransition extends StatefulWidget {
     super.key,
     required this.showLoading,
     required this.contentKey,
-    required this.loadingBuilder,
+    required this.loadingKey,
     required this.contentBuilder,
     this.duration = kThemeAnimationDuration,
   });
@@ -58,14 +59,18 @@ class _DualisSliverContentTransitionState
 
   @override
   Widget build(BuildContext context) {
-    final builder = widget.showLoading
-        ? widget.loadingBuilder
-        : widget.contentBuilder;
     return SliverFadeTransition(
       opacity: _opacity,
       sliver: KeyedSubtree(
         key: ValueKey<Object?>(widget.contentKey),
-        child: builder(context),
+        child: widget.showLoading
+            ? SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: ExpressiveLoadingIndicator(key: widget.loadingKey),
+                ),
+              )
+            : widget.contentBuilder(context),
       ),
     );
   }

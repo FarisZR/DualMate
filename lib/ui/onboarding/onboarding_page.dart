@@ -24,7 +24,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
     super.initState();
     viewModel = OnboardingViewModel(
       KiwiContainer().resolve(),
-      KiwiContainer().resolve(),
       _onboardingFinished,
     );
   }

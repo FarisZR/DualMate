@@ -1,7 +1,8 @@
 import 'package:dualmate/common/util/cancellation_token.dart';
+import 'package:dualmate/dualis/model/exam.dart';
+import 'package:dualmate/dualis/model/login_result.dart';
 import 'package:dualmate/dualis/model/study_grades.dart';
 import 'package:dualmate/dualis/service/dualis_authentication.dart';
-import 'package:dualmate/dualis/service/dualis_service.dart';
 import 'package:dualmate/dualis/service/parsing/monthly_schedule_extract.dart';
 import 'package:dualmate/dualis/service/dualis_website_model.dart';
 import 'package:dualmate/dualis/service/parsing/all_modules_extract.dart';
@@ -21,21 +22,12 @@ abstract interface class DualisScraperOperationSnapshot {
 
 DualisScraper captureDualisScraperForOperation(DualisScraper scraper) {
   var captured = scraper;
-
-  while (true) {
-    final snapshotProvider = captured;
-    if (snapshotProvider is! DualisScraperOperationSnapshot) {
-      break;
-    }
-
-    final next = (snapshotProvider as DualisScraperOperationSnapshot)
+  while (captured is DualisScraperOperationSnapshot) {
+    final next = (captured as DualisScraperOperationSnapshot)
         .scraperForOperation();
-    if (identical(next, captured)) {
-      break;
-    }
+    if (identical(next, captured)) break;
     captured = next;
   }
-
   return captured;
 }
 
@@ -46,25 +38,29 @@ class DualisScraper {
   DualisAuthentication _dualisAuthentication = DualisAuthentication();
   DualisUrls get _dualisUrls => _dualisAuthentication.dualisUrls;
 
+  Future<String> _get(String url, CancellationToken? cancellationToken) {
+    return _dualisAuthentication.authenticatedGet(
+      url,
+      cancellationToken ?? CancellationToken(),
+    );
+  }
+
   Future<List<DualisModule>> loadAllModules([
     CancellationToken? cancellationToken,
   ]) async {
-    var allModulesPageResponse = await _dualisAuthentication.authenticatedGet(
+    var allModulesPageResponse = await _get(
       _dualisUrls.studentResultsUrl,
-      cancellationToken ?? CancellationToken(),
+      cancellationToken,
     );
 
     return AllModulesExtract().extractAllModules(allModulesPageResponse);
   }
 
-  Future<List<DualisExam>> loadModuleExams(
+  Future<List<Exam>> loadModuleExams(
     String moduleDetailsUrl, [
     CancellationToken? cancellationToken,
   ]) async {
-    var detailsResponse = await _dualisAuthentication.authenticatedGet(
-      moduleDetailsUrl,
-      cancellationToken ?? CancellationToken(),
-    );
+    var detailsResponse = await _get(moduleDetailsUrl, cancellationToken);
 
     return ExamsFromModuleDetailsExtract().extractExamsFromModuleDetails(
       detailsResponse,
@@ -74,9 +70,9 @@ class DualisScraper {
   Future<List<DualisSemester>> loadSemesters([
     CancellationToken? cancellationToken,
   ]) async {
-    var courseResultsResponse = await _dualisAuthentication.authenticatedGet(
+    var courseResultsResponse = await _get(
       _dualisUrls.courseResultUrl,
-      cancellationToken ?? CancellationToken(),
+      cancellationToken,
     );
 
     var semesters = SemestersFromCourseResultPageExtract()
@@ -99,10 +95,7 @@ class DualisScraper {
   ]) async {
     var semesterUrl = _dualisUrls.semesterCourseResultUrls[semesterName];
     if (semesterUrl == null) return [];
-    var coursePage = await _dualisAuthentication.authenticatedGet(
-      semesterUrl,
-      cancellationToken ?? CancellationToken(),
-    );
+    var coursePage = await _get(semesterUrl, cancellationToken);
 
     return ModulesFromCourseResultPageExtract()
         .extractModulesFromCourseResultPage(coursePage, dualisEndpoint);
@@ -111,9 +104,9 @@ class DualisScraper {
   Future<StudyGrades> loadStudyGrades(
     CancellationToken? cancellationToken,
   ) async {
-    var studentsResultsPage = await _dualisAuthentication.authenticatedGet(
+    var studentsResultsPage = await _get(
       _dualisUrls.studentResultsUrl,
-      cancellationToken ?? CancellationToken(),
+      cancellationToken,
     );
 
     return StudyGradesFromStudentResultsPageExtract()
@@ -127,8 +120,7 @@ class DualisScraper {
     var requestUrl =
         "${_dualisUrls.monthlyScheduleUrl}01.${dateInMonth.month}.${dateInMonth.year}";
 
-    var result = await _dualisAuthentication.authenticatedGet(
-      requestUrl, cancellationToken ?? CancellationToken());
+    var result = await _get(requestUrl, cancellationToken);
 
     var schedule = MonthlyScheduleExtract().extractScheduleFromMonthly(result);
 
@@ -157,7 +149,7 @@ class DualisScraper {
   }
 
   Future<void> logout(CancellationToken? cancellationToken) {
-    return _dualisAuthentication.logout(cancellationToken ?? CancellationToken());
+    return _dualisAuthentication.logout(cancellationToken);
   }
 
   bool isLoggedIn() {

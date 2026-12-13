@@ -5,7 +5,7 @@ import android.database.Cursor
 import com.fariszr.dualmate.model.ScheduleEntry
 import com.fariszr.dualmate.widget.zonedDateTimeAt
 import com.fariszr.dualmate.widget.startOfDayMillis
-import org.threeten.bp.LocalDate
+import java.time.LocalDate
 
 class ScheduleProvider(context: Context) {
     private val database = WidgetDatabase(context)

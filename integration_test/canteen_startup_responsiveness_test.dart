@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/blocking_dialogs.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -24,7 +26,7 @@ void main() {
 
     app.main();
     await tester.pumpAndSettle(const Duration(seconds: 2));
-    await _dismissBlockingDialogs(tester);
+    await dismissBlockingDialogs(tester);
 
     final canteenDestination = find.byKey(
       const ValueKey<String>('destination_canteen'),
@@ -32,7 +34,7 @@ void main() {
     expect(canteenDestination, findsOneWidget);
     await tester.tap(canteenDestination, warnIfMissed: false);
     await tester.pumpAndSettle(const Duration(seconds: 2));
-    await _dismissBlockingDialogs(tester);
+    await dismissBlockingDialogs(tester);
 
     expect(find.byType(CanteenPage), findsOneWidget);
 
@@ -48,26 +50,4 @@ void main() {
 
     expect(find.byType(CanteenPage), findsOneWidget);
   });
-}
-
-Future<void> _dismissBlockingDialogs(WidgetTester tester) async {
-  for (var attempt = 0; attempt < 5; attempt++) {
-    final dialogs = find.byType(AlertDialog);
-    if (dialogs.evaluate().isEmpty) {
-      return;
-    }
-
-    final buttons = find.descendant(
-      of: dialogs.first,
-      matching: find.byType(TextButton),
-    );
-
-    if (buttons.evaluate().isEmpty) {
-      await tester.pumpAndSettle(const Duration(milliseconds: 250));
-      continue;
-    }
-
-    await tester.tap(buttons.first, warnIfMissed: false);
-    await tester.pumpAndSettle(const Duration(milliseconds: 450));
-  }
 }

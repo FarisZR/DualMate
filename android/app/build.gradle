@@ -150,7 +150,6 @@ android {
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        multiDexEnabled true
 
         // Issue 6: Isolate the performance benchmark from the production
         // installation so profile runs cannot uninstall or overwrite a
@@ -222,13 +221,10 @@ tasks.configureEach { task ->
 }
 
 dependencies {
-    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_version"
     implementation 'androidx.core:core:1.19.1'
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.5"
     testImplementation 'junit:junit:4.13.2'
 
     androidTestImplementation 'androidx.test:runner:1.7.0'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
-
-    implementation 'com.jakewharton.threetenabp:threetenabp:1.4.9'
 }

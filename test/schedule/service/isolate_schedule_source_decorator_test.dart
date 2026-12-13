@@ -1,3 +1,4 @@
+import 'package:dualmate/common/util/service_request_failed.dart';
 import 'package:dualmate/common/logging/diagnostic_exception_filter.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';

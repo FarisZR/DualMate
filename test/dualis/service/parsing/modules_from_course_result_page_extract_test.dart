@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:dualmate/dualis/service/parsing/modules_from_course_result_page_extract.dart';
 import 'package:dualmate/dualis/model/exam.dart';
-import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/common/util/parsing_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> main() async {

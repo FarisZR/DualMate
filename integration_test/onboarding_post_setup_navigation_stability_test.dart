@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/blocking_dialogs.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -27,14 +29,14 @@ void main() {
 
     await _finishOnboardingWithNoneSource(tester);
     await tester.pumpAndSettle(const Duration(seconds: 2));
-    await _dismissBlockingDialogs(tester);
+    await dismissBlockingDialogs(tester);
 
     final dualisDestination =
         find.byKey(const ValueKey<String>('destination_dualis'));
     expect(dualisDestination, findsOneWidget);
     await tester.tap(dualisDestination, warnIfMissed: false);
     await tester.pumpAndSettle(const Duration(seconds: 2));
-    await _dismissBlockingDialogs(tester);
+    await dismissBlockingDialogs(tester);
     expect(find.byType(DualisPage), findsOneWidget);
 
     final datesDestination =
@@ -42,7 +44,7 @@ void main() {
     expect(datesDestination, findsOneWidget);
     await tester.tap(datesDestination, warnIfMissed: false);
     await tester.pumpAndSettle(const Duration(seconds: 2));
-    await _dismissBlockingDialogs(tester);
+    await dismissBlockingDialogs(tester);
     expect(find.byType(DateManagementPage), findsOneWidget);
   });
 }
@@ -75,27 +77,5 @@ Future<void> _finishOnboardingWithNoneSource(WidgetTester tester) async {
 
     await tester.tap(actionButtons.last, warnIfMissed: false);
     await tester.pumpAndSettle(const Duration(milliseconds: 600));
-  }
-}
-
-Future<void> _dismissBlockingDialogs(WidgetTester tester) async {
-  for (var attempt = 0; attempt < 5; attempt++) {
-    final dialogs = find.byType(AlertDialog);
-    if (dialogs.evaluate().isEmpty) {
-      return;
-    }
-
-    final buttons = find.descendant(
-      of: dialogs.first,
-      matching: find.byType(TextButton),
-    );
-
-    if (buttons.evaluate().isEmpty) {
-      await tester.pumpAndSettle(const Duration(milliseconds: 250));
-      continue;
-    }
-
-    await tester.tap(buttons.first, warnIfMissed: false);
-    await tester.pumpAndSettle(const Duration(milliseconds: 450));
   }
 }

@@ -38,8 +38,11 @@ class CanteenParser {
     var dayNote = _extractDayNote(dayElement);
 
     for (var typeRow in typeRows) {
-      var category =
-          typeRow.getElementsByClassName("mensatype").firstOrNull?.text.trim();
+      var category = typeRow
+          .getElementsByClassName("mensatype")
+          .firstOrNull
+          ?.text
+          .trim();
 
       if (category == null || category.isEmpty) continue;
 
@@ -50,8 +53,9 @@ class CanteenParser {
 
       for (var index = 0; index < mealRows.length; index++) {
         var mealRow = mealRows[index];
-        var titleElement =
-            mealRow.getElementsByClassName("menu-title").firstOrNull;
+        var titleElement = mealRow
+            .getElementsByClassName("menu-title")
+            .firstOrNull;
 
         if (titleElement == null) continue;
 
@@ -66,20 +70,24 @@ class CanteenParser {
         }
         var title = _extractTitleAndNotes(titleElement.text, notes);
 
-        var priceText =
-            mealRow.getElementsByClassName("price_1").firstOrNull?.text;
+        var priceText = mealRow
+            .getElementsByClassName("price_1")
+            .firstOrNull
+            ?.text;
 
         var price = _parsePrice(priceText);
         if (price == null || title.isEmpty) continue;
 
-        meals.add(Meal(
-          date: date,
-          name: title,
-          category: category,
-          price: price,
-          notes: notes,
-          mealTypes: mealTypes,
-        ));
+        meals.add(
+          Meal(
+            date: date,
+            name: title,
+            category: category,
+            price: price,
+            notes: notes,
+            mealTypes: mealTypes,
+          ),
+        );
       }
     }
 
@@ -169,13 +177,11 @@ class CanteenParser {
 
   bool _isDayNote(String text) {
     var normalized = text.toLowerCase();
-    return normalized
-            .contains("zu jedem gericht reichen wir apfel oder salat") ||
-        normalized
-            .contains("zu diesem gericht reichen wir frisches obst oder salat");
+    return normalized.contains(
+          "zu jedem gericht reichen wir apfel oder salat",
+        ) ||
+        normalized.contains(
+          "zu diesem gericht reichen wir frisches obst oder salat",
+        );
   }
-}
-
-extension _ElementListExtension on List<Element> {
-  Element? get firstOrNull => isEmpty ? null : first;
 }

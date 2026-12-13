@@ -1,5 +1,5 @@
 import 'package:dualmate/dualis/service/dualis_website_model.dart';
-import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/common/util/parsing_utils.dart';
 import 'package:html/dom.dart';
 import 'package:html/parser.dart';
 
@@ -8,12 +8,7 @@ class SemestersFromCourseResultPageExtract {
     String body,
     String endpointUrl,
   ) {
-    try {
-      return _extractSemestersFromCourseResults(body, endpointUrl);
-    } catch (e, trace) {
-      if (e.runtimeType is ParseException) rethrow;
-      throw ParseException.withInner(e, trace);
-    }
+    return parseOrThrow(() => _extractSemestersFromCourseResults(body, endpointUrl));
   }
 
   List<DualisSemester> _extractSemestersFromCourseResults(
@@ -38,15 +33,7 @@ class SemestersFromCourseResultPageExtract {
 
       if (id == null || id.isEmpty) continue;
 
-      String detailsUrl;
-
-      detailsUrl = url + id;
-    
-      semesters.add(DualisSemester(
-        name,
-        detailsUrl,
-        [],
-      ));
+      semesters.add(DualisSemester(name, url + id));
     }
 
     return semesters;

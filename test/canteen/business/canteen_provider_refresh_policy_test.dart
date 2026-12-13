@@ -216,7 +216,7 @@ void main() {
         DhbwAppCanteenSource(),
       );
       final monday = DateTime(2026, 2, 9);
-      final weekStart = toStartOfDay(toMonday(monday));
+      final weekStart = toStartOfWeek(monday);
 
       await insertLegacyMeal(
         Meal(
@@ -249,7 +249,7 @@ void main() {
         DhbwAppCanteenSource(),
       );
       final monday = DateTime(2026, 2, 9);
-      final weekStart = toStartOfDay(toMonday(monday));
+      final weekStart = toStartOfWeek(monday);
 
       await insertLegacyMeal(
         Meal(
@@ -289,7 +289,7 @@ class _FakeCanteenScraper extends CanteenScraper {
       await pendingBlocker.future;
     }
 
-    final weekStart = toStartOfDay(toMonday(date));
+    final weekStart = toStartOfWeek(date);
     await waitForWeek?.call(weekStart);
     final mondayMeal = Meal(
       date: weekStart,

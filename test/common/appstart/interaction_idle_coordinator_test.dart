@@ -51,21 +51,21 @@ void main() {
     coordinator.dispose();
   });
 
-  testWidgets('cancels queued work and releases waiters on disposal', (
+  testWidgets('cancelled and disposed work completes without running', (
     tester,
   ) async {
     final coordinator = InteractionIdleCoordinator(isFrameActive: () => true);
-    var ran = false;
-    final task = coordinator.schedule('cancelled', () => ran = true);
-    final idle = coordinator.waitForIdle();
+    var ran = 0;
+    final cancelled = coordinator.schedule('cancelled', () => ran++);
+    final queued = coordinator.schedule('queued', () => ran++);
 
-    task.cancel();
+    cancelled.cancel();
     coordinator.dispose();
-    await task.future;
-    await idle;
+    await cancelled.future;
+    await queued.future;
+    await _pumpIdleCycle(tester);
 
-    expect(task.isCancelled, isTrue);
-    expect(ran, isFalse);
+    expect(ran, 0);
   });
 
   testWidgets('deduplicates task ids while a task is queued', (tester) async {
@@ -164,30 +164,6 @@ void main() {
     await _pumpIdleCycle(tester);
     await task.future;
     expect(ran, isTrue);
-  });
-
-  testWidgets('idle waiters do not inherit the background task quiet period', (
-    tester,
-  ) async {
-    final coordinator = InteractionIdleCoordinator(
-      taskQuietPeriod: const Duration(milliseconds: 180),
-    );
-    addTearDown(coordinator.dispose);
-    var taskRan = false;
-    final task = coordinator.schedule('deferred-task', () => taskRan = true);
-    final lease = coordinator.beginInteraction('drawer');
-    lease.release();
-
-    final idle = coordinator.waitForIdle();
-    await _pumpIdleCycle(tester);
-    await idle;
-
-    expect(taskRan, isFalse);
-
-    await tester.pump(const Duration(milliseconds: 180));
-    await _pumpIdleCycle(tester);
-    await task.future;
-    expect(taskRan, isTrue);
   });
 }
 

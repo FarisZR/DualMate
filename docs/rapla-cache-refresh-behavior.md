@@ -30,8 +30,9 @@ use caching, lazy loading, and background refresh.
 - If the last non-holiday event ends at date X, stop at X + 365 days.
 
 ### Refresh behavior
-- Each window has its own freshness gate; stale windows refresh in the
-  background after cached results are displayed.
+- Each window keeps its own last-fetch time and counts as stale when that is
+  more than 30 minutes away from now; stale windows refresh in the background
+  after cached results are displayed.
 - The furthest loaded window end is persisted in preferences so cached windows
   can be restored on next open.
 

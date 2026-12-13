@@ -7,6 +7,7 @@ import 'package:dualmate/common/ui/notification_api.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/common/util/string_utils.dart';
 import 'package:dualmate/schedule/business/schedule_diff_calculator.dart';
+import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_marker_event.dart';
 import 'package:intl/intl.dart';
 
@@ -24,9 +25,7 @@ class ScheduleChangedNotification {
   }) : _now = now ?? DateTime.now;
 
   Future<void> showNotification(ScheduleDiff scheduleDiff) async {
-    final filteredDiff = _filterMarkerEntries(
-      _filterToNotificationWindow(scheduleDiff),
-    );
+    final filteredDiff = _filterNotifiableDiff(scheduleDiff);
     if (!filteredDiff.didSomethingChange()) {
       return;
     }
@@ -37,39 +36,21 @@ class ScheduleChangedNotification {
     await showEntriesChangedNotifications(filteredDiff, localization);
   }
 
-  ScheduleDiff _filterToNotificationWindow(ScheduleDiff scheduleDiff) {
-    return ScheduleDiff(
-      addedEntries: scheduleDiff.addedEntries
-          .where((entry) => _isWithinNotificationWindow(entry.start))
-          .toList(),
-      removedEntries: scheduleDiff.removedEntries
-          .where((entry) => _isWithinNotificationWindow(entry.start))
-          .toList(),
-      updatedEntries: scheduleDiff.updatedEntries
-          .where((entry) => _isWithinNotificationWindow(entry.entry.start))
-          .toList(),
-    );
-  }
-
-  ScheduleDiff _filterMarkerEntries(ScheduleDiff scheduleDiff) {
-    return ScheduleDiff(
-      addedEntries: scheduleDiff.addedEntries
-          .where((entry) => !ScheduleMarkerEvent.isMarkerEntry(entry))
-          .toList(),
-      removedEntries: scheduleDiff.removedEntries
-          .where((entry) => !ScheduleMarkerEvent.isMarkerEntry(entry))
-          .toList(),
-      updatedEntries: scheduleDiff.updatedEntries
-          .where((entry) => !ScheduleMarkerEvent.isMarkerEntry(entry.entry))
-          .toList(),
-    );
-  }
-
-  bool _isWithinNotificationWindow(DateTime start) {
+  ScheduleDiff _filterNotifiableDiff(ScheduleDiff scheduleDiff) {
     final today = toStartOfDay(_now());
     final cutoffExclusive = addDays(today, _notificationHorizonDays + 1);
+    bool shouldNotify(ScheduleEntry entry) =>
+        !ScheduleMarkerEvent.isMarkerEntry(entry) &&
+        !entry.start.isBefore(today) &&
+        entry.start.isBefore(cutoffExclusive);
 
-    return !start.isBefore(today) && start.isBefore(cutoffExclusive);
+    return ScheduleDiff(
+      addedEntries: scheduleDiff.addedEntries.where(shouldNotify).toList(),
+      removedEntries: scheduleDiff.removedEntries.where(shouldNotify).toList(),
+      updatedEntries: scheduleDiff.updatedEntries
+          .where((updated) => shouldNotify(updated.entry))
+          .toList(),
+    );
   }
 
   Future<void> showEntriesChangedNotifications(

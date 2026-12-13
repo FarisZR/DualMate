@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.threeten.bp.LocalDate
+import java.time.LocalDate
 import java.util.Locale
 
 class CanteenEntryViewsFactoryTest {
@@ -45,6 +45,22 @@ class CanteenEntryViewsFactoryTest {
         } finally {
             Locale.setDefault(originalLocale)
         }
+    }
+
+    @Test
+    fun partitionVisibleMeals_showsMainMealsAndCountsHiddenEntries() {
+        val date = LocalDate.of(2026, 8, 19)
+        val mainOne = entry(date, "Wahlessen 1")
+        val side = entry(date, "side")
+        val mainTwo = entry(date, "Hauptgericht")
+        val dessert = entry(date, "dessert")
+
+        val visible = CanteenEntryViewsFactory.partitionVisibleMeals(
+            listOf(mainOne, side, mainTwo, dessert)
+        )
+
+        assertEquals(listOf(mainOne, mainTwo), visible.items)
+        assertEquals(2, visible.overflowCount)
     }
 
     private fun entry(date: LocalDate, category: String) =

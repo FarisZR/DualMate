@@ -1,12 +1,14 @@
 import 'dart:io';
 
+import 'package:dualmate/common/util/parsing_utils.dart';
 import 'package:dualmate/date_management/service/parsing/all_dates_extract.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> main() async {
-  var allDatesPage = await File(Directory.current.absolute.path +
-          '/test/date_management/service/parsing/html_resources/all_dates.html')
-      .readAsString();
+  var allDatesPage = await File(
+    Directory.current.absolute.path +
+        '/test/date_management/service/parsing/html_resources/all_dates.html',
+  ).readAsString();
 
   test('AllDatesExtract extract all dates', () async {
     var extract = AllDatesExtract();
@@ -34,5 +36,16 @@ Future<void> main() async {
     expect(dateEntries[3].year, "2021");
     expect(dateEntries[3].comment, "Elektronisches Abgabesystem");
     expect(dateEntries[3].start, DateTime(2022, 09, 05, 00, 00));
+  });
+
+  test('AllDatesExtract wraps unexpected failures with cause and stack', () {
+    expect(
+      () => AllDatesExtract().extractAllDates('<html></html>', ''),
+      throwsA(
+        isA<ParseException>()
+            .having((e) => e.innerException, 'inner', isA<RangeError>())
+            .having((e) => '${e.trace}', 'trace', isNotEmpty),
+      ),
+    );
   });
 }

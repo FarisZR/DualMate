@@ -1,10 +1,10 @@
+import 'package:dualmate/common/util/service_request_failed.dart';
 import 'dart:async';
 
 import 'package:dualmate/common/logging/crash_reporting.dart'
     as crash_reporting;
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
-import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import '../../schedule_test_data.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
@@ -19,7 +19,7 @@ void main() {
       'a cache read cannot outlive source removal (initializing: $initialize)',
       () async {
         final provider = _BlockingCachedScheduleProvider();
-        final sources = _FakeScheduleSourceProvider();
+        final sources = FakeScheduleSourceProvider();
         final model = WeeklyScheduleViewModel(
           provider,
           sources,
@@ -57,7 +57,7 @@ void main() {
           _entry(start, 'REMOVED_SOURCE'),
           _entry(start.add(const Duration(days: 7)), 'NEXT_WEEK'),
         ]);
-        final sources = _FakeScheduleSourceProvider();
+        final sources = FakeScheduleSourceProvider();
         final model = WeeklyScheduleViewModel(
           provider,
           sources,
@@ -68,10 +68,16 @@ void main() {
         expect(model.weekSchedule!.entries, isNotEmpty);
         if (paging) model.beginVisiblePaging();
 
+        var weekScheduleNotifications = 0;
+        model.addListener(
+          (_) => weekScheduleNotifications += 1,
+          const ['weekSchedule'],
+        );
+
         sources.emitSourceChanged(valid: false);
 
         expect(model.weekSchedule, isNull);
-        expect(model.visibleScheduleSnapshot!.entries, isEmpty);
+        expect(weekScheduleNotifications, 1);
         expect(
           model.getCachedWeek(start, start.add(const Duration(days: 7))),
           isNull,
@@ -79,6 +85,7 @@ void main() {
         if (paging)
           model.endVisiblePaging(model.currentDateStart, model.currentDateEnd);
         expect(model.weekSchedule, isNull);
+        expect(weekScheduleNotifications, 1);
         expect(provider.updatedScheduleRequests, 0);
       },
     );
@@ -88,7 +95,7 @@ void main() {
     'a refresh completing after final-source removal cannot restore lessons',
     () async {
       final provider = _BlockingCountingScheduleProvider();
-      final sources = _FakeScheduleSourceProvider();
+      final sources = FakeScheduleSourceProvider();
       final model = WeeklyScheduleViewModel(
         provider,
         sources,
@@ -98,6 +105,12 @@ void main() {
       await model.initialize();
       unawaited(model.refreshVisibleWeek());
       await provider.waitForRequestCount(1);
+
+      var weekScheduleNotifications = 0;
+      model.addListener(
+        (_) => weekScheduleNotifications += 1,
+        const ['weekSchedule'],
+      );
 
       sources.emitSourceChanged(valid: false);
       provider.completeNext(
@@ -109,7 +122,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 30));
 
       expect(model.weekSchedule, isNull);
-      expect(model.visibleScheduleSnapshot!.entries, isEmpty);
+      expect(weekScheduleNotifications, 0);
       expect(model.isUpdating, isFalse);
       expect(model.updateFailed, isFalse);
     },
@@ -119,7 +132,7 @@ void main() {
     final provider = _CountingScheduleProvider(<ScheduleEntry>[
       _entry(DateTime(2026, 2, 9), 'CACHED'),
     ]);
-    final sourceProvider = _FakeScheduleSourceProvider();
+    final sourceProvider = FakeScheduleSourceProvider();
     final viewModel = WeeklyScheduleViewModel(
       provider,
       sourceProvider,
@@ -147,7 +160,7 @@ void main() {
         _entry(DateTime(2026, 2, 23), 'Mon'),
       ];
       final provider = _FakeScheduleProvider(entries);
-      final sourceProvider = _FakeScheduleSourceProvider();
+      final sourceProvider = FakeScheduleSourceProvider();
       final viewModel = WeeklyScheduleViewModel(provider, sourceProvider);
 
       final visibleWeekStart = DateTime(2026, 2, 9);
@@ -200,7 +213,7 @@ void main() {
         _entry(DateTime(2026, 2, 11), 'WEDNESDAY_TODAY'),
       ];
       final provider = _FakeScheduleProvider(entries);
-      final sourceProvider = _FakeScheduleSourceProvider();
+      final sourceProvider = FakeScheduleSourceProvider();
       final viewModel = WeeklyScheduleViewModel(
         provider,
         sourceProvider,
@@ -243,7 +256,7 @@ void main() {
       _entry(DateTime(2026, 2, 16), 'Mon'),
     ];
     final provider = _FakeScheduleProvider(entries);
-    final sourceProvider = _FakeScheduleSourceProvider();
+    final sourceProvider = FakeScheduleSourceProvider();
     final viewModel = WeeklyScheduleViewModel(provider, sourceProvider);
 
     final initialStart = DateTime(2026, 2, 9);
@@ -267,7 +280,7 @@ void main() {
         _entry(DateTime(2026, 2, 16), 'Mon_B'),
       ];
       final provider = _CountingScheduleProvider(entries);
-      final sourceProvider = _FakeScheduleSourceProvider();
+      final sourceProvider = FakeScheduleSourceProvider();
       final viewModel = WeeklyScheduleViewModel(
         provider,
         sourceProvider,
@@ -299,7 +312,7 @@ void main() {
     'isUpdating stays true while visible background refresh is in flight',
     () async {
       final provider = _BlockingScheduleProvider();
-      final sourceProvider = _FakeScheduleSourceProvider();
+      final sourceProvider = FakeScheduleSourceProvider();
       final viewModel = WeeklyScheduleViewModel(provider, sourceProvider);
 
       final weekStart = DateTime(2026, 2, 9);
@@ -317,7 +330,7 @@ void main() {
 
   test('refreshVisibleWeek awaits network refresh before completing', () async {
     final provider = _BlockingScheduleProvider();
-    final sourceProvider = _FakeScheduleSourceProvider();
+    final sourceProvider = FakeScheduleSourceProvider();
     final viewModel = WeeklyScheduleViewModel(provider, sourceProvider);
 
     final weekStart = DateTime(2026, 2, 9);
@@ -350,7 +363,7 @@ void main() {
   test('refreshVisibleWeek forces fetch even when cache is fresh', () async {
     final entries = <ScheduleEntry>[_entry(DateTime(2026, 2, 9), 'Mon')];
     final provider = _CountingScheduleProvider(entries);
-    final sourceProvider = _FakeScheduleSourceProvider();
+    final sourceProvider = FakeScheduleSourceProvider();
     final viewModel = WeeklyScheduleViewModel(provider, sourceProvider);
 
     final weekStart = DateTime(2026, 2, 9);
@@ -390,7 +403,7 @@ void main() {
           ServiceRequestFailed('Http request failed!'),
         ),
       );
-      final sourceProvider = _FakeScheduleSourceProvider();
+      final sourceProvider = FakeScheduleSourceProvider();
       final viewModel = WeeklyScheduleViewModel(provider, sourceProvider);
       addTearDown(viewModel.dispose);
 
@@ -416,7 +429,7 @@ void main() {
 
     final failure = StateError('cache write failed');
     final provider = _ThrowingUpdateScheduleProvider(failure);
-    final sourceProvider = _FakeScheduleSourceProvider();
+    final sourceProvider = FakeScheduleSourceProvider();
     final viewModel = WeeklyScheduleViewModel(provider, sourceProvider);
     addTearDown(viewModel.dispose);
 
@@ -433,7 +446,7 @@ void main() {
     'concurrent same-window forced refreshes share one provider update',
     () async {
       final provider = _BlockingCountingScheduleProvider();
-      final sourceProvider = _FakeScheduleSourceProvider();
+      final sourceProvider = FakeScheduleSourceProvider();
       final viewModel = WeeklyScheduleViewModel(
         provider,
         sourceProvider,
@@ -468,7 +481,7 @@ void main() {
     'startup-style visible initial refresh deduplicates same-window refresh',
     () async {
       final provider = _BlockingCountingScheduleProvider();
-      final sourceProvider = _FakeScheduleSourceProvider();
+      final sourceProvider = FakeScheduleSourceProvider();
       final viewModel = WeeklyScheduleViewModel(
         provider,
         sourceProvider,
@@ -501,7 +514,7 @@ void main() {
 
   test('source changes do not reuse stale same-window refreshes', () async {
     final provider = _BlockingCountingScheduleProvider();
-    final sourceProvider = _FakeScheduleSourceProvider();
+    final sourceProvider = FakeScheduleSourceProvider();
     final viewModel = WeeklyScheduleViewModel(
       provider,
       sourceProvider,
@@ -550,7 +563,7 @@ void main() {
     'different-window forced refreshes still launch independently',
     () async {
       final provider = _BlockingCountingScheduleProvider();
-      final sourceProvider = _FakeScheduleSourceProvider();
+      final sourceProvider = FakeScheduleSourceProvider();
       final viewModel = WeeklyScheduleViewModel(provider, sourceProvider);
       addTearDown(viewModel.dispose);
 
@@ -766,57 +779,4 @@ class _RequestCountWaiter {
   final Completer<void> completer;
 
   _RequestCountWaiter(this.count, this.completer);
-}
-
-class _FakeScheduleSourceProvider implements ScheduleSourceProvider {
-  final ScheduleSource _source = _FakeScheduleSource();
-  final List<OnDidChangeScheduleSource> _callbacks =
-      <OnDidChangeScheduleSource>[];
-  bool _valid = true;
-
-  @override
-  ScheduleSource get currentScheduleSource => _source;
-
-  @override
-  bool didSetupCorrectly() => _valid;
-
-  @override
-  void addDidChangeScheduleSourceCallback(OnDidChangeScheduleSource callback) {
-    _callbacks.add(callback);
-  }
-
-  @override
-  void removeDidChangeScheduleSourceCallback(
-    OnDidChangeScheduleSource callback,
-  ) {
-    _callbacks.remove(callback);
-  }
-
-  void emitSourceChanged({bool valid = true}) {
-    _valid = valid;
-    for (final callback in List<OnDidChangeScheduleSource>.from(_callbacks)) {
-      callback(_source, valid);
-    }
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    throw UnsupportedError(
-      'Unexpected ScheduleSourceProvider call: $invocation',
-    );
-  }
-}
-
-class _FakeScheduleSource implements ScheduleSource {
-  @override
-  bool canQuery() => true;
-
-  @override
-  Future<ScheduleQueryResult> querySchedule(
-    DateTime from,
-    DateTime to, [
-    CancellationToken? cancellationToken,
-  ]) async {
-    return ScheduleQueryResult(Schedule(), const []);
-  }
 }

@@ -178,8 +178,9 @@ Future<void> _runScheduleColdStart(
   await _waitForWeeklyScheduleInitialization(tester);
   await recorder.measure(
     'schedule_cold_first_populated_swipe',
-    action: () => _flingScheduleForward(
+    action: () => _flingScheduleWeek(
       tester,
+      forward: true,
       description: 'cold first swipe',
       expectedWeekStart: fixture.tallWeekStart,
     ),
@@ -271,7 +272,7 @@ Future<void> _runCustomizationColdStart(
     sample();
     await tester.tap(find.text('B4'));
     await tester.pump(_pollStep);
-    await _pumpUntilWithCallback(
+    await _pumpUntil(
       tester,
       condition: () => !tester.binding.hasScheduledFrame,
       description: 'timetable expansion arrow',
@@ -498,8 +499,9 @@ Future<void> _runDiagnosticScenarios(
   await _waitForWeeklyScheduleInitialization(tester);
   await recorder.measure(
     'schedule_cold_first_populated_swipe',
-    action: () => _flingScheduleForward(
+    action: () => _flingScheduleWeek(
       tester,
+      forward: true,
       description: 'cold first swipe',
       expectedWeekStart: fixture.tallWeekStart,
     ),
@@ -508,8 +510,9 @@ Future<void> _runDiagnosticScenarios(
   await _settleFrameSchedulerIdle(tester);
   await recorder.measure(
     'schedule_settled_populated_swipe',
-    action: () => _flingScheduleBackward(
+    action: () => _flingScheduleWeek(
       tester,
+      forward: false,
       description: 'settled repeated swipe',
       expectedWeekStart: fixture.currentWeekStart,
     ),
@@ -526,8 +529,9 @@ Future<void> _runDiagnosticScenarios(
 
   await recorder.measure(
     'schedule_memory_cached_week_navigation',
-    action: () => _flingScheduleBackward(
+    action: () => _flingScheduleWeek(
       tester,
+      forward: false,
       description: 'memory cached populated week navigation',
       expectedWeekStart: fixture.currentWeekStart,
     ),
@@ -542,8 +546,9 @@ Future<void> _runDiagnosticScenarios(
           fixture.intermediateWeekStart,
           fixture.databaseCachedWeekStart,
         ][index];
-        final evidence = await _flingScheduleForward(
+        final evidence = await _flingScheduleWeek(
           tester,
+          forward: true,
           description: 'database cached week navigation ${index + 1}',
           expectedWeekStart: expectedWeekStart,
           settleAfter: index == 2,
@@ -570,8 +575,9 @@ Future<void> _runDiagnosticScenarios(
   await recorder.measure(
     'schedule_refresh_required_week_navigation',
     action: () async {
-      final navigation = await _flingScheduleForward(
+      final navigation = await _flingScheduleWeek(
         tester,
+        forward: true,
         description: 'refresh-required week navigation',
         expectedWeekStart: fixture.refreshRequiredWeekStart,
         settleAfter: false,
@@ -616,8 +622,9 @@ Future<void> _runDiagnosticScenarios(
       final progressions = <String, bool>{};
       var finalStateReached = true;
       for (var index = 0; index < expectedWeeks.length; index++) {
-        final evidence = await _flingScheduleBackward(
+        final evidence = await _flingScheduleWeek(
           tester,
+          forward: false,
           description: 'rapid Schedule back swipe ${index + 1}',
           expectedWeekStart: expectedWeeks[index],
           settleAfter: false,
@@ -665,7 +672,11 @@ Future<void> _runDiagnosticScenarios(
   );
   await recorder.measure(
     'canteen_cold_loaded_day_swipe',
-    action: () => _flingCanteenForward(tester, description: 'cold day swipe'),
+    action: () => _flingCanteenDay(
+      tester,
+      preferForward: true,
+      description: 'cold day swipe',
+    ),
   );
   await _settleFrameSchedulerIdle(tester);
   await recorder.measure(
@@ -678,8 +689,9 @@ Future<void> _runDiagnosticScenarios(
   await _settleFrameSchedulerIdle(tester);
   await recorder.measure(
     'canteen_settled_repeated_interaction',
-    action: () => _flingCanteenBackward(
+    action: () => _flingCanteenDay(
       tester,
+      preferForward: false,
       description: 'settled repeated day swipe',
     ),
   );
@@ -1009,29 +1021,33 @@ Future<void> _runCombinedJourney(
       await _waitForLoadedSchedule(tester);
       await _waitForWeeklyScheduleInitialization(tester);
 
-      final scheduleForward = await _flingScheduleForward(
+      final scheduleForward = await _flingScheduleWeek(
         tester,
+        forward: true,
         description: 'combined fast Schedule forward swipe',
         expectedWeekStart: fixture.tallWeekStart,
         settleAfter: false,
         waitForSelectedWeekState: false,
       );
-      final scheduleBack = await _flingScheduleBackward(
+      final scheduleBack = await _flingScheduleWeek(
         tester,
+        forward: false,
         description: 'combined fast Schedule backward swipe',
         expectedWeekStart: fixture.currentWeekStart,
         settleAfter: false,
         waitForSelectedWeekState: false,
       );
-      final scheduleForwardAgain = await _flingScheduleForward(
+      final scheduleForwardAgain = await _flingScheduleWeek(
         tester,
+        forward: true,
         description: 'combined second fast Schedule forward swipe',
         expectedWeekStart: fixture.tallWeekStart,
         settleAfter: false,
         waitForSelectedWeekState: false,
       );
-      final scheduleForwardThird = await _flingScheduleForward(
+      final scheduleForwardThird = await _flingScheduleWeek(
         tester,
+        forward: true,
         description: 'combined third fast Schedule forward swipe',
         expectedWeekStart: fixture.intermediateWeekStart,
         settleAfter: false,
@@ -1049,12 +1065,14 @@ Future<void> _runCombinedJourney(
       final canteenContent = await _waitForCanteenContentWithProgression(
         tester,
       );
-      final canteenForward = await _flingCanteenForward(
+      final canteenForward = await _flingCanteenDay(
         tester,
+        preferForward: true,
         description: 'combined fast Canteen forward swipe',
       );
-      final canteenBack = await _flingCanteenBackward(
+      final canteenBack = await _flingCanteenDay(
         tester,
+        preferForward: false,
         description: 'combined fast Canteen backward swipe',
       );
 
@@ -1135,8 +1153,9 @@ Future<void> _runCombinedJourney(
 // Real gesture swipe/scroll helpers (Issue 4)
 // ---------------------------------------------------------------------------
 
-Future<_ScenarioEvidence> _flingScheduleForward(
+Future<_ScenarioEvidence> _flingScheduleWeek(
   WidgetTester tester, {
+  required bool forward,
   required String description,
   required DateTime expectedWeekStart,
   bool settleAfter = true,
@@ -1149,33 +1168,7 @@ Future<_ScenarioEvidence> _flingScheduleForward(
     finalStateFinder: find.byKey(
       ValueKey<String>('week_page_${expectedWeekStart.toIso8601String()}'),
     ),
-    direction: AxisDirection.left,
-    settleAfter: false,
-  );
-  if (waitForSelectedWeekState) {
-    await _waitForScheduleWeekState(tester, expectedWeekStart);
-  }
-  if (settleAfter) {
-    await _settleFrameSchedulerIdle(tester);
-  }
-  return evidence;
-}
-
-Future<_ScenarioEvidence> _flingScheduleBackward(
-  WidgetTester tester, {
-  required String description,
-  required DateTime expectedWeekStart,
-  bool settleAfter = true,
-  bool waitForSelectedWeekState = true,
-}) async {
-  final evidence = await _flingPageView(
-    tester,
-    pageView: find.byKey(const ValueKey<String>('weekly_schedule_page_view')),
-    description: description,
-    finalStateFinder: find.byKey(
-      ValueKey<String>('week_page_${expectedWeekStart.toIso8601String()}'),
-    ),
-    direction: AxisDirection.right,
+    direction: forward ? AxisDirection.left : AxisDirection.right,
     settleAfter: false,
   );
   if (waitForSelectedWeekState) {
@@ -1225,7 +1218,7 @@ Future<_ScenarioEvidence> _flingScheduleForwardWithHeightSampling(
   sampleViewport();
 
   final weeklyPage = find.byType(WeeklySchedulePage);
-  await _pumpUntilWithCallback(
+  await _pumpUntil(
     tester,
     condition: () {
       final context = tester.element(weeklyPage.first);
@@ -1239,7 +1232,7 @@ Future<_ScenarioEvidence> _flingScheduleForwardWithHeightSampling(
     timeout: const Duration(seconds: 4),
     onPump: sampleViewport,
   );
-  await _pumpUntilWithCallback(
+  await _pumpUntil(
     tester,
     condition: () => !tester.binding.hasScheduledFrame,
     description: '$description hour viewport animation completion',
@@ -1260,28 +1253,6 @@ Future<_ScenarioEvidence> _flingScheduleForwardWithHeightSampling(
       ...evidence.animationChecks,
       'hour_viewport_progression': progressed,
     },
-  );
-}
-
-Future<_ScenarioEvidence> _flingCanteenForward(
-  WidgetTester tester, {
-  required String description,
-}) {
-  return _flingCanteenDay(
-    tester,
-    description: description,
-    preferForward: true,
-  );
-}
-
-Future<_ScenarioEvidence> _flingCanteenBackward(
-  WidgetTester tester, {
-  required String description,
-}) {
-  return _flingCanteenDay(
-    tester,
-    description: description,
-    preferForward: false,
   );
 }
 
@@ -1411,7 +1382,7 @@ Future<_ScenarioEvidence> _flingPageView(
   };
 
   try {
-    await _pumpUntilWithCallback(
+    await _pumpUntil(
       tester,
       condition: condition,
       description: '$description animation completion',
@@ -1593,14 +1564,14 @@ Future<_ScenarioEvidence> _waitForCanteenContentWithProgression(
   }
 
   sample();
-  await _pumpUntilWithCallback(
+  await _pumpUntil(
     tester,
     condition: () => find.byType(MealCard).evaluate().isNotEmpty,
     description: 'populated Canteen meal cards',
     timeout: const Duration(seconds: 8),
     onPump: sample,
   );
-  await _pumpUntilWithCallback(
+  await _pumpUntil(
     tester,
     condition: () => !tester.binding.hasScheduledFrame,
     description: 'Canteen loading-to-content transition completion',
@@ -1641,14 +1612,14 @@ Future<_ScenarioEvidence> _waitForDateRowsWithProgression(
   }
 
   sample();
-  await _pumpUntilWithCallback(
+  await _pumpUntil(
     tester,
     condition: () => sections.evaluate().isNotEmpty,
     description: 'populated cached Rapla Date rows',
     timeout: const Duration(seconds: 8),
     onPump: sample,
   );
-  await _pumpUntilWithCallback(
+  await _pumpUntil(
     tester,
     condition: () => !tester.binding.hasScheduledFrame,
     description: 'Dates loading indicator transition completion',
@@ -1699,14 +1670,14 @@ Future<_ScenarioEvidence> _waitForDualisContentWithProgression(
   }
 
   sample();
-  await _pumpUntilWithCallback(
+  await _pumpUntil(
     tester,
     condition: () => modulesReady.evaluate().isNotEmpty,
     description: 'populated Dualis demo modules',
     timeout: const Duration(seconds: 8),
     onPump: sample,
   );
-  await _pumpUntilWithCallback(
+  await _pumpUntil(
     tester,
     condition: () => !tester.binding.hasScheduledFrame,
     description: 'Dualis loading-to-content transition completion',
@@ -1928,10 +1899,11 @@ Future<void> _waitForWeeklyScheduleInitialization(WidgetTester tester) async {
     tester,
     condition: () {
       final context = tester.element(weeklyPage.first);
-      return Provider.of<WeeklyScheduleViewModel>(
+      final viewModel = Provider.of<WeeklyScheduleViewModel>(
         context,
         listen: false,
-      ).isInitializationComplete;
+      );
+      return viewModel.weekSchedule != null || viewModel.initializeFailed;
     },
     description: 'weekly schedule initialization',
   );
@@ -1971,25 +1943,9 @@ Future<void> _waitFor(
   );
 }
 
+/// Pumps [_pollStep] frames until [condition] holds. [onPump] runs after each
+/// pump so callers can sample intermediate visual state.
 Future<void> _pumpUntil(
-  WidgetTester tester, {
-  required bool Function() condition,
-  required String description,
-  Duration timeout = const Duration(seconds: 4),
-}) async {
-  final deadline = tester.binding.clock.fromNowBy(timeout);
-  while (!condition()) {
-    if (tester.binding.clock.now().isAfter(deadline)) {
-      throw StateError('Timed out waiting for $description.');
-    }
-    await tester.pump(_pollStep);
-  }
-}
-
-/// Like [_pumpUntil] but invokes [onPump] after each frame pump, allowing
-/// callers to sample intermediate visual state for animation verification
-/// (Issue 3).
-Future<void> _pumpUntilWithCallback(
   WidgetTester tester, {
   required bool Function() condition,
   required String description,
@@ -2002,9 +1958,7 @@ Future<void> _pumpUntilWithCallback(
       throw StateError('Timed out waiting for $description.');
     }
     await tester.pump(_pollStep);
-    if (onPump != null) {
-      onPump();
-    }
+    onPump?.call();
   }
 }
 

@@ -5,27 +5,6 @@ import 'package:flutter/material.dart';
 
 const Duration kCanteenDeferredPageSyncRetryDelay = Duration(milliseconds: 360);
 
-bool shouldDeferCanteenPageSync({
-  required bool hasClients,
-  required int attachedPositions,
-  required bool isScrolling,
-  required bool hasPendingPageDelta,
-}) {
-  if (!hasClients) {
-    return true;
-  }
-
-  if (attachedPositions != 1) {
-    return true;
-  }
-
-  if (hasPendingPageDelta) {
-    return true;
-  }
-
-  return isScrolling;
-}
-
 DateTime resolveCanteenPageSyncTarget({
   required DateTime baseDate,
   required List<DateTime> visibleDays,
@@ -81,39 +60,22 @@ class CanteenPageSyncCoordinator {
   }
 
   bool shouldDeferSync() {
-    final hasClients = pageController.hasClients;
-    final attachedPositions = pageController.positions.length;
-    final currentPage = hasClients && attachedPositions == 1
-        ? pageController.page
-        : null;
-    final hasPendingPageDelta = hasPendingCommittedCanteenPage(
-      committedPage: pageNotifier.value,
-      currentPage: currentPage,
-    );
-    final isScrolling = hasClients && attachedPositions == 1
-        ? pageController.position.isScrollingNotifier.value
-        : false;
-
-    if (!hasClients || attachedPositions != 1) {
+    if (!pageController.hasClients || pageController.positions.length != 1) {
       _scheduleDeferredRetry();
       return true;
     }
 
     _attachPageScrollListener();
 
-    if (shouldDeferCanteenPageSync(
-      hasClients: hasClients,
-      attachedPositions: attachedPositions,
-      isScrolling: isScrolling,
-      hasPendingPageDelta: hasPendingPageDelta,
+    if (hasPendingCommittedCanteenPage(
+      committedPage: pageNotifier.value,
+      currentPage: pageController.page,
     )) {
-      if (hasPendingPageDelta) {
-        _scheduleDeferredRetry();
-      }
+      _scheduleDeferredRetry();
       return true;
     }
 
-    return false;
+    return pageController.position.isScrollingNotifier.value;
   }
 
   void retryPendingSync() {

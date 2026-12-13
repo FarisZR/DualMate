@@ -1,9 +1,5 @@
-import 'dart:io';
-
 import 'package:dualmate/canteen/background/background_canteen_update.dart';
-import 'package:dualmate/common/appstart/performance_fixture_mode.dart';
-import 'package:dualmate/common/background/background_work_scheduler.dart';
-import 'package:dualmate/common/background/void_background_work_scheduler.dart';
+import 'package:dualmate/common/background/task_callback.dart';
 import 'package:dualmate/common/background/work_scheduler_service.dart';
 import 'package:dualmate/schedule/background/background_schedule_update.dart';
 import 'package:dualmate/schedule/ui/notification/next_day_information_notification.dart';
@@ -12,30 +8,20 @@ import 'package:kiwi/kiwi.dart';
 import 'package:dualmate/schedule/business/schedule_filter.dart';
 import 'package:dualmate/schedule/data/timetable_repository.dart';
 
-/// Reliable background scheduling only works on Android.
 class BackgroundInitialize {
-  final WorkSchedulerService Function()? _schedulerFactory;
+  final WorkSchedulerService Function() _createScheduler;
 
-  BackgroundInitialize({WorkSchedulerService Function()? schedulerFactory})
-    : _schedulerFactory = schedulerFactory;
+  BackgroundInitialize(this._createScheduler);
 
   Future<void> setupBackgroundScheduling() async {
-    WorkSchedulerService scheduler;
-    if (_schedulerFactory != null) {
-      scheduler = _schedulerFactory();
-    } else if (Platform.isAndroid && !isPerformanceFixtureMode) {
-      scheduler = BackgroundWorkScheduler();
-    } else {
-      scheduler = VoidBackgroundWorkScheduler();
-    }
-
+    final scheduler = _createScheduler();
     final container = KiwiContainer();
     container.registerInstance<WorkSchedulerService>(scheduler);
     final reminderController = container.isRegistered<ClassReminderController>()
         ? container.resolve<ClassReminderController>()
         : null;
 
-    var tasks = [
+    final tasks = <TaskCallback>[
       BackgroundCanteenUpdate(container.resolve(), container.resolve()),
       BackgroundScheduleUpdate(
         container.resolve(),
@@ -53,8 +39,7 @@ class BackgroundInitialize {
       ),
     ];
 
-    for (var task in tasks) {
-      scheduler.registerTask(task);
+    for (final task in tasks) {
       container.registerInstance(task, name: task.getName());
     }
 

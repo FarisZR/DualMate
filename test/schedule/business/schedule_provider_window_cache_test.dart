@@ -1,10 +1,8 @@
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
-import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
-import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../schedule_test_data.dart';
@@ -13,7 +11,7 @@ void main() {
   test('cached schedules are reused across multiple windows', () async {
     final repository = _CountingScheduleEntryRepository();
     final provider = ScheduleProvider(
-      _FakeScheduleSourceProvider(),
+      FakeScheduleSourceProvider(),
       repository,
       _FakeScheduleQueryInformationRepository(),
       _FakePreferencesProvider(),
@@ -55,20 +53,6 @@ class _CountingScheduleEntryRepository implements ScheduleEntryRepository {
   dynamic noSuchMethod(Invocation invocation) {
     throw UnsupportedError(
         'Unexpected ScheduleEntryRepository call: $invocation');
-  }
-}
-
-class _FakeScheduleSourceProvider implements ScheduleSourceProvider {
-  @override
-  ScheduleSourceType get currentScheduleSourceType => ScheduleSourceType.None;
-
-  @override
-  void addDidChangeScheduleSourceCallback(OnDidChangeScheduleSource callback) {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    throw UnsupportedError(
-        'Unexpected ScheduleSourceProvider call: $invocation');
   }
 }
 

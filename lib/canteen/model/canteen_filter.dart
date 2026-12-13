@@ -1,12 +1,7 @@
 import 'package:dualmate/canteen/model/meal.dart';
 import 'package:dualmate/canteen/model/meal_type.dart';
 
-enum CanteenFilter {
-  all,
-  noPork,
-  vegetarian,
-  vegan,
-}
+enum CanteenFilter { all, noPork, vegetarian, vegan }
 
 extension CanteenFilterExtension on CanteenFilter {
   bool allowsMeal(Meal meal) {

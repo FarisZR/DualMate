@@ -10,7 +10,8 @@ import 'package:dualmate/schedule/ui/weeklyschedule/weekly_schedule_page.dart';
 import 'package:dualmate/schedule/ui/widgets/class_reminder_paused_notice.dart';
 import 'package:dualmate/schedule/ui/widgets/schedule_empty_state.dart';
 import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
-import 'package:dualmate/ui/main_page.dart';
+import 'package:dualmate/ui/navigation/main_bar_scope.dart';
+import 'package:dualmate/ui/navigation/section_visibility.dart';
 import 'package:flutter/material.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:provider/provider.dart';
@@ -23,12 +24,15 @@ class SchedulePage extends StatefulWidget {
     _sharedWeeklyScheduleViewModel = null;
   }
 
-  static Future<void> prepareForActivation() {
-    SchedulePage._sharedWeeklyScheduleViewModel ??= WeeklyScheduleViewModel(
+  static WeeklyScheduleViewModel _ensureSharedWeeklyScheduleViewModel() {
+    return _sharedWeeklyScheduleViewModel ??= WeeklyScheduleViewModel(
       KiwiContainer().resolve(),
       KiwiContainer().resolve(),
     );
-    return SchedulePage._sharedWeeklyScheduleViewModel!.prepareCachedSchedule();
+  }
+
+  static Future<void> prepareForActivation() {
+    return _ensureSharedWeeklyScheduleViewModel().prepareCachedSchedule();
   }
 
   @override
@@ -36,19 +40,13 @@ class SchedulePage extends StatefulWidget {
 }
 
 class _SchedulePageState extends State<SchedulePage> {
-  static const int _scheduleNavigationIndex = 0;
   static const Duration _weeklyInitDelay = Duration(milliseconds: 520);
 
-  WeeklyScheduleViewModel get weeklyScheduleViewModel {
-    SchedulePage._sharedWeeklyScheduleViewModel ??= WeeklyScheduleViewModel(
-      KiwiContainer().resolve(),
-      KiwiContainer().resolve(),
-    );
-    return SchedulePage._sharedWeeklyScheduleViewModel!;
-  }
+  WeeklyScheduleViewModel get weeklyScheduleViewModel =>
+      SchedulePage._ensureSharedWeeklyScheduleViewModel();
 
   Timer? _weeklyInitTimer;
-  ValueNotifier<int>? _currentEntryIndex;
+  bool? _sectionVisible;
   bool _scheduleSourceInitialized = false;
   bool _weeklyInitializationStarted = false;
   bool _deferredWorkSyncScheduled = false;
@@ -60,13 +58,11 @@ class _SchedulePageState extends State<SchedulePage> {
       if (!mounted) return;
       PerformanceTelemetry.instance.markNavEvent(name: "schedule.entry");
     });
-    _scheduleDeferredWorkSync();
   }
 
   @override
   void dispose() {
-    _currentEntryIndex?.removeListener(_handleNavigationIndexChanged);
-    _weeklyInitTimer?.cancel();
+    _cancelWeeklyInitTimer();
     super.dispose();
   }
 
@@ -138,24 +134,9 @@ class _SchedulePageState extends State<SchedulePage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    ValueNotifier<int>? nextEntryIndex;
-    try {
-      nextEntryIndex = Provider.of<ValueNotifier<int>>(context, listen: false);
-    } on ProviderNotFoundException {
-      nextEntryIndex = null;
-    }
-
-    if (_currentEntryIndex == nextEntryIndex) {
-      return;
-    }
-
-    _currentEntryIndex?.removeListener(_handleNavigationIndexChanged);
-    _currentEntryIndex = nextEntryIndex;
-    _currentEntryIndex?.addListener(_handleNavigationIndexChanged);
-    _scheduleDeferredWorkSync();
-  }
-
-  void _handleNavigationIndexChanged() {
+    final visible = SectionVisibility.of(context);
+    if (_sectionVisible == visible) return;
+    _sectionVisible = visible;
     _scheduleDeferredWorkSync();
   }
 
@@ -174,8 +155,7 @@ class _SchedulePageState extends State<SchedulePage> {
     if (!mounted) return;
     weeklyScheduleViewModel.setScheduleVisible(_isScheduleSectionVisible);
     if (!_isScheduleSectionVisible) {
-      _weeklyInitTimer?.cancel();
-      _weeklyInitTimer = null;
+      _cancelWeeklyInitTimer();
       return;
     }
 
@@ -183,13 +163,12 @@ class _SchedulePageState extends State<SchedulePage> {
     _scheduleDeferredWeeklyInitialization();
   }
 
-  bool get _isScheduleSectionVisible {
-    final currentEntryIndex = _currentEntryIndex;
-    if (currentEntryIndex == null) {
-      return true;
-    }
-    return currentEntryIndex.value == _scheduleNavigationIndex;
+  void _cancelWeeklyInitTimer() {
+    _weeklyInitTimer?.cancel();
+    _weeklyInitTimer = null;
   }
+
+  bool get _isScheduleSectionVisible => _sectionVisible ?? true;
 
   void _initializeScheduleSourceIfNeeded() {
     if (_scheduleSourceInitialized) return;
@@ -206,12 +185,10 @@ class _SchedulePageState extends State<SchedulePage> {
       return;
     }
     _weeklyInitTimer = Timer(_weeklyInitDelay, () {
-      if (!mounted) return;
-      if (!_isScheduleSectionVisible) {
-        _weeklyInitTimer = null;
+      _weeklyInitTimer = null;
+      if (!mounted || !_isScheduleSectionVisible) {
         return;
       }
-      _weeklyInitTimer = null;
       // A looping loading indicator can keep the scheduler busy indefinitely.
       _weeklyInitializationStarted = true;
       unawaited(weeklyScheduleViewModel.initialize());

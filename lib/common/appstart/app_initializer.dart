@@ -3,13 +3,11 @@ import 'package:dualmate/canteen/business/canteen_location_service.dart';
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dualmate/canteen/business/canteen_provider.dart';
 import 'package:dualmate/common/appstart/background_initialize.dart';
 import 'package:dualmate/common/appstart/performance_fixture_mode.dart';
 import 'package:dualmate/common/appstart/debug_startup_overrides.dart';
 import 'package:dualmate/common/appstart/performance_fixture_schedule_source.dart';
 import 'package:dualmate/common/logging/app_diagnostics.dart';
-import 'package:dualmate/common/appstart/localization_initialize.dart';
 import 'package:dualmate/common/appstart/notification_schedule_changed_initialize.dart';
 import 'package:dualmate/common/appstart/notifications_initialize.dart';
 import 'package:dualmate/common/appstart/notification_settings_state.dart';
@@ -32,7 +30,6 @@ import 'package:timezone/data/latest.dart' as tz;
 bool isInitialized = false;
 bool isBaseInitialized = false;
 bool isForegroundHeavyInitialized = false;
-bool isForegroundCanteenPrewarmInitialized = false;
 
 bool shouldAutoRequestNotificationPermissionAtStartup() {
   return false;
@@ -145,27 +142,15 @@ Future<void> initializeAppBase(bool isBackground) async {
     );
   }
 
-  print("Base init: time zones deferred ${stopwatch.elapsedMilliseconds}ms");
-
-  if (isBackground) {
-    await LocalizationInitialize.fromPreferences(
-      KiwiContainer().resolve<PreferencesProvider>(),
-    ).setupLocalizations();
-    print("Base init: localizations ${stopwatch.elapsedMilliseconds}ms");
-  } else {
-    // Foreground UI localizations are provided by LocalizationDelegate.
-    // Registering a second localization object in Kiwi here causes avoidable
-    // startup work on the first frame path.
-    print(
-      "Base init: localizations deferred ${stopwatch.elapsedMilliseconds}ms",
-    );
-  }
   print("Base init finished ${stopwatch.elapsedMilliseconds}ms");
 
   isBaseInitialized = true;
 }
 
-Future<void> initializeAppBackground(bool isBackground) async {
+Future<void> initializeAppBackground(
+  bool isBackground, {
+  required WorkSchedulerService Function() createWorkScheduler,
+}) async {
   if (isInitialized) {
     print("Already initialized. Abort.");
     return;
@@ -212,7 +197,7 @@ Future<void> initializeAppBackground(bool isBackground) async {
 
   Object? backgroundInitializationError;
   try {
-    await BackgroundInitialize().setupBackgroundScheduling();
+    await BackgroundInitialize(createWorkScheduler).setupBackgroundScheduling();
     print("Background init: workmanager ${stopwatch.elapsedMilliseconds}ms");
   } catch (error, trace) {
     backgroundInitializationError = error;
@@ -296,11 +281,11 @@ Future<void> initializeAppForegroundHeavy({
 
   isForegroundHeavyInitialized = true;
 
-  final runCalendar = runCalendarSync ?? initializeForegroundCalendarSyncOnly;
+  final runCalendar = runCalendarSync ?? _initializeForegroundCalendarSync;
   await runCalendar();
 }
 
-Future<void> initializeForegroundCalendarSyncOnly() async {
+Future<void> _initializeForegroundCalendarSync() async {
   if (!isLocalCalendarFeatureEnabled) {
     return;
   }
@@ -308,76 +293,6 @@ Future<void> initializeForegroundCalendarSyncOnly() async {
   final stopwatch = Stopwatch()..start();
   unawaited(_setupCalendarSyncInBackground(stopwatch));
   print("Foreground heavy init scheduled ${stopwatch.elapsedMilliseconds}ms");
-}
-
-Future<void> prewarmCanteenIfStale({
-  Duration staleAfter = const Duration(hours: 2),
-  Future<void> Function()? runCanteenPrewarm,
-}) async {
-  if (isPerformanceFixtureMode) {
-    return;
-  }
-  if (isForegroundCanteenPrewarmInitialized) {
-    return;
-  }
-
-  isForegroundCanteenPrewarmInitialized = true;
-
-  final prewarm =
-      runCanteenPrewarm ??
-      () async {
-        final stopwatch = Stopwatch()..start();
-        await _prewarmCanteenIfStaleInBackground(
-          stopwatch,
-          staleAfter: staleAfter,
-        );
-      };
-
-  await prewarm();
-}
-
-Future<void> _prewarmCanteenIfStaleInBackground(
-  Stopwatch stopwatch, {
-  required Duration staleAfter,
-}) async {
-  try {
-    await KiwiContainer().resolve<CanteenProvider>().refreshWeekIfStale(
-      DateTime.now(),
-      staleAfter: staleAfter,
-      prefetchNextWeek: false,
-    );
-    print(
-      "Foreground canteen prewarm: refresh ${stopwatch.elapsedMilliseconds}ms",
-    );
-  } on Exception catch (exception, trace) {
-    print("Foreground canteen prewarm failed (${exception.runtimeType})");
-    print(exception);
-    print(trace);
-    await _reportNonFatalInitException(
-      exception,
-      trace,
-      message: 'Foreground canteen prewarm failed',
-      tags: {'feature': 'canteen'},
-      contexts: {
-        'canteen': {'phase': 'foreground_prewarm'},
-      },
-    );
-    // Swallowing here is intentional; we don't want to block startup.
-  } catch (error, trace) {
-    print("Foreground canteen prewarm failed");
-    print(error);
-    print(trace);
-    await _reportNonFatalInitException(
-      error,
-      trace,
-      message: 'Foreground canteen prewarm failed',
-      tags: {'feature': 'canteen'},
-      contexts: {
-        'canteen': {'phase': 'foreground_prewarm'},
-      },
-    );
-    // Swallowing here is intentional; we don't want to block startup.
-  }
 }
 
 Future<void> _setupCalendarSyncInBackground(Stopwatch stopwatch) async {
@@ -393,24 +308,8 @@ Future<void> _setupCalendarSyncInBackground(Stopwatch stopwatch) async {
     print(
       "Foreground heavy init: calendar sync ${stopwatch.elapsedMilliseconds}ms",
     );
-  } on Exception catch (exception, trace) {
-    print(
-      "Foreground heavy init: calendar sync failed (${exception.runtimeType})",
-    );
-    print(exception);
-    print(trace);
-    await _reportNonFatalInitException(
-      exception,
-      trace,
-      message: 'Foreground heavy init: calendar sync failed',
-      tags: {'feature': 'calendar'},
-      contexts: {
-        'calendar': {'phase': 'foreground_sync_setup'},
-      },
-    );
-    // Swallowing here is intentional; we don't want to block startup.
   } catch (error, trace) {
-    print("Foreground heavy init: calendar sync failed");
+    print("Foreground heavy init: calendar sync failed (${error.runtimeType})");
     print(error);
     print(trace);
     await _reportNonFatalInitException(
@@ -422,10 +321,5 @@ Future<void> _setupCalendarSyncInBackground(Stopwatch stopwatch) async {
         'calendar': {'phase': 'foreground_sync_setup'},
       },
     );
-    // Swallowing here is intentional; we don't want to block startup.
   }
-}
-
-Future<void> initializeApp(bool isBackground) async {
-  await initializeAppBackground(isBackground);
 }

@@ -1,8 +1,6 @@
 import 'dart:async';
 
-import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
-import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
@@ -15,6 +13,7 @@ import 'package:dualmate/dualis/ui/dualis_page.dart';
 import 'package:dualmate/dualis/ui/login/dualis_login_page.dart';
 import 'package:dualmate/dualis/ui/viewmodels/study_grades_view_model.dart';
 import 'package:dualmate/dualis/ui/widgets/login_form_widget.dart';
+import 'package:dualmate/ui/navigation/section_visibility.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
@@ -24,6 +23,8 @@ import '../../schedule/schedule_test_data.dart';
 
 import 'package:kiwi/kiwi.dart';
 import 'package:provider/provider.dart';
+
+import '../../support/in_memory_storage.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -40,8 +41,8 @@ void main() {
     tester,
   ) async {
     final preferences = PreferencesProvider(
-      _FakePreferencesAccess(),
-      _FakeSecureStorageAccess(),
+      InMemoryPreferencesAccess(),
+      InMemorySecureStorageAccess(),
     );
     KiwiContainer().registerInstance<PreferencesProvider>(preferences);
     await preferences.storeDualisCredentials(
@@ -76,6 +77,65 @@ void main() {
     );
   });
 
+  testWidgets('activates only while its section is visible', (tester) async {
+    final preferences = PreferencesProvider(
+      InMemoryPreferencesAccess(),
+      InMemorySecureStorageAccess(),
+    );
+    KiwiContainer().registerInstance<PreferencesProvider>(preferences);
+    final viewModel = _CountingStudyGradesViewModel(
+      preferences,
+      _DelayedLoginDualisService(),
+      ScheduleSourceProvider(preferences, true, TestTimetables()),
+    );
+    addTearDown(viewModel.dispose);
+    final visible = ValueNotifier<bool>(false);
+    addTearDown(visible.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<StudyGradesViewModel>.value(
+        value: viewModel,
+        child: MaterialApp(
+          localizationsDelegates: const [
+            LocalizationDelegate(),
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('en'), Locale('de')],
+          home: ValueListenableBuilder<bool>(
+            valueListenable: visible,
+            child: const Scaffold(body: DualisPage()),
+            builder: (_, active, page) =>
+                SectionVisibility(active: active, child: page!),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(viewModel.visibleCalls, 0);
+
+    visible.value = true;
+    await tester.pump();
+    await tester.pump();
+    expect(viewModel.visibleCalls, 1);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(viewModel.visibleCalls, 2);
+
+    visible.value = false;
+    await tester.pump();
+    visible.value = true;
+    await tester.pump();
+    await tester.pump();
+    expect(viewModel.visibleCalls, 3);
+  });
+
   testWidgets('login form stays centered on wide screens after loading fades', (
     tester,
   ) async {
@@ -84,8 +144,8 @@ void main() {
     tester.view.physicalSize = const Size(800, 1280);
 
     final preferences = PreferencesProvider(
-      _FakePreferencesAccess(),
-      _FakeSecureStorageAccess(),
+      InMemoryPreferencesAccess(),
+      InMemorySecureStorageAccess(),
     );
     KiwiContainer().registerInstance<PreferencesProvider>(preferences);
     final viewModel = StudyGradesViewModel(
@@ -105,12 +165,8 @@ void main() {
 }
 
 Widget _wrapWithApp(StudyGradesViewModel viewModel) {
-  final sectionIndex = ValueNotifier<int>(2);
-  return MultiProvider(
-    providers: [
-      ChangeNotifierProvider<StudyGradesViewModel>.value(value: viewModel),
-      ChangeNotifierProvider<ValueNotifier<int>>.value(value: sectionIndex),
-    ],
+  return ChangeNotifierProvider<StudyGradesViewModel>.value(
+    value: viewModel,
     child: MaterialApp(
       localizationsDelegates: const [
         LocalizationDelegate(),
@@ -119,9 +175,17 @@ Widget _wrapWithApp(StudyGradesViewModel viewModel) {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: const [Locale('en'), Locale('de')],
-      home: const Scaffold(body: DualisPage(sectionIndex: 2)),
+      home: const Scaffold(body: DualisPage()),
     ),
   );
+}
+
+class _CountingStudyGradesViewModel extends StudyGradesViewModel {
+  _CountingStudyGradesViewModel(super.a, super.b, super.c);
+  int visibleCalls = 0;
+
+  @override
+  Future<void> onPageVisible() async => visibleCalls++;
 }
 
 class _DelayedLoginDualisService extends DualisService {
@@ -177,33 +241,5 @@ class _DelayedLoginDualisService extends DualisService {
       return;
     }
     _loginCompleter.complete();
-  }
-}
-
-class _FakePreferencesAccess extends PreferencesAccess {
-  final Map<String, Object?> _store = <String, Object?>{};
-
-  @override
-  Future<void> set<T>(String key, T value) async {
-    _store[key] = value;
-  }
-
-  @override
-  Future<T?> get<T>(String key) async {
-    return _store[key] as T?;
-  }
-}
-
-class _FakeSecureStorageAccess extends SecureStorageAccess {
-  final Map<String, String?> _store = <String, String?>{};
-
-  @override
-  Future<void> set(String key, String value) async {
-    _store[key] = value;
-  }
-
-  @override
-  Future<String?> get(String key) async {
-    return _store[key];
   }
 }

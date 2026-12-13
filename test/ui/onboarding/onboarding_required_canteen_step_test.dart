@@ -33,7 +33,6 @@ void main() {
     container.registerInstance<DualisService>(_FakeDualisService());
 
     final viewModel = OnboardingViewModel(
-      preferencesProvider,
       container.resolve<ScheduleSourceProvider>(),
       () {},
     );

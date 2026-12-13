@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   setUp(() {
     isForegroundHeavyInitialized = false;
-    isForegroundCanteenPrewarmInitialized = false;
   });
 
   test('foreground heavy init runs calendar-only path once', () async {
@@ -22,23 +21,6 @@ void main() {
     );
 
     expect(calendarCalls, 1);
-  });
-
-  test('canteen prewarm runs at most once per process', () async {
-    var prewarmCalls = 0;
-
-    await prewarmCanteenIfStale(
-      runCanteenPrewarm: () async {
-        prewarmCalls++;
-      },
-    );
-    await prewarmCanteenIfStale(
-      runCanteenPrewarm: () async {
-        prewarmCalls++;
-      },
-    );
-
-    expect(prewarmCalls, 1);
   });
 
   test('notification runtime permission is not auto-requested at startup', () {

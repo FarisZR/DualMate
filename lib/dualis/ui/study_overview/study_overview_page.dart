@@ -21,8 +21,16 @@ class StudyOverviewPage extends StatelessWidget {
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: <Widget>[
-          SliverToBoxAdapter(child: buildGpaCredits(context)),
-          SliverToBoxAdapter(child: buildModulesTitle(context)),
+          SliverToBoxAdapter(child: _buildGpaCredits()),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+              child: Text(
+                L.of(context).dualisOverviewModuleGrades,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+          ),
           PropertyChangeConsumer<StudyGradesViewModel, String>(
             properties: const [
               'allModules',
@@ -49,13 +57,8 @@ class StudyOverviewPage extends StatelessWidget {
                   return DualisSliverContentTransition(
                     showLoading: showLoading,
                     contentKey: model.allModules,
-                    loadingBuilder: (_) => const SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Center(
-                        child: ExpressiveLoadingIndicator(
-                          key: ValueKey<String>('dualis_modules_loading'),
-                        ),
-                      ),
+                    loadingKey: const ValueKey<String>(
+                      'dualis_modules_loading',
                     ),
                     contentBuilder: (_) => _OverviewModulesSliver(
                       key: ValueKey<String>(
@@ -71,60 +74,40 @@ class StudyOverviewPage extends StatelessWidget {
     );
   }
 
-  Widget buildGpaCredits(BuildContext context) {
+  Widget _buildGpaCredits() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          PropertyChangeConsumer<StudyGradesViewModel, String>(
-            properties: const ['studyGrades', 'isLoadingStudyGrades'],
-            builder:
-                (
-                  BuildContext context,
-                  StudyGradesViewModel? model,
-                  Set<String>? properties,
-                ) {
-                  if (model == null) return const SizedBox.shrink();
+      child: PropertyChangeConsumer<StudyGradesViewModel, String>(
+        properties: const ['studyGrades', 'isLoadingStudyGrades'],
+        builder:
+            (
+              BuildContext context,
+              StudyGradesViewModel? model,
+              Set<String>? properties,
+            ) {
+              if (model == null) return const SizedBox.shrink();
 
-                  return AnimatedSwitcher(
-                    duration: contentTransitionDuration(context),
-                    switchInCurve: Curves.easeOut,
-                    switchOutCurve: Curves.easeIn,
-                    child: model.isLoadingStudyGrades && !model.hasStudyGrades
-                        ? const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 48),
-                            child: Center(
-                              child: ExpressiveLoadingIndicator(
-                                key: ValueKey<String>(
-                                  'dualis_overview_summary_loading',
-                                ),
-                              ),
+              return AnimatedSwitcher(
+                duration: contentTransitionDuration(context),
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                child: model.isLoadingStudyGrades && !model.hasStudyGrades
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 48),
+                        child: Center(
+                          child: ExpressiveLoadingIndicator(
+                            key: ValueKey<String>(
+                              'dualis_overview_summary_loading',
                             ),
-                          )
-                        : _OverviewSummary(
-                            key: const ValueKey<String>(
-                              'dualis_overview_summary',
-                            ),
-                            grades: model.studyGrades,
                           ),
-                  );
-                },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget buildModulesTitle(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 24, 0, 12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Text(
-          L.of(context).dualisOverviewModuleGrades,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
+                        ),
+                      )
+                    : _OverviewSummary(
+                        key: const ValueKey<String>('dualis_overview_summary'),
+                        grades: model.studyGrades,
+                      ),
+              );
+            },
       ),
     );
   }

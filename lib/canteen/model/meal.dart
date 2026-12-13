@@ -1,7 +1,6 @@
 import 'package:dualmate/canteen/model/meal_type.dart';
 
 class Meal {
-  int? id;
   final DateTime date;
   final String name;
   final String category;
@@ -10,7 +9,6 @@ class Meal {
   final List<MealType> mealTypes;
 
   Meal({
-    this.id,
     required this.date,
     required this.name,
     required this.category,
@@ -18,6 +16,4 @@ class Meal {
     required this.notes,
     required this.mealTypes,
   });
-
-  String get formattedPrice => price.toStringAsFixed(2);
 }

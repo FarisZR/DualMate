@@ -55,9 +55,9 @@ class ScheduleNavigationEntry extends NavigationEntry<ScheduleViewModel> {
           properties: const ["didSetupProperly"],
           builder: (BuildContext _, ScheduleViewModel? __, Set<String>? ___) =>
               viewModel.didSetupProperly
-              ? Container()
+              ? const SizedBox.shrink()
               : IconButton(
-                  icon: Icon(Icons.help_outline),
+                  icon: const Icon(Icons.help_outline),
                   onPressed: () async {
                     await ScheduleHelpDialog().show(context);
                   },
@@ -65,23 +65,16 @@ class ScheduleNavigationEntry extends NavigationEntry<ScheduleViewModel> {
                 ),
         ),
       ),
-      PropertyChangeProvider<ScheduleViewModel, String>(
-        value: viewModel,
-        child: PropertyChangeConsumer<ScheduleViewModel, String>(
-          properties: const ["didSetupProperly"],
-          builder: (BuildContext _, ScheduleViewModel? __, Set<String>? ___) =>
-              IconButton(
-                icon: Icon(Icons.tune),
-                tooltip: L.of(context).timetableCustomize,
-                onPressed: () async {
-                  await Navigator.of(context).push<bool>(
-                    MaterialPageRoute(
-                      builder: (_) => const TimetableCustomizationPage(),
-                    ),
-                  );
-                },
-              ),
-        ),
+      IconButton(
+        icon: const Icon(Icons.tune),
+        tooltip: L.of(context).timetableCustomize,
+        onPressed: () async {
+          await Navigator.of(context).push<bool>(
+            MaterialPageRoute(
+              builder: (_) => const TimetableCustomizationPage(),
+            ),
+          );
+        },
       ),
     ];
   }

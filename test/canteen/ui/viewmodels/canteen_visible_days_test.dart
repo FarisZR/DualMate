@@ -1,24 +1,21 @@
 import 'package:dualmate/canteen/business/canteen_provider.dart';
-import 'package:dualmate/canteen/data/canteen_meal_repository.dart';
 import 'package:dualmate/canteen/model/canteen_location.dart';
 import 'package:dualmate/canteen/model/daily_menu.dart';
 import 'package:dualmate/canteen/model/meal.dart';
-import 'package:dualmate/canteen/service/canteen_scraper.dart';
-import 'package:dualmate/canteen/service/dhbw_app_canteen_source.dart';
 import 'package:dualmate/canteen/ui/viewmodels/canteen_view_model.dart';
-import 'package:dualmate/common/data/database_access.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../test_canteen_location_service.dart';
+import '../canteen_ui_test_support.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('returns only days with actual meal content as visible days', () async {
     final monday = DateTime(2026, 2, 9);
-    final weekStart = toStartOfDay(toMonday(monday));
+    final weekStart = toStartOfWeek(monday);
     final tuesday = weekStart.add(const Duration(days: 1));
     final thursday = weekStart.add(const Duration(days: 3));
 
@@ -35,7 +32,7 @@ void main() {
 
   test('clamps target date to nearest visible content day', () async {
     final monday = DateTime(2026, 2, 9);
-    final weekStart = toStartOfDay(toMonday(monday));
+    final weekStart = toStartOfWeek(monday);
     final tuesday = weekStart.add(const Duration(days: 1));
     final thursday = weekStart.add(const Duration(days: 3));
 
@@ -58,7 +55,7 @@ void main() {
     'ignores menu update callbacks captured before location changes',
     () async {
       final monday = DateTime(2026, 2, 9);
-      final weekStart = toStartOfDay(toMonday(monday));
+      final weekStart = toStartOfWeek(monday);
       final tuesday = weekStart.add(const Duration(days: 1));
       final oldLocationMenus = _buildMenus(weekStart, <DateTime>{tuesday});
       final locationService = TestCanteenLocationService();
@@ -90,7 +87,7 @@ void main() {
     'reloads selected location when shared location service changes',
     () async {
       final monday = DateTime(2026, 2, 9);
-      final weekStart = toStartOfDay(toMonday(monday));
+      final weekStart = toStartOfWeek(monday);
       final tuesday = weekStart.add(const Duration(days: 1));
       final locationService = TestCanteenLocationService();
       final provider = _FakeCanteenProvider({
@@ -141,30 +138,13 @@ List<DailyMenu> _buildMenus(DateTime weekStart, Set<DateTime> mealDays) {
   });
 }
 
-class _FakeCanteenProvider extends CanteenProvider {
+class _FakeCanteenProvider extends TestCanteenProvider {
   final Map<DateTime, List<DailyMenu>> _menusByWeek;
-  final List<CanteenMenuUpdatedCallback> _callbacks = [];
 
   List<CanteenMenuUpdatedCallback> get callbacks =>
-      List.unmodifiable(_callbacks);
+      List.unmodifiable(menuCallbacks);
 
-  _FakeCanteenProvider(this._menusByWeek)
-    : super(
-        CanteenMealRepository(_FakeDatabaseAccess()),
-        TestCanteenLocationService(),
-        CanteenScraper(),
-        DhbwAppCanteenSource(),
-      );
-
-  @override
-  void addMenuUpdatedCallback(CanteenMenuUpdatedCallback callback) {
-    _callbacks.add(callback);
-  }
-
-  @override
-  void removeMenuUpdatedCallback(CanteenMenuUpdatedCallback callback) {
-    _callbacks.remove(callback);
-  }
+  _FakeCanteenProvider(this._menusByWeek);
 
   @override
   Future<List<DailyMenu>> getCachedWeek(DateTime date) async {
@@ -172,23 +152,12 @@ class _FakeCanteenProvider extends CanteenProvider {
   }
 
   @override
-  Future<DateTime?> lastUpdatedForWeek(DateTime date) async {
-    return null;
-  }
-
-  @override
   Future<List<DailyMenu>> refreshWeek(
     DateTime date, [
     CancellationToken? cancellationToken,
   ]) async {
-    final weekStart = toStartOfDay(toMonday(date));
-    final weekEnd = weekStart.add(const Duration(days: 5));
     final menus = _menusForWeek(date);
-
-    for (final callback in _callbacks) {
-      await callback(menus, weekStart, weekEnd);
-    }
-
+    await notifyMenuUpdated(menus, toStartOfWeek(date));
     return menus;
   }
 
@@ -203,49 +172,7 @@ class _FakeCanteenProvider extends CanteenProvider {
   }
 
   List<DailyMenu> _menusForWeek(DateTime date) {
-    final weekStart = toStartOfDay(toMonday(date));
-    return _menusByWeek[weekStart] ?? _emptyWeek(weekStart);
-  }
-
-  List<DailyMenu> _emptyWeek(DateTime weekStart) {
-    return List.generate(5, (index) {
-      final date = toStartOfDay(weekStart.add(Duration(days: index)));
-      return DailyMenu(date: date, meals: <Meal>[]);
-    });
-  }
-}
-
-class _FakeDatabaseAccess extends DatabaseAccess {
-  @override
-  Future<List<Map<String, dynamic>>> queryRows(
-    String table, {
-    bool? distinct,
-    List<String>? columns,
-    String? where,
-    List<dynamic>? whereArgs,
-    String? groupBy,
-    String? having,
-    String? orderBy,
-    int? limit,
-    int? offset,
-  }) async {
-    return <Map<String, dynamic>>[];
-  }
-
-  @override
-  Future<List<Map<String, dynamic>>> rawQuery(
-    String sql,
-    List<dynamic> parameters,
-  ) async {
-    return <Map<String, dynamic>>[];
-  }
-
-  @override
-  Future<int> deleteWhere(
-    String table, {
-    String? where,
-    List<dynamic>? whereArgs,
-  }) async {
-    return 0;
+    final weekStart = toStartOfWeek(date);
+    return _menusByWeek[weekStart] ?? emptyCanteenWeek(weekStart);
   }
 }

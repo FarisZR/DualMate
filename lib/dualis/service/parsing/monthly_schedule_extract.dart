@@ -1,4 +1,4 @@
-import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/common/util/parsing_utils.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:html/dom.dart';
@@ -7,12 +7,7 @@ import 'package:intl/intl.dart';
 
 class MonthlyScheduleExtract {
   Schedule extractScheduleFromMonthly(String body) {
-    try {
-      return _extractScheduleFromMonthly(body);
-    } catch (e, trace) {
-      if (e.runtimeType is ParseException) rethrow;
-      throw ParseException.withInner(e, trace);
-    }
+    return parseOrThrow(() => _extractScheduleFromMonthly(body));
   }
 
   Schedule _extractScheduleFromMonthly(String body) {

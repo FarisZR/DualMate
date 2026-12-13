@@ -1,44 +1,33 @@
 package com.fariszr.dualmate.widget.now
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.os.Bundle
-import android.os.Build
 import android.util.Log
-import android.view.View
-import android.widget.RemoteViews
 import com.fariszr.dualmate.AlarmManagerUtils
-import com.fariszr.dualmate.MainActivity
 import com.fariszr.dualmate.R
 import com.fariszr.dualmate.database.ScheduleProvider
 import com.fariszr.dualmate.model.ScheduleEntry
-import com.fariszr.dualmate.widget.WidgetHelper
-import org.threeten.bp.LocalDate
-import org.threeten.bp.Instant
+import com.fariszr.dualmate.widget.MultiDayAppWidgetProvider
 import com.fariszr.dualmate.widget.startOfDayMillis
+import java.time.Instant
+import java.time.LocalDate
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
-class ScheduleNowWidget : AppWidgetProvider() {
-    override fun onAppWidgetOptionsChanged(
+class ScheduleNowWidget : MultiDayAppWidgetProvider() {
+    override val layoutResId = R.layout.widget_schedule_now
+    override val listViewId = R.id.schedule_entries_list_view
+    override val openAction = "com.fariszr.dualmate.OPEN_SCHEDULE"
+    override val serviceClass = NowScheduleEntryRemoteViewsService::class.java
+
+    override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
-        appWidgetId: Int,
-        newOptions: Bundle
+        appWidgetIds: IntArray
     ) {
-        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-        appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetId, R.id.schedule_entries_list_view)
-    }
-
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        for (appWidgetId in appWidgetIds) {
-            updateAppWidget(context, appWidgetManager, appWidgetId)
-        }
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
 
         val appContext = context.applicationContext
         val pendingResult = goAsync()
@@ -55,52 +44,6 @@ class ScheduleNowWidget : AppWidgetProvider() {
     override fun onDisabled(context: Context) {
         cancelWidgetUpdate(context)
     }
-
-    private fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
-        Log.d("ScheduleNowWidget", "Updating widget with id $appWidgetId")
-
-        val views = RemoteViews(context.packageName, R.layout.widget_schedule_now)
-
-
-        if (WidgetHelper(context).isWidgetEnabled()) {
-            views.setViewVisibility(R.id.layout_purchase, View.INVISIBLE)
-            views.setViewVisibility(R.id.schedule_entries_list_view, View.VISIBLE)
-            val pendingIntent = PendingIntent.getActivity(
-                context,
-                0,
-                Intent(context, MainActivity::class.java).apply {
-                    action = "com.fariszr.dualmate.OPEN_SCHEDULE"
-                },
-                pendingIntentFlags()
-            )
-            updateScheduleEntryList(context, views, appWidgetManager, appWidgetId, pendingIntent)
-            views.setViewVisibility(R.id.layout_empty_state, View.INVISIBLE)
-        } else {
-            views.setViewVisibility(R.id.layout_empty_state, View.INVISIBLE)
-            views.setViewVisibility(R.id.schedule_entries_list_view, View.INVISIBLE)
-            views.setViewVisibility(R.id.layout_purchase, View.VISIBLE)
-        }
-
-        appWidgetManager.updateAppWidget(appWidgetId, views)
-    }
-
-    private fun updateScheduleEntryList(
-        context: Context,
-        views: RemoteViews,
-        appWidgetManager: AppWidgetManager,
-        id: Int,
-        pendingIntent: PendingIntent
-    ) {
-        val intent = Intent(context, NowScheduleEntryRemoteViewsService::class.java).apply {
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-            data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
-        }
-        views.setRemoteAdapter(R.id.schedule_entries_list_view, intent)
-        views.setPendingIntentTemplate(R.id.schedule_entries_list_view, pendingIntent)
-
-        appWidgetManager.notifyAppWidgetViewDataChanged(id, R.id.schedule_entries_list_view)
-    }
-
 
     companion object {
         private val backgroundExecutor: Executor = Executors.newSingleThreadExecutor { runnable ->
@@ -131,25 +74,14 @@ class ScheduleNowWidget : AppWidgetProvider() {
             }
         }
 
-        private fun pendingIntentFlags(): Int {
-            var flags = PendingIntent.FLAG_UPDATE_CURRENT
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                flags = flags or PendingIntent.FLAG_MUTABLE
-            }
-            return flags
-        }
         private fun getWidgetUpdateIntent(context: Context): Intent {
-            val intent = Intent(context, ScheduleNowWidget::class.java)
-
-            intent.action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-
-            val ids: IntArray = AppWidgetManager
-                    .getInstance(context.applicationContext)
-                    .getAppWidgetIds(ComponentName(context, ScheduleNowWidget::class.java))
-
-            intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-
-            return intent
+            val ids = AppWidgetManager
+                .getInstance(context.applicationContext)
+                .getAppWidgetIds(ComponentName(context, ScheduleNowWidget::class.java))
+            return Intent(context, ScheduleNowWidget::class.java).apply {
+                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            }
         }
 
         private fun scheduleWidgetUpdate(context: Context, entries: List<ScheduleEntry>) {
@@ -158,8 +90,7 @@ class ScheduleNowWidget : AppWidgetProvider() {
             val updateAt = nextWidgetUpdateAt(entries, now, midnight)
             Log.d("ScheduleNowWidget", "Scheduling widget update at ${Instant.ofEpochMilli(updateAt)}")
 
-            val intent = getWidgetUpdateIntent(context)
-            AlarmManagerUtils.scheduleIntentAtExactTime(context, intent, updateAt)
+            AlarmManagerUtils.scheduleIntentAtExactTime(context, getWidgetUpdateIntent(context), updateAt)
         }
 
         internal fun nextWidgetUpdateAt(
@@ -174,8 +105,7 @@ class ScheduleNowWidget : AppWidgetProvider() {
             ?.coerceAtMost(midnight) ?: midnight
 
         private fun cancelWidgetUpdate(context: Context) {
-            val intent = getWidgetUpdateIntent(context)
-            AlarmManagerUtils.cancelIntent(context, intent)
+            AlarmManagerUtils.cancelIntent(context, getWidgetUpdateIntent(context))
         }
     }
 }

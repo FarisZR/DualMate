@@ -46,7 +46,7 @@ class CanteenProvider {
 
   Future<List<DailyMenu>> getCachedWeek(DateTime date) async {
     final selection = await _locationService.readSelection();
-    return _readCachedWeek(toStartOfDay(toMonday(date)), selection.revision);
+    return _readCachedWeek(toStartOfWeek(date), selection.revision);
   }
 
   Future<List<DailyMenu>> _readCachedWeek(
@@ -63,7 +63,7 @@ class CanteenProvider {
 
   Future<DateTime?> lastUpdatedForWeek(DateTime date) async {
     final selection = await _locationService.readSelection();
-    final weekStart = toStartOfDay(toMonday(date));
+    final weekStart = toStartOfWeek(date);
     return _repository.latestMealDateBetween(
       weekStart,
       addDays(weekStart, 5),
@@ -89,7 +89,7 @@ class CanteenProvider {
     bool prefetchNextWeek = true,
   }) async {
     final selection = await _locationService.readSelection();
-    final week = toStartOfDay(toMonday(date));
+    final week = toStartOfWeek(date);
     if (_freshnessRevision != selection.revision) {
       _freshnessRevision = selection.revision;
       _lastRefreshAtByWeek.clear();
@@ -141,7 +141,10 @@ class CanteenProvider {
       'canteen.menu.parse',
       args: {'entryCount': menus.length, 'sourceType': 'unknown'},
       action: (task) {
-        final result = _normalizeMenus(week, menus);
+        final result = _groupMealsByDay(
+          week,
+          menus.expand((menu) => menu.meals),
+        );
         task.setData('loadedEntryCount', result.length);
         return result;
       },
@@ -190,69 +193,37 @@ class CanteenProvider {
     DateTime weekStart,
     CancellationToken? cancellationToken,
   ) {
-    if (location.isKarlsruheLegacy) {
-      return _scraper.loadWeek(weekStart, cancellationToken);
+    switch (location.source) {
+      case CanteenLocationSource.karlsruheLegacy:
+        return _scraper.loadWeek(weekStart, cancellationToken);
+      case CanteenLocationSource.dhbwApp:
+        final site = location.dhbwAppSite;
+        final mensaId = location.dhbwAppMensaId;
+        if (site == null || mensaId == null) {
+          throw Exception('Missing DHBW.app id for selected canteen');
+        }
+        return _dhbwAppSource.loadWeek(
+          site,
+          mensaId,
+          weekStart,
+          cancellationToken,
+        );
     }
-
-    if (location.source == CanteenLocationSource.dhbwApp) {
-      final site = location.dhbwAppSite;
-      final mensaId = location.dhbwAppMensaId;
-      if (site == null || mensaId == null) {
-        throw Exception('Missing DHBW.app id for selected canteen');
-      }
-      return _dhbwAppSource.loadWeek(
-        site,
-        mensaId,
-        weekStart,
-        cancellationToken,
-      );
-    }
-
-    throw Exception('Unsupported canteen source');
   }
 
-  List<DailyMenu> _groupMealsByDay(DateTime weekStart, List<Meal> meals) {
-    var mealsByDay = <DateTime, List<Meal>>{};
-
-    for (var meal in meals) {
-      var dateKey = toStartOfDay(meal.date);
-      mealsByDay.putIfAbsent(dateKey, () => []);
-      mealsByDay[dateKey]!.add(meal);
+  /// Returns one menu per weekday of [weekStart], empty where no meal matches.
+  List<DailyMenu> _groupMealsByDay(DateTime weekStart, Iterable<Meal> meals) {
+    final mealsByDay = <DateTime, List<Meal>>{};
+    for (final meal in meals) {
+      mealsByDay.putIfAbsent(toStartOfDay(meal.date), () => []).add(meal);
     }
 
-    return _buildDailyMenus(weekStart, mealsByDay);
-  }
-
-  List<DailyMenu> _normalizeMenus(DateTime weekStart, List<DailyMenu> menus) {
-    var mealsByDay = <DateTime, List<Meal>>{};
-
-    for (var menu in menus) {
-      var dateKey = toStartOfDay(menu.date);
-      for (var meal in menu.meals) {
-        mealsByDay.putIfAbsent(dateKey, () => []).add(meal);
-      }
-    }
-
-    return _buildDailyMenus(weekStart, mealsByDay);
-  }
-
-  List<DailyMenu> _buildDailyMenus(
-    DateTime weekStart,
-    Map<DateTime, List<Meal>> mealsByDay,
-  ) {
-    var dailyMenus = <DailyMenu>[];
-
-    for (var i = 0; i < 5; i++) {
-      var day = addDays(weekStart, i);
-      var mealsForDay = mealsByDay[day] ?? [];
-
-      for (var meal in mealsForDay) {
-        meal.id = null;
-      }
-
-      dailyMenus.add(DailyMenu(date: day, meals: mealsForDay));
-    }
-
-    return dailyMenus;
+    return [
+      for (var i = 0; i < 5; i++)
+        DailyMenu(
+          date: addDays(weekStart, i),
+          meals: mealsByDay[addDays(weekStart, i)] ?? [],
+        ),
+    ];
   }
 }
