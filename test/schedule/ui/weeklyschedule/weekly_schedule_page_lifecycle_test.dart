@@ -13,6 +13,7 @@ import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/ui/viewmodels/weekly_schedule_view_model.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/weekly_schedule_page.dart';
+import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -259,6 +260,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(viewModel.isUpdating, isTrue);
       expect(provider.updatedOrigins, hasLength(2));
+      expect(
+        tester.getTopLeft(loader).dy,
+        greaterThanOrEqualTo(
+          tester.getTopLeft(find.byType(ScheduleWidget).first).dy +
+              ScheduleGridLayout.wide.dayLabelsHeight,
+        ),
+      );
       expect(loader, findsOneWidget);
       expect(find.byType(LinearProgressIndicator), findsNothing);
       expect(find.byType(RefreshProgressIndicator), findsNothing);

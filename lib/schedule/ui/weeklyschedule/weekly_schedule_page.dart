@@ -1231,9 +1231,13 @@ class _TopLoadingIndicatorState extends State<_TopLoadingIndicator> {
               builder: (context, value, _) {
                 if (value == 0) return const SizedBox.shrink();
                 return Transform.translate(
-                  offset: Offset(0, 32 * value - 24),
+                  offset: Offset(
+                    0,
+                    ScheduleGridLayout.wide.dayLabelsHeight + 8 * value,
+                  ),
                   child: Transform.scale(
                     scale: value,
+                    alignment: Alignment.topCenter,
                     child: const ExpressiveLoadingIndicator(),
                   ),
                 );
