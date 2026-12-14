@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:developer' as developer;
 
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:dualmate/common/ui/widgets/error_display.dart';
 import 'package:dualmate/common/util/date_utils.dart';
@@ -43,6 +44,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   static final Map<String, _WeeklyHeaderDateFormatters>
   _headerFormattersByLocale = <String, _WeeklyHeaderDateFormatters>{};
 
+  final _pullActive = ValueNotifier(false);
   late final PageController _weekPageController;
   late WeeklyScheduleViewModel viewModel;
   ClassReminderController? _reminderController;
@@ -95,6 +97,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
         }
       });
     }
+    _pullActive.dispose();
     _weekPageController.dispose();
     super.dispose();
   }
@@ -325,8 +328,14 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       value: viewModel,
       child: ColoredBox(
         color: Theme.of(context).colorScheme.surfaceContainerLow,
-        child: RefreshIndicator(
-          onRefresh: () => viewModel.refreshVisibleWeek(),
+        child: RefreshIndicator.noSpinner(
+          onRefresh: viewModel.refreshVisibleWeek,
+          onStatusChange: (status) {
+            _pullActive.value =
+                status == RefreshIndicatorStatus.armed ||
+                status == RefreshIndicatorStatus.snap ||
+                status == RefreshIndicatorStatus.refresh;
+          },
           child: LayoutBuilder(
             builder: (context, constraints) {
               return SingleChildScrollView(
@@ -396,6 +405,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                                 _consumeModel(
                                   const ['isUpdating', 'weekSchedule'],
                                   (context, model) => _TopLoadingIndicator(
+                                    pullActive: _pullActive,
                                     isUpdating: model.isUpdating,
                                     showWithoutDelay:
                                         model.visibleWeekNeedsInitialFetch,
@@ -1064,10 +1074,12 @@ class _TopLoadingIndicator extends StatefulWidget {
   static const Duration _showDelay = Duration(milliseconds: 220);
   static const Duration _minimumVisibleDuration = Duration(milliseconds: 180);
 
+  final ValueListenable<bool> pullActive;
   final bool isUpdating;
   final bool showWithoutDelay;
 
   const _TopLoadingIndicator({
+    required this.pullActive,
     required this.isUpdating,
     required this.showWithoutDelay,
   });
@@ -1077,9 +1089,9 @@ class _TopLoadingIndicator extends StatefulWidget {
 }
 
 class _TopLoadingIndicatorState extends State<_TopLoadingIndicator> {
-  Timer? _showTimer;
-  bool _showIndicator = false;
-  DateTime? _shownAt;
+  Timer? _delay;
+  Timer? _minimumVisible;
+  bool _visible = false;
 
   @override
   void initState() {
@@ -1090,95 +1102,69 @@ class _TopLoadingIndicatorState extends State<_TopLoadingIndicator> {
   @override
   void didUpdateWidget(covariant _TopLoadingIndicator oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.isUpdating == widget.isUpdating &&
-        oldWidget.showWithoutDelay == widget.showWithoutDelay) {
-      return;
+    if (oldWidget.isUpdating != widget.isUpdating ||
+        oldWidget.showWithoutDelay != widget.showWithoutDelay) {
+      _syncFromState();
     }
-    _syncFromState();
   }
 
   @override
   void dispose() {
-    _showTimer?.cancel();
+    _delay?.cancel();
+    _minimumVisible?.cancel();
     super.dispose();
   }
 
   void _syncFromState() {
-    if (widget.isUpdating) {
+    _delay?.cancel();
+    if (!widget.isUpdating) {
+      _visible = _minimumVisible?.isActive ?? false;
+    } else if (!_visible) {
       if (widget.showWithoutDelay) {
-        _showTimer?.cancel();
-        _showTimer = null;
-        if (_showIndicator) {
-          return;
-        }
-        setState(() {
-          _showIndicator = true;
-          _shownAt = DateTime.now();
-        });
-        return;
-      }
-
-      if (_showIndicator || _showTimer != null) {
-        return;
-      }
-      _showTimer = Timer(_TopLoadingIndicator._showDelay, () {
-        if (!mounted || !widget.isUpdating) {
-          _showTimer = null;
-          return;
-        }
-        setState(() {
-          _showIndicator = true;
-          _shownAt = DateTime.now();
-          _showTimer = null;
-        });
-      });
-      return;
-    }
-
-    _showTimer?.cancel();
-    _showTimer = null;
-    if (!_showIndicator) {
-      return;
-    }
-
-    final shownAt = _shownAt;
-    if (shownAt != null) {
-      final elapsed = DateTime.now().difference(shownAt);
-      final remaining = _TopLoadingIndicator._minimumVisibleDuration - elapsed;
-      if (remaining > Duration.zero) {
-        _showTimer = Timer(remaining, () {
-          if (!mounted || widget.isUpdating) {
-            _showTimer = null;
-            return;
-          }
-          setState(() {
-            _showIndicator = false;
-            _shownAt = null;
-            _showTimer = null;
-          });
-        });
-        return;
+        _show();
+      } else {
+        _delay = Timer(_TopLoadingIndicator._showDelay, () => setState(_show));
       }
     }
+  }
 
-    setState(() {
-      _showIndicator = false;
-      _shownAt = null;
+  void _show() {
+    _visible = true;
+    _minimumVisible = Timer(_TopLoadingIndicator._minimumVisibleDuration, () {
+      if (!widget.isUpdating) setState(() => _visible = false);
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 160),
-      switchInCurve: Curves.easeOut,
-      switchOutCurve: Curves.easeIn,
-      child: _showIndicator
-          ? const SizedBox(
-              key: ValueKey<String>('weekly_schedule_loading_line'),
-              child: LinearProgressIndicator(),
-            )
-          : const SizedBox.shrink(),
+    return IgnorePointer(
+      child: Padding(
+        padding: EdgeInsets.only(
+          top: ScheduleGridLayout.wide.dayLabelsHeight + 8,
+        ),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ValueListenableBuilder<bool>(
+            valueListenable: widget.pullActive,
+            builder: (context, pulling, _) {
+              final visible = pulling || _visible;
+              return TweenAnimationBuilder<double>(
+                tween: Tween(end: visible ? 1 : 0),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 150),
+                curve: Curves.easeOutCubic,
+                builder: (context, scale, _) => scale == 0 && !visible
+                    ? const SizedBox.shrink()
+                    : Transform.scale(
+                        scale: scale,
+                        child: const ExpressiveLoadingIndicator(),
+                      ),
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 }
