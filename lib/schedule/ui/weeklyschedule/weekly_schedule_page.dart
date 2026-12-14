@@ -21,6 +21,7 @@ import 'package:dualmate/ui/navigation/main_bar_scope.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:kiwi/kiwi.dart';
 import 'package:property_change_notifier/property_change_notifier.dart';
@@ -44,7 +45,12 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   static final Map<String, _WeeklyHeaderDateFormatters>
   _headerFormattersByLocale = <String, _WeeklyHeaderDateFormatters>{};
 
-  final _pullActive = ValueNotifier(false);
+  final _pull = ValueNotifier<({double progress, bool dragging})>((
+    progress: 0,
+    dragging: false,
+  ));
+  double _pullDistance = 0;
+  RefreshIndicatorStatus? _refreshStatus;
   late final PageController _weekPageController;
   late WeeklyScheduleViewModel viewModel;
   ClassReminderController? _reminderController;
@@ -97,7 +103,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
         }
       });
     }
-    _pullActive.dispose();
+    _pull.dispose();
     _weekPageController.dispose();
     super.dispose();
   }
@@ -320,6 +326,66 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     }
   }
 
+  void _handleRefreshStatusChange(RefreshIndicatorStatus? status) {
+    _refreshStatus = status;
+    switch (status) {
+      case RefreshIndicatorStatus.drag:
+      case RefreshIndicatorStatus.canceled:
+        _pullDistance = 0;
+        _pull.value = (progress: 0, dragging: false);
+      case RefreshIndicatorStatus.done:
+        _pullDistance = 0;
+        _pull.value = (progress: 0, dragging: false);
+        final failed =
+            viewModel.updateFailed ||
+            viewModel.visibleWeekLoadFailed ||
+            viewModel.visibleWeekIncomplete;
+        (failed
+                ? HapticFeedback.errorNotification()
+                : HapticFeedback.successNotification())
+            .catchError((Object _) {});
+      case RefreshIndicatorStatus.snap:
+        _pull.value = (progress: 1, dragging: false);
+        HapticFeedback.mediumImpact().catchError((Object _) {});
+      case RefreshIndicatorStatus.refresh:
+        _pull.value = (progress: 1, dragging: false);
+      case RefreshIndicatorStatus.armed:
+      case null:
+        break;
+    }
+  }
+
+  bool _handlePullOverscroll(OverscrollNotification event) {
+    if (event.depth == 0 &&
+        event.dragDetails != null &&
+        event.metrics.axis == Axis.vertical &&
+        event.metrics.viewportDimension > 0 &&
+        (_refreshStatus == RefreshIndicatorStatus.drag ||
+            _refreshStatus == RefreshIndicatorStatus.armed)) {
+      _pullDistance = max(0, _pullDistance - event.overscroll);
+      _pull.value = (
+        progress: clampDouble(
+          _pullDistance / (event.metrics.viewportDimension * 0.25),
+          0,
+          1.5,
+        ),
+        dragging: true,
+      );
+    }
+    return false;
+  }
+
+  Widget _buildRefreshIndicator({required Widget child}) {
+    return RefreshIndicator.noSpinner(
+      onRefresh: viewModel.refreshVisibleWeek,
+      onStatusChange: _handleRefreshStatusChange,
+      child: NotificationListener<OverscrollNotification>(
+        onNotification: _handlePullOverscroll,
+        child: child,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     viewModel = Provider.of<WeeklyScheduleViewModel>(context, listen: false);
@@ -328,14 +394,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       value: viewModel,
       child: ColoredBox(
         color: Theme.of(context).colorScheme.surfaceContainerLow,
-        child: RefreshIndicator.noSpinner(
-          onRefresh: viewModel.refreshVisibleWeek,
-          onStatusChange: (status) {
-            _pullActive.value =
-                status == RefreshIndicatorStatus.armed ||
-                status == RefreshIndicatorStatus.snap ||
-                status == RefreshIndicatorStatus.refresh;
-          },
+        child: _buildRefreshIndicator(
           child: LayoutBuilder(
             builder: (context, constraints) {
               return SingleChildScrollView(
@@ -405,7 +464,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                                 _consumeModel(
                                   const ['isUpdating', 'weekSchedule'],
                                   (context, model) => _TopLoadingIndicator(
-                                    pullActive: _pullActive,
+                                    pull: _pull,
                                     isUpdating: model.isUpdating,
                                     showWithoutDelay:
                                         model.visibleWeekNeedsInitialFetch,
@@ -1074,12 +1133,12 @@ class _TopLoadingIndicator extends StatefulWidget {
   static const Duration _showDelay = Duration(milliseconds: 220);
   static const Duration _minimumVisibleDuration = Duration(milliseconds: 180);
 
-  final ValueListenable<bool> pullActive;
+  final ValueListenable<({double progress, bool dragging})> pull;
   final bool isUpdating;
   final bool showWithoutDelay;
 
   const _TopLoadingIndicator({
-    required this.pullActive,
+    required this.pull,
     required this.isUpdating,
     required this.showWithoutDelay,
   });
@@ -1138,31 +1197,36 @@ class _TopLoadingIndicatorState extends State<_TopLoadingIndicator> {
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: Padding(
-        padding: EdgeInsets.only(
-          top: ScheduleGridLayout.wide.dayLabelsHeight + 8,
-        ),
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ValueListenableBuilder<bool>(
-            valueListenable: widget.pullActive,
-            builder: (context, pulling, _) {
-              final visible = pulling || _visible;
-              return TweenAnimationBuilder<double>(
-                tween: Tween(end: visible ? 1 : 0),
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 150),
-                curve: Curves.easeOutCubic,
-                builder: (context, scale, _) => scale == 0 && !visible
-                    ? const SizedBox.shrink()
-                    : Transform.scale(
-                        scale: scale,
-                        child: const ExpressiveLoadingIndicator(),
-                      ),
-              );
-            },
-          ),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ValueListenableBuilder<({double progress, bool dragging})>(
+          valueListenable: widget.pull,
+          builder: (context, pull, _) {
+            final target = _visible ? 1.0 : pull.progress;
+            return TweenAnimationBuilder<double>(
+              tween: Tween(end: target),
+              duration: pull.dragging || MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 150),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) {
+                if (value == 0 && target == 0) return const SizedBox.shrink();
+                return Transform.translate(
+                  offset: Offset(
+                    0,
+                    ScheduleGridLayout.wide.dayLabelsHeight + 24 * value,
+                  ),
+                  child: Transform.scale(
+                    scale: clampDouble(value, 0, 1),
+                    alignment: Alignment.topCenter,
+                    child: ExpressiveLoadingIndicator(
+                      progress: pull.dragging && !_visible ? value : null,
+                    ),
+                  ),
+                );
+              },
+            );
+          },
         ),
       ),
     );

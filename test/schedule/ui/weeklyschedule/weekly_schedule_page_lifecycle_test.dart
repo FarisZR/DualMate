@@ -15,12 +15,31 @@ import 'package:dualmate/schedule/ui/viewmodels/weekly_schedule_view_model.dart'
 import 'package:dualmate/schedule/ui/weeklyschedule/weekly_schedule_page.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_widget.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  late List<String> haptics;
+
+  setUp(() {
+    haptics = <String>[];
+    TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) {
+          if (call.method == 'HapticFeedback.vibrate' &&
+              call.arguments is String) {
+            haptics.add(call.arguments as String);
+          }
+          return null;
+        });
+  });
+
+  tearDown(() {
+    TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null);
+  });
 
   testWidgets(
     'builds without transient exception before weekly initialization',
@@ -222,7 +241,7 @@ void main() {
   );
 
   testWidgets(
-    'one expressive indicator appears when armed and stays through refresh',
+    'one expressive indicator tracks drag and plays release and done haptics',
     (tester) async {
       final provider = _QueuedBlockingTrackingScheduleProvider(
         const <ScheduleEntry>[],
@@ -246,20 +265,37 @@ void main() {
       await tester.pumpAndSettle();
       expect(loader, findsNothing);
       expect(provider.updatedOrigins, hasLength(1));
+      expect(haptics, isEmpty);
 
       final gesture = await tester.startGesture(tester.getCenter(scroll));
       await gesture.moveBy(const Offset(0, 30));
       await gesture.moveBy(const Offset(0, 60));
       await tester.pump();
-      expect(loader, findsNothing);
+      expect(loader, findsOneWidget);
       expect(find.byType(RefreshProgressIndicator), findsNothing);
-      await gesture.moveBy(const Offset(0, 210));
+      final yAfterSmallPull = tester.getTopLeft(loader).dy;
+      expect(haptics, isEmpty);
+
+      await gesture.moveBy(const Offset(0, 120));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 180));
+      final yAfterDeeperPull = tester.getTopLeft(loader).dy;
+      expect(yAfterDeeperPull, greaterThan(yAfterSmallPull));
+      expect(haptics, isEmpty);
+
+      await gesture.moveBy(const Offset(0, -40));
+      await tester.pump();
+      expect(tester.getTopLeft(loader).dy, lessThan(yAfterDeeperPull));
+
+      await gesture.moveBy(const Offset(0, 160));
+      await tester.pump();
       expect(loader, findsOneWidget);
       expect(provider.updatedOrigins, hasLength(1));
+      expect(haptics, isEmpty);
+
       await gesture.up();
       await tester.pump();
+      expect(haptics, ['HapticFeedbackType.mediumImpact']);
+
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
       expect(viewModel.isUpdating, isTrue);
@@ -274,13 +310,54 @@ void main() {
       expect(loader, findsOneWidget);
       expect(find.byType(LinearProgressIndicator), findsNothing);
       expect(find.byType(RefreshProgressIndicator), findsNothing);
+
       provider.completeNextUpdate();
       await tester.pumpAndSettle();
       expect(loader, findsNothing);
+      expect(haptics, [
+        'HapticFeedbackType.mediumImpact',
+        'HapticFeedbackType.successNotification',
+      ]);
       await tester.pumpWidget(const SizedBox.shrink());
       viewModel.dispose();
     },
   );
+
+  testWidgets('failed pull to refresh plays error completion haptic', (
+    tester,
+  ) async {
+    final provider = _QueuedBlockingTrackingScheduleProvider(
+      const <ScheduleEntry>[],
+    );
+    final viewModel = WeeklyScheduleViewModel(
+      provider,
+      FakeScheduleSourceProvider(),
+      nowProvider: () => DateTime(2026, 2, 10, 11),
+    );
+    await viewModel.updateSchedule(
+      DateTime(2026, 2, 9),
+      DateTime(2026, 2, 16),
+      force: true,
+    );
+    provider.completeNextUpdate();
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.pumpWidget(_wrapWithApp(viewModel));
+
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 300));
+    await tester.pump();
+    expect(haptics, ['HapticFeedbackType.mediumImpact']);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    provider.failNextUpdate(Exception('offline'));
+    await tester.pumpAndSettle();
+    expect(haptics, [
+      'HapticFeedbackType.mediumImpact',
+      'HapticFeedbackType.errorNotification',
+    ]);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    viewModel.dispose();
+  });
 
   testWidgets('shows delayed expressive indicator while refresh is running', (
     tester,
@@ -326,6 +403,7 @@ void main() {
     expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
     await tester.pumpAndSettle();
     expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
+    expect(haptics, isEmpty);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -490,6 +568,17 @@ class _QueuedBlockingTrackingScheduleProvider
       return;
     }
     completer.complete(ScheduleQueryResult(Schedule(), const []));
+  }
+
+  void failNextUpdate(Object error) {
+    if (_pendingUpdates.isEmpty) {
+      return;
+    }
+    final completer = _pendingUpdates.removeAt(0);
+    if (completer.isCompleted) {
+      return;
+    }
+    completer.completeError(error);
   }
 }
 

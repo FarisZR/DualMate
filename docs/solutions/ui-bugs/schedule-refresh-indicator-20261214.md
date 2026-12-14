@@ -19,12 +19,20 @@ could hide the duplication during testing.
 Use [Flutter's spinnerless refresh control](https://api.flutter.dev/flutter/material/RefreshIndicator/RefreshIndicator.noSpinner.html)
 for gesture handling and a single contained shape, following Android's
 [Material 3 Expressive pull-to-refresh option](https://developer.android.com/reference/kotlin/androidx/compose/material3/pulltorefresh/PullToRefreshDefaults).
-Flutter signals when a pull is armed. The overlay scales in below the weekday
-labels and stays visible through refresh without tracking drag distance.
-Background updates retain their delay and unfetched weeks show the same indicator immediately.
+Outer vertical overscroll drives the indicator's position, scale, and shape
+progress below the weekday labels while dragging, then hands off seamlessly to
+continuous morphing on release. Releasing an armed pull triggers
+`HapticFeedback.mediumImpact`, and refresh completion triggers
+`HapticFeedback.successNotification` (Android `CONFIRM`) or
+`HapticFeedback.errorNotification` (Android `REJECT`) on failure. Background
+updates retain their delay without haptics, and unfetched weeks show the same
+indicator immediately.
 
 ## Regression check
 
-Cancel a short drag, then pull far enough to refresh. Hold the provider response
-past the delay and check that exactly one expressive indicator remains. Complete
-the request and check that the indicator disappears.
+Cancel a short drag and verify no refresh or haptic fires. Pull down, verify the
+expressive indicator tracks drag downward and back up without firing haptics
+before release, release past the threshold to trigger the release haptic, hold
+the provider response past the delay and check that exactly one expressive
+indicator remains below the weekday labels, and complete (or fail) the request
+to verify the completion haptic and indicator dismissal.

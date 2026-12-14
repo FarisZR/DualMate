@@ -56,4 +56,45 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('tracks explicit progress without ticking until indeterminate', (
+    tester,
+  ) async {
+    Future<void> show(double? progress) => tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [LocalizationDelegate()],
+        home: Center(child: ExpressiveLoadingIndicator(progress: progress)),
+      ),
+    );
+    ShapeDecoration shape() =>
+        tester
+                .widget<DecoratedBox>(
+                  find
+                      .descendant(
+                        of: find.byType(ExpressiveLoadingIndicator),
+                        matching: find.byType(DecoratedBox),
+                      )
+                      .last,
+                )
+                .decoration
+            as ShapeDecoration;
+
+    await show(0.2);
+    await tester.pumpAndSettle();
+    final early = shape();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await show(0.8);
+    await tester.pumpAndSettle();
+    final pulled = shape();
+    expect(pulled.shape, isNot(early.shape));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await show(null);
+    await tester.pump(const Duration(milliseconds: 325));
+    expect(shape().shape, isNot(pulled.shape));
+
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
 }

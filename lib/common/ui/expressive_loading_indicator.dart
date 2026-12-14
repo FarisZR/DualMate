@@ -10,7 +10,9 @@ import 'package:material_ui/material_ui.dart'
 /// Uses Flutter's official Material shape morphs until material_ui provides
 /// the loading indicator component. Colors come from the app's Flutter theme.
 class ExpressiveLoadingIndicator extends StatefulWidget {
-  const ExpressiveLoadingIndicator({super.key});
+  final double? progress;
+
+  const ExpressiveLoadingIndicator({super.key, this.progress});
 
   @override
   State<ExpressiveLoadingIndicator> createState() =>
@@ -35,15 +37,31 @@ class _ExpressiveLoadingIndicatorState extends State<ExpressiveLoadingIndicator>
     duration: const Duration(milliseconds: 4550),
   );
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+  double _progressToControllerValue(double progress) =>
+      (progress / _shapes.length) % 1;
+
+  void _syncAnimation() {
+    if (widget.progress != null || MediaQuery.disableAnimationsOf(context)) {
       _controller.stop();
-      _controller.value = 0;
+      if (widget.progress == null) _controller.value = 0;
     } else if (!_controller.isAnimating) {
       _controller.repeat();
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant ExpressiveLoadingIndicator oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.progress != null && widget.progress == null) {
+      _controller.value = _progressToControllerValue(oldWidget.progress!);
+    }
+    _syncAnimation();
   }
 
   @override
@@ -73,10 +91,13 @@ class _ExpressiveLoadingIndicatorState extends State<ExpressiveLoadingIndicator>
               child: AnimatedBuilder(
                 animation: _controller,
                 builder: (context, _) {
-                  final progress = _controller.value * _shapes.length;
+                  final phase = widget.progress != null
+                      ? _progressToControllerValue(widget.progress!)
+                      : _controller.value;
+                  final progress = phase * _shapes.length;
                   final index = progress.floor() % _shapes.length;
                   return Transform.rotate(
-                    angle: _controller.value * math.pi * 6,
+                    angle: phase * math.pi * 6,
                     child: DecoratedBox(
                       decoration: ShapeDecoration(
                         color: colors.onPrimaryContainer,
