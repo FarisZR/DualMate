@@ -1,6 +1,7 @@
 ---
 title: 'Concurrent cold navigation suites on one emulator force-stop each other'
 severity: 'minor'
+issue: 'FarisZR/DualMate#174'
 ---
 
 ### Expected Behavior

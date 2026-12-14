@@ -1,6 +1,7 @@
 ---
 title: 'An animated loader can starve Priority.idle in Schedule startup tests'
 severity: 'minor'
+issue: 'FarisZR/DualMate#168'
 ---
 
 ### Expected Behavior
