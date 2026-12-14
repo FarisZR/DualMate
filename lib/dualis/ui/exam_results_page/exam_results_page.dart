@@ -1,4 +1,3 @@
-import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:collection/collection.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/dualis/model/exam.dart';
@@ -40,13 +39,8 @@ class ExamResultsPage extends StatelessWidget {
                   return DualisSliverContentTransition(
                     showLoading: showLoading,
                     contentKey: model.currentSemester,
-                    loadingBuilder: (_) => const SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Center(
-                        child: ExpressiveLoadingIndicator(
-                          key: ValueKey<String>('dualis_semester_loading'),
-                        ),
-                      ),
+                    loadingKey: const ValueKey<String>(
+                      'dualis_semester_loading',
                     ),
                     contentBuilder: (context) =>
                         _ExamResultsSliver(semester: model.currentSemester),

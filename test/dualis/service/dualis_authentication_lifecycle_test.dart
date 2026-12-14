@@ -5,7 +5,7 @@ import 'package:dualmate/common/logging/diagnostic_exception_filter.dart';
 import 'package:dualmate/dualis/service/dualis_authentication.dart';
 import 'package:dualmate/dualis/service/dualis_scraper.dart';
 import 'package:dualmate/dualis/service/dualis_service.dart';
-import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/common/util/parsing_utils.dart';
 import 'package:dualmate/schedule/service/dualis/dualis_schedule_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart';

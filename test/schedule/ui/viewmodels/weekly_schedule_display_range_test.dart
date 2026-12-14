@@ -101,4 +101,45 @@ void main() {
 
     expect(range.end, DateTime(2026, 12, 6));
   });
+
+  group('display hours', () {
+    ScheduleEntry timed(DateTime start, DateTime end) => ScheduleEntry(
+      start: start,
+      end: end,
+      title: 'Class',
+      details: '',
+      professor: '',
+      room: '',
+      type: ScheduleEntryType.Class,
+    );
+
+    test('keep the 7 to 17 default for an empty week', () {
+      expect(
+        WeeklyScheduleViewModel.resolveDisplayHours(Schedule.fromList([])),
+        (start: 7, end: 17),
+      );
+    });
+
+    test('widen to the earliest start and latest end hour', () {
+      final hours = WeeklyScheduleViewModel.resolveDisplayHours(
+        Schedule.fromList([
+          timed(DateTime(2026, 2, 3, 9), DateTime(2026, 2, 3, 18, 59)),
+          timed(DateTime(2026, 2, 2, 6, 45), DateTime(2026, 2, 2, 8)),
+          timed(DateTime(2026, 2, 4, 12), DateTime(2026, 2, 4, 13)),
+        ]),
+      );
+
+      expect(hours, (start: 6, end: 19));
+    });
+
+    test('keep the default when every class fits inside it', () {
+      final hours = WeeklyScheduleViewModel.resolveDisplayHours(
+        Schedule.fromList([
+          timed(DateTime(2026, 2, 3, 8), DateTime(2026, 2, 3, 12)),
+        ]),
+      );
+
+      expect(hours, (start: 7, end: 17));
+    });
+  });
 }

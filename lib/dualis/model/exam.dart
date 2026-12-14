@@ -10,12 +10,6 @@ class Exam {
   final String name;
   final ExamGrade grade;
   final String semester;
-  final ExamState state;
 
-  Exam(
-    this.name,
-    this.grade,
-    this.state,
-    this.semester,
-  );
+  Exam(this.name, this.grade, this.semester);
 }

@@ -1,3 +1,4 @@
+import 'package:dualmate/common/util/service_request_failed.dart';
 import 'package:dualmate/common/logging/crash_reporting.dart'
     as crash_reporting;
 import 'package:dualmate/common/util/cancellation_token.dart';

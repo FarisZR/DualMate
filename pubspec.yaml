@@ -2,16 +2,6 @@ name: dualmate
 description: An app for the DHBW
 publish_to: none
 
-# The following defines the version and build number for your application.
-# A version number is three numbers separated by dots, like 1.2.43
-# followed by an optional build number separated by a +.
-# Both the version and the builder number may be overridden in flutter
-# build by specifying --build-name and --build-number, respectively.
-# In Android, build-name is used as versionName while build-number used as versionCode.
-# Read more about Android versioning at https://developer.android.com/studio/publish/versioning
-# In iOS, build-name is used as CFBundleShortVersionString while build-number used as CFBundleVersion.
-# Read more about iOS versioning at
-# https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 version: 2.4.0+20400
 
 environment:
@@ -25,7 +15,6 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
-  # cupertino_icons: ^1.0.0
   intl: ^0.20.2
   collection: ^1.19.1
   html: ^0.15.6
@@ -46,7 +35,6 @@ dependencies:
   material_ui: ^1.8.0
   mutex: ^3.1.0
   device_calendar: ^4.3.3
-  flutter_widgetkit: ^1.0.3
   flutter_app_group_directory: ^2.0.0
   timezone: ^0.11.2
   dualmate_widget_bridge:
@@ -61,16 +49,7 @@ dev_dependencies:
   sqflite_common_ffi: ^2.4.5
   dart_code_linter: ^4.3.0
 
-
-# For information on the generic Dart part of this file, see the
-# following page: https://dart.dev/tools/pub/pubspec
-
-# The following section is specific to Flutter.
 flutter:
-
-  # The following line ensures that the Material Icons font is
-  # included with your application, so that you can use the icons in
-  # the material Icons class.
   uses-material-design: true
 
   assets:
@@ -78,11 +57,6 @@ flutter:
     - assets/schedule_empty_state.png
     - assets/schedule_empty_state_dark.png
     - assets/licenses/
-
-  fonts:
-    - family:  CustomIcons
-      fonts:
-        - asset: fonts/CustomIcons.ttf
 
 sentry:
   upload_debug_symbols: true

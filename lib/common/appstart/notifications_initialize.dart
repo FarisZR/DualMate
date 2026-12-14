@@ -3,11 +3,7 @@ import 'dart:io';
 import 'package:dualmate/common/ui/notification_api.dart';
 import 'package:kiwi/kiwi.dart';
 
-///
-/// Initializes the notification api and injects it into the container.
-/// Note: Notifications only work reliably on android. iOS and other platforms
-/// won't show the notification
-///
+/// Notifications only work reliably on Android; other platforms get a no-op API.
 class NotificationsInitialize {
   Future<void> setupNotifications(
       {bool requestRuntimePermission = true}) async {

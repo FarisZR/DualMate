@@ -13,6 +13,7 @@ class ScheduleEntryWidget extends StatelessWidget {
   final ScheduleEntryTapCallback onScheduleEntryTap;
   final double? renderedWidth;
   final double? renderedHeight;
+  final double elapsedFraction;
   final bool? reminderActive;
   final bool reminderPaused;
 
@@ -22,20 +23,22 @@ class ScheduleEntryWidget extends StatelessWidget {
     required this.onScheduleEntryTap,
     this.renderedWidth,
     this.renderedHeight,
+    this.elapsedFraction = 0,
     this.reminderActive,
     this.reminderPaused = false,
-  }) : super(key: key);
+  }) : assert(elapsedFraction >= 0 && elapsedFraction <= 1),
+       super(key: key);
 
   @override
   Widget build(BuildContext context) {
-    Color color = scheduleEntryTypeToColor(context, scheduleEntry.type);
-    var textColor = color.computeLuminance() > 0.45
+    final baseColor = scheduleEntryTypeToColor(context, scheduleEntry.type);
+    final textColor = baseColor.computeLuminance() > 0.179
         ? Colors.black
         : Colors.white;
     final width = renderedWidth;
     final height = renderedHeight;
     if (width != null && height != null) {
-      return _buildCard(context, width, height, color, textColor);
+      return _buildCard(context, width, height, baseColor, textColor);
     }
 
     return LayoutBuilder(
@@ -44,10 +47,29 @@ class ScheduleEntryWidget extends StatelessWidget {
           context,
           constraints.maxWidth,
           constraints.maxHeight,
-          color,
+          baseColor,
           textColor,
         );
       },
+    );
+  }
+
+  BoxDecoration _decoration(Color color, BorderRadius radius) {
+    if (elapsedFraction == 0) {
+      return BoxDecoration(color: color, borderRadius: radius);
+    }
+    final dimmed = Color.alphaBlend(const Color(0x33000000), color);
+    if (elapsedFraction == 1) {
+      return BoxDecoration(color: dimmed, borderRadius: radius);
+    }
+    return BoxDecoration(
+      borderRadius: radius,
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [dimmed, color],
+        stops: [elapsedFraction, elapsedFraction],
+      ),
     );
   }
 
@@ -98,7 +120,7 @@ class ScheduleEntryWidget extends StatelessWidget {
     return Material(
       type: MaterialType.transparency,
       child: Ink(
-        decoration: BoxDecoration(color: color, borderRadius: borderRadius),
+        decoration: _decoration(color, borderRadius),
         child: InkWell(
           borderRadius: borderRadius,
           onTap: () {

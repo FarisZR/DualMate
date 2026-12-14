@@ -197,8 +197,8 @@ class ScheduleEntryDetailBottomSheet extends StatefulWidget {
 class _ScheduleEntryDetailBottomSheetState
     extends State<ScheduleEntryDetailBottomSheet> {
   static const double _minChildSize = 0.25;
-  static const double _initialChildSize = 0.45; // standard state
-  static const double _maxChildSize = 0.9; // fully expanded state
+  static const double _initialChildSize = 0.45;
+  static const double _maxChildSize = 0.9;
 
   // A release below this snaps back to standard; above it snaps to expanded.
   static const double _expandThreshold =
@@ -258,13 +258,13 @@ class _ScheduleEntryDetailBottomSheetState
         _reachedState = _maxChildSize;
         _triggerHaptic();
       }
-      _isSnapping = false; // snap completed: arrived at expanded
+      _isSnapping = false;
     } else if ((size - _initialChildSize).abs() <= _stateTolerance) {
       if (_reachedState != _initialChildSize) {
         _reachedState = _initialChildSize;
         _triggerHaptic();
       }
-      _isSnapping = false; // snap completed: arrived at standard
+      _isSnapping = false;
     } else {
       _reachedState = null;
     }

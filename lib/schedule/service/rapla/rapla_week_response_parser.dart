@@ -1,4 +1,4 @@
-import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/common/util/parsing_utils.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';

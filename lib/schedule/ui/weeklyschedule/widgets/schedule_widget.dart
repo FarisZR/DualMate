@@ -3,11 +3,12 @@ import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
+import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
-import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_render_data.dart';
-import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_entry_widget.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_current_time_indicator.dart';
+import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_entry_widget.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_grid.dart';
+import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_render_data.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -25,7 +26,6 @@ class ScheduleWidget extends StatelessWidget {
   final double displayStartHour;
   final double displayEndHour;
   final ScheduleEntryTapCallback onScheduleEntryTap;
-  final bool showTimeLabels;
   final ScheduleGridLayout? gridLayout;
   final ScheduleRenderData? preparedData;
   final ValueListenable<ScheduleViewport>? viewportListenable;
@@ -41,7 +41,6 @@ class ScheduleWidget extends StatelessWidget {
     required this.now,
     required this.displayStartHour,
     required this.displayEndHour,
-    this.showTimeLabels = true,
     this.gridLayout,
     this.preparedData,
     this.viewportListenable,
@@ -53,21 +52,8 @@ class ScheduleWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final viewport = viewportListenable;
         final width = constraints.biggest.width;
         final height = constraints.biggest.height;
-        if (viewport == null || showTimeLabels) {
-          return buildWithSize(
-            context,
-            width,
-            height,
-            ScheduleViewport(
-              startHour: displayStartHour,
-              endHour: displayEndHour,
-            ),
-          );
-        }
-
         final renderData =
             preparedData ??
             ScheduleRenderData.prepare(
@@ -75,14 +61,27 @@ class ScheduleWidget extends StatelessWidget {
               displayStart: displayStart,
               displayEnd: displayEnd,
             );
-        final days = renderData.displayedDays;
         final layoutProfile =
             gridLayout ??
             ScheduleGridLayout.forWidth(
               width: width,
-              days: days,
-              showTimeLabels: showTimeLabels,
+              days: renderData.displayedDays,
             );
+        final viewport = viewportListenable;
+        if (viewport == null) {
+          return _buildStaticWithSize(
+            context,
+            width,
+            height,
+            renderData,
+            layoutProfile,
+            ScheduleViewport(
+              startHour: displayStartHour,
+              endHour: displayEndHour,
+            ),
+          );
+        }
+
         final target =
             targetViewport ??
             ScheduleViewport(
@@ -114,53 +113,23 @@ class ScheduleWidget extends StatelessWidget {
   ) {
     final days = renderData.displayedDays;
     final dayLabelsHeight = layoutProfile.dayLabelsHeight;
-    const timeLabelsWidth = 0.0;
-    final targetVisibleHours = (target.endHour - target.startHour).clamp(
-      1.0,
-      24.0,
-    );
-    final targetHourHeight = (height - dayLabelsHeight) / targetVisibleHours;
-    final targetMinuteHeight = targetHourHeight / 60;
 
     final staticLayers = Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        RepaintBoundary(
-          key: const ValueKey<String>('schedule-entry-layer'),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              timeLabelsWidth,
-              dayLabelsHeight,
-              0,
-              0,
-            ),
-            child: _AnimatedScheduleEntryLayer(
-              renderData: renderData,
-              layoutProfile: layoutProfile,
-              viewport: viewport,
-              targetViewport: target,
-              onScheduleEntryTap: onScheduleEntryTap,
-              reminderController: reminderController,
-            ),
+        _buildEntryLayer(
+          dayLabelsHeight,
+          _AnimatedScheduleEntryLayer(
+            now: now,
+            renderData: renderData,
+            layoutProfile: layoutProfile,
+            viewport: viewport,
+            targetViewport: target,
+            onScheduleEntryTap: onScheduleEntryTap,
+            reminderController: reminderController,
           ),
         ),
-        RepaintBoundary(
-          key: const ValueKey<String>('schedule-label-layer'),
-          child: Stack(
-            children: buildLabelWidgets(
-              context,
-              targetHourHeight,
-              width / days,
-              dayLabelsHeight,
-              timeLabelsWidth,
-              targetHourHeight,
-              targetMinuteHeight,
-              layoutProfile,
-              target.startHour,
-              target.endHour,
-            ),
-          ),
-        ),
+        _buildLabelLayer(context, width / days, layoutProfile),
       ],
     );
 
@@ -168,167 +137,140 @@ class ScheduleWidget extends StatelessWidget {
       valueListenable: viewport,
       child: staticLayers,
       builder: (context, currentViewport, child) {
-        final visibleHours =
-            (currentViewport.endHour - currentViewport.startHour).clamp(
-              1.0,
-              24.0,
-            );
-        final hourHeight = (height - dayLabelsHeight) / visibleHours;
-        final minuteHeight = hourHeight / 60;
-        final currentTimeIndicatorGeometry =
-            _resolveCurrentTimeIndicatorGeometry(
-              days,
-              minuteHeight,
-              currentViewport.startHour,
-              currentViewport.endHour,
-            );
+        final metrics = _ViewportMetrics.from(
+          width: width,
+          height: height - dayLabelsHeight,
+          columns: days,
+          viewport: currentViewport,
+        );
+        final currentTimeIndicator = _buildCurrentTimeIndicatorLayer(
+          context,
+          days,
+          dayLabelsHeight,
+          metrics.minuteHeight,
+          currentViewport,
+        );
 
         return Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            ScheduleGrid(
-              currentViewport.startHour,
-              currentViewport.endHour,
-              timeLabelsWidth,
-              dayLabelsHeight,
-              days,
-              Theme.of(context).colorScheme.surfaceContainerLowest,
-              key: const ValueKey<String>('schedule-grid-layer'),
-            ),
+            _buildGridLayer(context, currentViewport, dayLabelsHeight, days),
             child!,
-            if (currentTimeIndicatorGeometry != null)
-              RepaintBoundary(
-                key: const ValueKey<String>(
-                  'schedule-current-time-indicator-layer',
-                ),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    timeLabelsWidth,
-                    dayLabelsHeight,
-                    0,
-                    0,
-                  ),
-                  child: ScheduleCurrentTimeIndicator(
-                    dayIndex: currentTimeIndicatorGeometry.dayIndex,
-                    columns: days,
-                    yOffset: currentTimeIndicatorGeometry.yOffset,
-                    color: colorCurrentTimeIndicator(context),
-                  ),
-                ),
-              ),
+            if (currentTimeIndicator != null) currentTimeIndicator,
           ],
         );
       },
     );
   }
 
-  Widget buildWithSize(
+  Widget _buildStaticWithSize(
     BuildContext context,
     double width,
     double height,
+    ScheduleRenderData renderData,
+    ScheduleGridLayout layoutProfile,
     ScheduleViewport viewport,
   ) {
-    final renderData =
-        preparedData ??
-        ScheduleRenderData.prepare(
-          schedule: schedule,
-          displayStart: displayStart,
-          displayEnd: displayEnd,
-        );
-    var days = renderData.displayedDays;
-    final layoutProfile =
-        gridLayout ??
-        ScheduleGridLayout.forWidth(
-          width: width,
-          days: days,
-          showTimeLabels: showTimeLabels,
-        );
-
-    var dayLabelsHeight = layoutProfile.dayLabelsHeight;
-    var timeLabelsWidth = showTimeLabels ? layoutProfile.timeLabelsWidth : 0.0;
-
-    final displayStartHour = viewport.startHour;
-    final displayEndHour = viewport.endHour;
-    final visibleHours = (displayEndHour - displayStartHour).clamp(1.0, 24.0);
-    var hourHeight = (height - dayLabelsHeight) / visibleHours;
-    var minuteHeight = hourHeight / 60;
-    final currentTimeIndicatorGeometry = _resolveCurrentTimeIndicatorGeometry(
-      days,
-      minuteHeight,
-      displayStartHour,
-      displayEndHour,
+    final days = renderData.displayedDays;
+    final dayLabelsHeight = layoutProfile.dayLabelsHeight;
+    final metrics = _ViewportMetrics.from(
+      width: width,
+      height: height - dayLabelsHeight,
+      columns: days,
+      viewport: viewport,
     );
-
-    var labelWidgets = buildLabelWidgets(
+    final currentTimeIndicator = _buildCurrentTimeIndicatorLayer(
       context,
-      hourHeight,
-      (width - timeLabelsWidth) / days,
+      days,
       dayLabelsHeight,
-      timeLabelsWidth,
-      hourHeight,
-      minuteHeight,
-      layoutProfile,
-      displayStartHour,
-      displayEndHour,
+      metrics.minuteHeight,
+      viewport,
     );
 
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        ScheduleGrid(
-          displayStartHour,
-          displayEndHour,
-          timeLabelsWidth,
+        _buildGridLayer(context, viewport, dayLabelsHeight, days),
+        _buildEntryLayer(
           dayLabelsHeight,
-          days,
-          Theme.of(context).colorScheme.surfaceContainerLowest,
-          key: const ValueKey<String>('schedule-grid-layer'),
-        ),
-        RepaintBoundary(
-          key: const ValueKey<String>('schedule-entry-layer'),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              timeLabelsWidth,
-              dayLabelsHeight,
-              0,
-              0,
-            ),
-            child: _buildReminderAwareEntryStack(
-              renderData,
-              hourHeight,
-              minuteHeight,
-              width - timeLabelsWidth,
-              days,
-              layoutProfile,
-              displayStartHour,
+          _withReminderListener(
+            reminderController,
+            () => Stack(
+              clipBehavior: Clip.hardEdge,
+              children: _buildEntryWidgets(renderData, metrics, layoutProfile),
             ),
           ),
         ),
-        RepaintBoundary(
-          key: const ValueKey<String>('schedule-label-layer'),
-          child: Stack(children: labelWidgets),
-        ),
-        if (currentTimeIndicatorGeometry != null)
-          RepaintBoundary(
-            key: const ValueKey<String>(
-              'schedule-current-time-indicator-layer',
-            ),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                timeLabelsWidth,
-                dayLabelsHeight,
-                0,
-                0,
-              ),
-              child: ScheduleCurrentTimeIndicator(
-                dayIndex: currentTimeIndicatorGeometry.dayIndex,
-                columns: days,
-                yOffset: currentTimeIndicatorGeometry.yOffset,
-                color: colorCurrentTimeIndicator(context),
-              ),
-            ),
-          ),
+        _buildLabelLayer(context, metrics.columnWidth, layoutProfile),
+        if (currentTimeIndicator != null) currentTimeIndicator,
       ],
+    );
+  }
+
+  Widget _buildGridLayer(
+    BuildContext context,
+    ScheduleViewport viewport,
+    double dayLabelsHeight,
+    int days,
+  ) {
+    return ScheduleGrid(
+      viewport.startHour,
+      viewport.endHour,
+      dayLabelsHeight,
+      days,
+      Theme.of(context).colorScheme.surfaceContainerLowest,
+      key: const ValueKey<String>('schedule-grid-layer'),
+    );
+  }
+
+  Widget _buildEntryLayer(double dayLabelsHeight, Widget child) {
+    return RepaintBoundary(
+      key: const ValueKey<String>('schedule-entry-layer'),
+      child: Padding(
+        padding: EdgeInsets.only(top: dayLabelsHeight),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _buildLabelLayer(
+    BuildContext context,
+    double columnWidth,
+    ScheduleGridLayout layoutProfile,
+  ) {
+    return RepaintBoundary(
+      key: const ValueKey<String>('schedule-label-layer'),
+      child: Stack(
+        children: _buildDayLabelWidgets(context, columnWidth, layoutProfile),
+      ),
+    );
+  }
+
+  Widget? _buildCurrentTimeIndicatorLayer(
+    BuildContext context,
+    int days,
+    double dayLabelsHeight,
+    double minuteHeight,
+    ScheduleViewport viewport,
+  ) {
+    final geometry = _resolveCurrentTimeIndicatorGeometry(
+      days,
+      minuteHeight,
+      viewport.startHour,
+      viewport.endHour,
+    );
+    if (geometry == null) return null;
+    return RepaintBoundary(
+      key: const ValueKey<String>('schedule-current-time-indicator-layer'),
+      child: Padding(
+        padding: EdgeInsets.only(top: dayLabelsHeight),
+        child: ScheduleCurrentTimeIndicator(
+          dayIndex: geometry.dayIndex,
+          columns: days,
+          yOffset: geometry.yOffset,
+          color: colorCurrentTimeIndicator(context),
+        ),
+      ),
     );
   }
 
@@ -361,67 +303,26 @@ class ScheduleWidget extends StatelessWidget {
     return _CurrentTimeIndicatorGeometry(dayIndex: dayIndex, yOffset: yOffset);
   }
 
-  int calculateDisplayedDays() {
-    var startEndDifference = toStartOfDay(displayEnd)
-        .difference(toStartOfDay(displayStart));
-
-    var days = startEndDifference.inDays + 1;
-
-    if (days > 7) {
-      days = 7;
-    } else if (days < 5) {
-      days = 5;
-    }
-    return days;
-  }
-
-  List<Widget> buildLabelWidgets(
+  List<Widget> _buildDayLabelWidgets(
     BuildContext context,
-    double rowHeight,
     double columnWidth,
-    double dayLabelHeight,
-    double timeLabelWidth,
-    double hourHeight,
-    double minuteHeight,
     ScheduleGridLayout layoutProfile,
-    double displayStartHour,
-    double displayEndHour,
   ) {
-    var labelWidgets = <Widget>[];
+    final labelWidgets = <Widget>[];
     final locale = L.of(context).locale;
     final formatters = _formatterCacheByLocale.putIfAbsent(
       locale.toLanguageTag(),
       () => _ScheduleDateFormatters(locale),
     );
 
-    final firstHourLabel = displayStartHour.floor();
-    final lastHourLabel = displayEndHour.ceil();
-    if (showTimeLabels) {
-      for (var hour = firstHourLabel; hour < lastHourLabel; hour++) {
-        var hourLabelText = '$hour:00';
-
-        labelWidgets.add(
-          Positioned(
-            top: rowHeight * (hour - displayStartHour) + dayLabelHeight,
-            left: 0,
-            child: Padding(
-              padding: layoutProfile.compactPhone
-                  ? const EdgeInsets.fromLTRB(2, 2, 2, 6)
-                  : const EdgeInsets.fromLTRB(4, 4, 4, 8),
-              child: Text(hourLabelText),
-            ),
-          ),
-        );
-      }
-    }
-
-    var i = 0;
-
-    var loopEnd = toStartOfDay(tomorrow(displayEnd));
+    final dayLabelHeight = layoutProfile.dayLabelsHeight;
+    final loopEnd = toStartOfDay(tomorrow(displayEnd));
     final fitLabels = MediaQuery.textScalerOf(context).scale(1) > 1.0;
-
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final badgeSize = layoutProfile.compactPhone ? 28.0 : 32.0;
+
+    var i = 0;
     for (
       var columnDate = toStartOfDay(displayStart);
       columnDate.isBefore(loopEnd);
@@ -429,11 +330,10 @@ class ScheduleWidget extends StatelessWidget {
     ) {
       final isToday = isAtSameDay(columnDate, now);
       final dayNumber = formatters.dayNumber.format(columnDate);
-      final badgeSize = layoutProfile.compactPhone ? 28.0 : 32.0;
       labelWidgets.add(
         Positioned(
           top: 0,
-          left: columnWidth * i + timeLabelWidth,
+          left: columnWidth * i,
           width: columnWidth,
           height: dayLabelHeight,
           child: Padding(
@@ -510,147 +410,168 @@ class ScheduleWidget extends StatelessWidget {
         )
       : child;
 
-  List<Widget> buildEntryWidgets(
+  List<Widget> _buildEntryWidgets(
     ScheduleRenderData renderData,
-    double hourHeight,
-    double minuteHeight,
-    double width,
-    int columns,
+    _ViewportMetrics metrics,
     ScheduleGridLayout layoutProfile,
-    double displayStartHour,
   ) {
     if (renderData.schedule.entries.isEmpty) return <Widget>[];
 
-    var entryWidgets = <Widget>[];
-
-    var columnWidth = width / columns;
+    final entryWidgets = <Widget>[];
     final entriesByColumn = renderData.entriesByDay;
-
-    for (int i = 0; i < columns; i++) {
-      var xPosition = columnWidth * i;
-      var maxWidth = columnWidth;
-
-      entryWidgets.addAll(
-        buildEntryWidgetsForColumn(
-          maxWidth,
-          hourHeight,
-          minuteHeight,
-          xPosition,
-          entriesByColumn[i],
-          layoutProfile,
-          displayStartHour,
-        ),
-      );
+    for (var dayIndex = 0; dayIndex < renderData.displayedDays; dayIndex++) {
+      for (final prepared in entriesByColumn[dayIndex]) {
+        final rect = _resolveEntryRect(
+          prepared: prepared,
+          dayIndex: dayIndex,
+          metrics: metrics,
+          layoutProfile: layoutProfile,
+        );
+        entryWidgets.add(
+          Positioned.fromRect(
+            rect: rect,
+            child: _buildScheduleEntryWidget(
+              now: now,
+              metrics: metrics,
+              prepared: prepared,
+              rect: rect,
+              onScheduleEntryTap: onScheduleEntryTap,
+              reminderController: reminderController,
+            ),
+          ),
+        );
+      }
     }
 
     return entryWidgets;
   }
+}
 
-  List<Widget> buildEntryWidgetsForColumn(
-    double maxWidth,
-    double hourHeight,
-    double minuteHeight,
-    double xPosition,
-    List<PreparedScheduleEntry> entries,
-    ScheduleGridLayout layoutProfile,
-    double displayStartHour,
-  ) {
-    var entryWidgets = <Widget>[];
+Widget _withReminderListener(
+  ClassReminderController? reminders,
+  Widget Function() builder,
+) {
+  if (reminders == null) return builder();
+  return AnimatedBuilder(animation: reminders, builder: (_, __) => builder());
+}
 
-    for (var value in entries) {
-      var entry = value.entry;
+Widget _buildScheduleEntryWidget({
+  required DateTime now,
+  required _ViewportMetrics metrics,
+  required PreparedScheduleEntry prepared,
+  required Rect rect,
+  required ScheduleEntryTapCallback onScheduleEntryTap,
+  required ClassReminderController? reminderController,
+}) {
+  final entry = prepared.entry;
+  final reminderRule = reminderController?.ruleFor(entry);
+  return ScheduleEntryWidget(
+    scheduleEntry: entry,
+    elapsedFraction: _elapsedFraction(entry, now, rect, metrics),
+    onScheduleEntryTap: onScheduleEntryTap,
+    renderedWidth: rect.width,
+    renderedHeight: rect.height,
+    reminderActive: reminderRule != null,
+    reminderPaused:
+        reminderRule != null && (reminderController?.remindersPaused ?? false),
+  );
+}
 
-      var rawYStart =
-          hourHeight * (entry.start.hour - displayStartHour) +
-          minuteHeight * entry.start.minute;
+double _elapsedFraction(
+  ScheduleEntry entry,
+  DateTime now,
+  Rect rect,
+  _ViewportMetrics metrics,
+) {
+  if (!entry.end.isAfter(now)) return 1;
+  if (!entry.start.isBefore(now)) return 0;
 
-      var rawYEnd =
-          hourHeight * (entry.end.hour - displayStartHour) +
-          minuteHeight * entry.end.minute;
+  // Match the minute line, accounting for the gaps between adjacent cards.
+  final lineY = metrics.hourHeight * (now.hour - metrics.startHour) +
+      metrics.minuteHeight * now.minute;
+  return ((lineY - rect.top) / rect.height).clamp(0.0, 1.0);
+}
 
-      var rawEntryLeft = maxWidth * value.leftColumn;
-      var rawEntryWidth = maxWidth * (value.rightColumn - value.leftColumn);
+Rect _resolveEntryRect({
+  required PreparedScheduleEntry prepared,
+  required int dayIndex,
+  required _ViewportMetrics metrics,
+  required ScheduleGridLayout layoutProfile,
+}) {
+  final entry = prepared.entry;
+  final rawYStart =
+      metrics.hourHeight * (entry.start.hour - metrics.startHour) +
+      metrics.minuteHeight * entry.start.minute;
+  final rawYEnd =
+      metrics.hourHeight * (entry.end.hour - metrics.startHour) +
+      metrics.minuteHeight * entry.end.minute;
+  final rawEntryLeft = metrics.columnWidth * prepared.leftColumn;
+  final rawEntryWidth =
+      metrics.columnWidth * (prepared.rightColumn - prepared.leftColumn);
 
-      final compactMinInset = layoutProfile.compactPhone ? 0.1 : 1.0;
-      var verticalInset =
-          rawYEnd - rawYStart > (layoutProfile.eventVerticalGap + 6)
-          ? layoutProfile.eventVerticalGap / 2
-          : compactMinInset;
-      final spansMultipleOverlapColumns =
-          (value.rightColumn - value.leftColumn) < _fullColumnThreshold;
-      final overlapMinInset = layoutProfile.compactPhone ? 0.25 : 1.0;
-      final horizontalInset = spansMultipleOverlapColumns
-          ? (rawEntryWidth > (layoutProfile.overlapColumnGap + 10)
-                ? layoutProfile.overlapColumnGap / 2
-                : overlapMinInset)
-          : layoutProfile.dayBoundaryInset;
+  final compactMinInset = layoutProfile.compactPhone ? 0.1 : 1.0;
+  final verticalInset =
+      rawYEnd - rawYStart > (layoutProfile.eventVerticalGap + 6)
+      ? layoutProfile.eventVerticalGap / 2
+      : compactMinInset;
+  final spansMultipleOverlapColumns =
+      (prepared.rightColumn - prepared.leftColumn) <
+      ScheduleWidget._fullColumnThreshold;
+  final overlapMinInset = layoutProfile.compactPhone ? 0.25 : 1.0;
+  final horizontalInset = spansMultipleOverlapColumns
+      ? (rawEntryWidth > (layoutProfile.overlapColumnGap + 10)
+            ? layoutProfile.overlapColumnGap / 2
+            : overlapMinInset)
+      : layoutProfile.dayBoundaryInset;
 
-      var yStart = rawYStart + verticalInset;
-      var eventHeight = (rawYEnd - rawYStart - (verticalInset * 2))
-          .clamp(_minimumEventExtent, double.infinity)
-          .toDouble();
+  final top = rawYStart + verticalInset;
+  final height = (rawYEnd - rawYStart - (verticalInset * 2))
+      .clamp(ScheduleWidget._minimumEventExtent, double.infinity)
+      .toDouble();
+  final left =
+      (metrics.columnWidth * dayIndex) + rawEntryLeft + horizontalInset;
+  final width = (rawEntryWidth - (horizontalInset * 2))
+      .clamp(ScheduleWidget._minimumEventExtent, double.infinity)
+      .toDouble();
 
-      var entryLeft = rawEntryLeft + horizontalInset;
-      var entryWidth = (rawEntryWidth - (horizontalInset * 2))
-          .clamp(_minimumEventExtent, double.infinity)
-          .toDouble();
-      final reminderRule = reminderController?.ruleFor(entry);
+  return Rect.fromLTWH(left, top, width, height);
+}
 
-      var widget = Positioned(
-        top: yStart,
-        left: entryLeft + xPosition,
-        height: eventHeight,
-        width: entryWidth,
-        child: ScheduleEntryWidget(
-          scheduleEntry: entry,
-          onScheduleEntryTap: onScheduleEntryTap,
-          renderedWidth: entryWidth,
-          renderedHeight: eventHeight,
-          reminderActive: reminderRule != null,
-          reminderPaused:
-              reminderRule != null &&
-              (reminderController?.remindersPaused ?? false),
-        ),
-      );
+class _ViewportMetrics {
+  final double columnWidth;
+  final double hourHeight;
+  final double minuteHeight;
+  final double startHour;
 
-      entryWidgets.add(widget);
-    }
+  const _ViewportMetrics({
+    required this.columnWidth,
+    required this.hourHeight,
+    required this.minuteHeight,
+    required this.startHour,
+  });
 
-    return entryWidgets;
-  }
-
-  Widget _buildReminderAwareEntryStack(
-    ScheduleRenderData renderData,
-    double hourHeight,
-    double minuteHeight,
-    double width,
-    int columns,
-    ScheduleGridLayout layoutProfile,
-    double displayStartHour,
-  ) {
-    Widget buildEntries() => Stack(
-      clipBehavior: Clip.hardEdge,
-      children: buildEntryWidgets(
-        renderData,
-        hourHeight,
-        minuteHeight,
-        width,
-        columns,
-        layoutProfile,
-        displayStartHour,
-      ),
+  factory _ViewportMetrics.from({
+    required double width,
+    required double height,
+    required int columns,
+    required ScheduleViewport viewport,
+  }) {
+    final visibleHours = (viewport.endHour - viewport.startHour).clamp(
+      1.0,
+      24.0,
     );
-
-    final reminders = reminderController;
-    if (reminders == null) return buildEntries();
-    return AnimatedBuilder(
-      animation: reminders,
-      builder: (_, __) => buildEntries(),
+    final hourHeight = height / visibleHours;
+    return _ViewportMetrics(
+      columnWidth: width / columns,
+      hourHeight: hourHeight,
+      minuteHeight: hourHeight / 60,
+      startHour: viewport.startHour,
     );
   }
 }
 
 class _AnimatedScheduleEntryLayer extends StatelessWidget {
+  final DateTime now;
   final ScheduleRenderData renderData;
   final ScheduleGridLayout layoutProfile;
   final ValueListenable<ScheduleViewport> viewport;
@@ -659,6 +580,7 @@ class _AnimatedScheduleEntryLayer extends StatelessWidget {
   final ClassReminderController? reminderController;
 
   const _AnimatedScheduleEntryLayer({
+    required this.now,
     required this.renderData,
     required this.layoutProfile,
     required this.viewport,
@@ -669,12 +591,7 @@ class _AnimatedScheduleEntryLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reminders = reminderController;
-    if (reminders == null) return _buildContent();
-    return AnimatedBuilder(
-      animation: reminders,
-      builder: (_, __) => _buildContent(),
-    );
+    return _withReminderListener(reminderController, _buildContent);
   }
 
   Widget _buildContent() {
@@ -693,6 +610,12 @@ class _AnimatedScheduleEntryLayer extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
+        final targetMetrics = _ViewportMetrics.from(
+          width: size.width,
+          height: size.height,
+          columns: renderData.displayedDays,
+          viewport: targetViewport,
+        );
         return ClipRect(
           child: CustomMultiChildLayout(
             delegate: _ScheduleEntryLayoutDelegate(
@@ -705,35 +628,24 @@ class _AnimatedScheduleEntryLayer extends StatelessWidget {
               for (var index = 0; index < slots.length; index++)
                 LayoutId(
                   id: index,
-                  child: _buildEntry(
-                    slots[index],
-                    _ScheduleEntryLayoutDelegate.resolveRect(
-                      size: size,
-                      slot: slots[index],
-                      columns: renderData.displayedDays,
+                  child: _buildScheduleEntryWidget(
+                    now: now,
+                    metrics: targetMetrics,
+                    prepared: slots[index].entry,
+                    rect: _resolveEntryRect(
+                      prepared: slots[index].entry,
+                      dayIndex: slots[index].dayIndex,
+                      metrics: targetMetrics,
                       layoutProfile: layoutProfile,
-                      viewport: targetViewport,
                     ),
+                    onScheduleEntryTap: onScheduleEntryTap,
+                    reminderController: reminderController,
                   ),
                 ),
             ],
           ),
         );
       },
-    );
-  }
-
-  Widget _buildEntry(_PreparedEntrySlot slot, Rect targetRect) {
-    final reminderRule = reminderController?.ruleFor(slot.entry.entry);
-    return ScheduleEntryWidget(
-      scheduleEntry: slot.entry.entry,
-      onScheduleEntryTap: onScheduleEntryTap,
-      renderedWidth: targetRect.width,
-      renderedHeight: targetRect.height,
-      reminderActive: reminderRule != null,
-      reminderPaused:
-          reminderRule != null &&
-          (reminderController?.remindersPaused ?? false),
     );
   }
 }
@@ -753,71 +665,23 @@ class _ScheduleEntryLayoutDelegate extends MultiChildLayoutDelegate {
 
   @override
   void performLayout(Size size) {
-    final currentViewport = viewport.value;
+    final metrics = _ViewportMetrics.from(
+      width: size.width,
+      height: size.height,
+      columns: columns,
+      viewport: viewport.value,
+    );
     for (var index = 0; index < slots.length; index++) {
-      final rect = resolveRect(
-        size: size,
-        slot: slots[index],
-        columns: columns,
+      final slot = slots[index];
+      final rect = _resolveEntryRect(
+        prepared: slot.entry,
+        dayIndex: slot.dayIndex,
+        metrics: metrics,
         layoutProfile: layoutProfile,
-        viewport: currentViewport,
       );
       layoutChild(index, BoxConstraints.tight(rect.size));
       positionChild(index, rect.topLeft);
     }
-  }
-
-  static Rect resolveRect({
-    required Size size,
-    required _PreparedEntrySlot slot,
-    required int columns,
-    required ScheduleGridLayout layoutProfile,
-    required ScheduleViewport viewport,
-  }) {
-    final columnWidth = size.width / columns;
-    final visibleHours = (viewport.endHour - viewport.startHour).clamp(
-      1.0,
-      24.0,
-    );
-    final hourHeight = size.height / visibleHours;
-    final minuteHeight = hourHeight / 60;
-    final entry = slot.entry.entry;
-
-    final rawYStart =
-        hourHeight * (entry.start.hour - viewport.startHour) +
-        minuteHeight * entry.start.minute;
-    final rawYEnd =
-        hourHeight * (entry.end.hour - viewport.startHour) +
-        minuteHeight * entry.end.minute;
-    final rawEntryLeft = columnWidth * slot.entry.leftColumn;
-    final rawEntryWidth =
-        columnWidth * (slot.entry.rightColumn - slot.entry.leftColumn);
-
-    final compactMinInset = layoutProfile.compactPhone ? 0.1 : 1.0;
-    final verticalInset =
-        rawYEnd - rawYStart > (layoutProfile.eventVerticalGap + 6)
-        ? layoutProfile.eventVerticalGap / 2
-        : compactMinInset;
-    final spansMultipleOverlapColumns =
-        (slot.entry.rightColumn - slot.entry.leftColumn) <
-        ScheduleWidget._fullColumnThreshold;
-    final overlapMinInset = layoutProfile.compactPhone ? 0.25 : 1.0;
-    final horizontalInset = spansMultipleOverlapColumns
-        ? (rawEntryWidth > (layoutProfile.overlapColumnGap + 10)
-              ? layoutProfile.overlapColumnGap / 2
-              : overlapMinInset)
-        : layoutProfile.dayBoundaryInset;
-
-    final top = rawYStart + verticalInset;
-    final height = (rawYEnd - rawYStart - (verticalInset * 2))
-        .clamp(ScheduleWidget._minimumEventExtent, double.infinity)
-        .toDouble();
-    final left = (columnWidth * slot.dayIndex) + rawEntryLeft + horizontalInset;
-    final width = (rawEntryWidth - (horizontalInset * 2))
-        .clamp(ScheduleWidget._minimumEventExtent, double.infinity)
-        .toDouble();
-
-    return Rect.fromLTWH(left, top, width, height);
   }
 
   @override
@@ -860,11 +724,9 @@ class ScheduleGridLayout {
   factory ScheduleGridLayout.forWidth({
     required double width,
     required int days,
-    bool showTimeLabels = false,
   }) {
     assert(days > 0, 'days must be positive');
-    final gutter = showTimeLabels ? wide.timeLabelsWidth : 0.0;
-    return width <= 430 || (width - gutter) / days <= 64 ? _compact : wide;
+    return width <= 430 || width / days <= 64 ? _compact : wide;
   }
 
   final bool compactPhone;
@@ -889,12 +751,10 @@ class ScheduleGridLayout {
 class _ScheduleDateFormatters {
   final DateFormat dayShort;
   final DateFormat dayNumber;
-  final DateFormat monthShort;
 
   _ScheduleDateFormatters(Locale locale)
     : dayShort = DateFormat("E", locale.toLanguageTag()),
-      dayNumber = DateFormat("d", locale.toLanguageTag()),
-      monthShort = DateFormat("MMM", locale.toLanguageTag());
+      dayNumber = DateFormat("d", locale.toLanguageTag());
 }
 
 class _CurrentTimeIndicatorGeometry {

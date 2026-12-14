@@ -7,7 +7,6 @@ class ScheduleGrid extends StatelessWidget {
 
   final double fromHour;
   final double toHour;
-  final double timeLabelsWidth;
   final double dateLabelsHeight;
   final int columns;
   final Color cellColor;
@@ -15,7 +14,6 @@ class ScheduleGrid extends StatelessWidget {
   const ScheduleGrid(
     this.fromHour,
     this.toHour,
-    this.timeLabelsWidth,
     this.dateLabelsHeight,
     this.columns,
     this.cellColor, {
@@ -30,7 +28,6 @@ class ScheduleGrid extends StatelessWidget {
         painter: ScheduleGridCellsPainter(
           fromHour,
           toHour,
-          timeLabelsWidth,
           dateLabelsHeight,
           columns,
           cellColor,
@@ -45,7 +42,6 @@ class ScheduleGridCellsPainter extends CustomPainter {
 
   final double fromHour;
   final double toHour;
-  final double timeLabelsWidth;
   final double dateLabelsHeight;
   final int columns;
   final Color cellColor;
@@ -53,7 +49,6 @@ class ScheduleGridCellsPainter extends CustomPainter {
   ScheduleGridCellsPainter(
     this.fromHour,
     this.toHour,
-    this.timeLabelsWidth,
     this.dateLabelsHeight,
     this.columns,
     this.cellColor,
@@ -64,7 +59,7 @@ class ScheduleGridCellsPainter extends CustomPainter {
     final visibleHours = toHour - fromHour;
     if (visibleHours <= 0 || columns <= 0) return;
 
-    final gridWidth = size.width - timeLabelsWidth;
+    final gridWidth = size.width;
     final gridHeight = size.height - dateLabelsHeight;
     if (gridWidth <= 0 || gridHeight <= 0) return;
 
@@ -74,9 +69,7 @@ class ScheduleGridCellsPainter extends CustomPainter {
     final paint = Paint()..color = cellColor;
 
     canvas.save();
-    canvas.clipRect(
-      Rect.fromLTWH(timeLabelsWidth, dateLabelsHeight, gridWidth, gridHeight),
-    );
+    canvas.clipRect(Rect.fromLTWH(0, dateLabelsHeight, gridWidth, gridHeight));
 
     final firstHour = fromHour.floor();
     final lastHour = toHour.ceil();
@@ -86,8 +79,8 @@ class ScheduleGridCellsPainter extends CustomPainter {
           dateLabelsHeight + (hour + 1 - fromHour) * hourHeight - halfGap;
       if (bottom <= top) continue;
       for (var col = 0; col < columns; col++) {
-        final left = timeLabelsWidth + col * colWidth + halfGap;
-        final right = timeLabelsWidth + (col + 1) * colWidth - halfGap;
+        final left = col * colWidth + halfGap;
+        final right = (col + 1) * colWidth - halfGap;
         if (right <= left) continue;
         canvas.drawRRect(
           RRect.fromLTRBR(left, top, right, bottom, _cellRadius),
@@ -102,7 +95,6 @@ class ScheduleGridCellsPainter extends CustomPainter {
   bool shouldRepaint(covariant ScheduleGridCellsPainter oldDelegate) {
     return fromHour != oldDelegate.fromHour ||
         toHour != oldDelegate.toHour ||
-        timeLabelsWidth != oldDelegate.timeLabelsWidth ||
         dateLabelsHeight != oldDelegate.dateLabelsHeight ||
         columns != oldDelegate.columns ||
         cellColor != oldDelegate.cellColor;

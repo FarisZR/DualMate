@@ -13,10 +13,6 @@ bool shouldShowExactAlarmDialog({
     appLaunchCounter >= 1 &&
     (deferredUntil == null || !now.isBefore(deferredUntil));
 
-///
-/// Helper class which manages the dialogs which are shown when the app is
-/// launched
-///
 class AppLaunchDialog {
   static const _exactAlarmDeferral = Duration(days: 30);
   final PreferencesProvider _preferencesProvider;

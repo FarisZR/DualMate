@@ -1,10 +1,6 @@
 import 'package:dualmate/canteen/business/canteen_location_service.dart';
 import 'package:dualmate/canteen/business/canteen_provider.dart';
-import 'package:dualmate/canteen/data/canteen_meal_repository.dart';
-import 'package:dualmate/canteen/service/canteen_scraper.dart';
-import 'package:dualmate/canteen/service/dhbw_app_canteen_source.dart';
 import 'package:dualmate/canteen/ui/canteen_navigation_entry.dart';
-import 'package:dualmate/common/data/database_access.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -12,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kiwi/kiwi.dart';
 
 import '../test_canteen_location_service.dart';
+import 'canteen_ui_test_support.dart';
 
 void main() {
   setUp(() {
@@ -23,7 +20,7 @@ void main() {
   });
 
   testWidgets('canteen help opens directly from the app bar', (tester) async {
-    KiwiContainer().registerInstance<CanteenProvider>(_FakeCanteenProvider());
+    KiwiContainer().registerInstance<CanteenProvider>(TestCanteenProvider());
     KiwiContainer().registerInstance<CanteenLocationService>(
       TestCanteenLocationService(),
     );
@@ -55,19 +52,4 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Canteen Menu'), findsOneWidget);
   });
-}
-
-class _FakeCanteenProvider extends CanteenProvider {
-  _FakeCanteenProvider()
-    : super(
-        CanteenMealRepository(_FakeDatabaseAccess()),
-        TestCanteenLocationService(),
-        CanteenScraper(),
-        DhbwAppCanteenSource(),
-      );
-}
-
-class _FakeDatabaseAccess implements DatabaseAccess {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

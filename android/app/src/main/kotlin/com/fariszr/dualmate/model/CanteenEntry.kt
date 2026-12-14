@@ -1,6 +1,6 @@
 package com.fariszr.dualmate.model
 
-import org.threeten.bp.LocalDate
+import java.time.LocalDate
 
 class CanteenEntry(
     val id: Int,

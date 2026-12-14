@@ -41,19 +41,6 @@ class DualmateWidgetBridgePlugin : FlutterPlugin, MethodChannel.MethodCallHandle
                 refreshAllWidgets(ctx)
                 result.success(null)
             }
-            "disableWidget" -> {
-                setWidgetEnabled(ctx, false)
-                refreshAllWidgets(ctx)
-                result.success(null)
-            }
-            "enableWidget" -> {
-                setWidgetEnabled(ctx, true)
-                refreshAllWidgets(ctx)
-                result.success(null)
-            }
-            "areWidgetsSupported" -> {
-                result.success(true)
-            }
             "canScheduleExactAlarms" -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val alarmManager = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -80,15 +67,6 @@ class DualmateWidgetBridgePlugin : FlutterPlugin, MethodChannel.MethodCallHandle
                 result.notImplemented()
             }
         }
-    }
-
-    private fun setWidgetEnabled(context: Context, isEnabled: Boolean) {
-        val preferences =
-            context.getSharedPreferences(
-                "${context.packageName}.widget_preferences",
-                Context.MODE_PRIVATE,
-            )
-        preferences.edit().putBoolean("isWidgetEnabled", isEnabled).apply()
     }
 
     private fun refreshAllWidgets(context: Context) {

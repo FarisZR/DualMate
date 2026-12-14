@@ -22,7 +22,7 @@ class PerformanceFixtureScheduleSource extends ScheduleSource {
   ]) async {
     final token = cancellationToken ?? CancellationToken();
     token.throwIfCancelled();
-    final weekStart = toStartOfDay(toDayOfWeek(from, DateTime.monday));
+    final weekStart = toStartOfWeek(from);
     final entries = <ScheduleEntry>[
       ScheduleEntry(
         start: weekStart.add(const Duration(days: 1, hours: 8)),

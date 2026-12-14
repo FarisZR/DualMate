@@ -7,6 +7,7 @@ import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/viewmodels/base_view_model.dart';
 import 'package:dualmate/ui/main_page.dart';
 import 'package:dualmate/ui/navigation/navigation_entry.dart';
+import 'package:dualmate/ui/navigation/section_visibility.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -14,6 +15,47 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   _navigationBackTest();
+  testWidgets('each mounted section sees only its own visibility', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final coordinator = InteractionIdleCoordinator();
+    // Non-standard order: the observed sections are not at fixed slots.
+    final first = _FakeEntry('first');
+    final schedule = _FakeEntry('schedule');
+    final dualis = _FakeEntry('dualis');
+    await tester.pumpWidget(
+      _buildApp(
+        MainPage(
+          initialRoute: 'schedule',
+          showAppLaunchDialogs: false,
+          entries: [first, schedule, dualis],
+          interactionCoordinator: coordinator,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    expect(schedule.visibility, [true]);
+    expect(first.visibility, isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('destination_dualis')));
+    await tester.pumpAndSettle();
+    expect(schedule.visibility, [true, false]);
+    expect(dualis.visibility, [true]);
+
+    await tester.tap(find.byKey(const ValueKey('destination_schedule')));
+    await tester.pump();
+    final observedAfterTap = schedule.visibilityBuilds;
+    await tester.pumpAndSettle();
+    // Fade frames do not rebuild section dependents.
+    expect(schedule.visibilityBuilds, observedAfterTap);
+    expect(schedule.visibility, [true, false, true]);
+    expect(dualis.visibility, [true, false]);
+    expect(schedule.buildCount, 1);
+    expect(dualis.buildCount, 1);
+    coordinator.dispose();
+  });
   testWidgets(
     'direct navigation mounts a section once and preserves it on return',
     (tester) async {
@@ -135,11 +177,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('destination_heavy')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    for (var index = 0; index < 5; index++) {
+    for (var index = 0; index < 7; index++) {
       await tester.pump();
     }
-    await coordinator.waitForIdle();
-    await tester.pump();
 
     expect(heavy.preparationStarted, isTrue);
     expect(heavy.preparationCompleted, isFalse);
@@ -252,6 +292,8 @@ class _FakeEntry extends NavigationEntry<_FakeViewModel> {
   final Completer<void>? preparationGate;
   final bool scrollable;
   int buildCount = 0;
+  int visibilityBuilds = 0;
+  final List<bool> visibility = <bool>[];
   bool preparationStarted = false;
   bool preparationCompleted = false;
 
@@ -288,7 +330,16 @@ class _FakeEntry extends NavigationEntry<_FakeViewModel> {
             SizedBox(height: 48, child: Text('$_route-$index')),
       );
     }
-    return Text(_route);
+    return Builder(
+      builder: (context) {
+        visibilityBuilds++;
+        final active = SectionVisibility.of(context);
+        if (visibility.isEmpty || visibility.last != active) {
+          visibility.add(active);
+        }
+        return Text(_route);
+      },
+    );
   }
 }
 

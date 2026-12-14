@@ -15,7 +15,6 @@ class CanteenLocation {
     this.dhbwAppMensaId,
   });
 
-  bool get isKarlsruheLegacy => source == CanteenLocationSource.karlsruheLegacy;
   bool get usesDhbwApp => source == CanteenLocationSource.dhbwApp;
 }
 
@@ -24,13 +23,15 @@ enum CanteenLocationSource { karlsruheLegacy, dhbwApp }
 class CanteenLocations {
   static const String karlsruheId = 'karlsruhe_erzbergerstrasse';
 
+  static const CanteenLocation defaultLocation = CanteenLocation(
+    id: karlsruheId,
+    name: 'DHBW Karlsruhe',
+    subtitle: 'Mensa Erzbergerstrasse',
+    source: CanteenLocationSource.karlsruheLegacy,
+  );
+
   static const List<CanteenLocation> supported = <CanteenLocation>[
-    CanteenLocation(
-      id: karlsruheId,
-      name: 'DHBW Karlsruhe',
-      subtitle: 'Mensa Erzbergerstrasse',
-      source: CanteenLocationSource.karlsruheLegacy,
-    ),
+    defaultLocation,
     CanteenLocation(
       id: 'heilbronn_bildungscampus',
       name: 'DHBW CAS / Heilbronn',
@@ -129,25 +130,8 @@ class CanteenLocations {
     ),
   ];
 
-  static const CanteenLocation defaultLocation = CanteenLocation(
-    id: karlsruheId,
-    name: 'DHBW Karlsruhe',
-    subtitle: 'Mensa Erzbergerstrasse',
-    source: CanteenLocationSource.karlsruheLegacy,
-  );
-
   static CanteenLocation? supportedFromId(String? id) {
-    if (id == null || id.isEmpty) {
-      return null;
-    }
-
-    for (final location in supported) {
-      if (location.id == id) {
-        return location;
-      }
-    }
-
-    return null;
+    return supported.where((location) => location.id == id).firstOrNull;
   }
 
   static CanteenLocation fromId(String? id) {

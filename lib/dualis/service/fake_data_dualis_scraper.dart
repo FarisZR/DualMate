@@ -1,9 +1,9 @@
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/dualis/model/exam.dart';
+import 'package:dualmate/dualis/model/login_result.dart';
 import 'package:dualmate/dualis/model/exam_grade.dart';
 import 'package:dualmate/dualis/model/study_grades.dart';
 import 'package:dualmate/dualis/service/dualis_scraper.dart';
-import 'package:dualmate/dualis/service/dualis_service.dart';
 import 'package:dualmate/dualis/service/dualis_website_model.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 
@@ -113,26 +113,14 @@ class FakeDataDualisScraper implements DualisScraper {
   ];
 
   @override
-  Future<List<DualisExam>> loadModuleExams(
+  Future<List<Exam>> loadModuleExams(
     String moduleDetailsUrl, [
     CancellationToken? cancellationToken,
   ]) async {
     await Future.delayed(Duration(milliseconds: 200));
     return Future.value([
-      DualisExam(
-        "Klausur",
-        "Software Engineering",
-        ExamGrade.graded("1.7"),
-        "1",
-        "SoSe 2026",
-      ),
-      DualisExam(
-        "Projektarbeit",
-        "Software Engineering",
-        ExamGrade.passed(),
-        "1",
-        "SoSe 2026",
-      ),
+      Exam("Klausur", ExamGrade.graded("1.7"), "SoSe 2026"),
+      Exam("Projektarbeit", ExamGrade.passed(), "SoSe 2026"),
     ]);
   }
 
@@ -160,7 +148,7 @@ class FakeDataDualisScraper implements DualisScraper {
   ]) async {
     await Future.delayed(Duration(milliseconds: 200));
     return Future.value([
-      DualisSemester("SoSe 2026", "demo://semester/sose-2026", []),
+      DualisSemester("SoSe 2026", "demo://semester/sose-2026"),
     ]);
   }
 

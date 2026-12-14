@@ -51,7 +51,7 @@ class CanteenViewModel extends BaseViewModel {
     this._locationService, {
     DateTime Function() now = DateTime.now,
   }) : _now = now,
-       todayWeekStart = toStartOfDay(toMonday(now()));
+       todayWeekStart = toStartOfWeek(now());
 
   DateTime get today => toStartOfDay(_now());
 
@@ -119,10 +119,6 @@ class CanteenViewModel extends BaseViewModel {
     ]);
   }
 
-  List<DailyMenu> weeklyMenusFor(DateTime weekStart) {
-    return _weeklyRenderStates[weekStart]?.menus ?? const <DailyMenu>[];
-  }
-
   bool hasWeekData(DateTime weekStart) {
     return _weeklyRenderStates.containsKey(weekStart);
   }
@@ -131,16 +127,8 @@ class CanteenViewModel extends BaseViewModel {
     return _weeklyRenderStates[weekStart]?.isLoading ?? false;
   }
 
-  String? errorForWeek(DateTime weekStart) {
-    return _weeklyRenderStates[weekStart]?.error;
-  }
-
-  DateTime? lastUpdatedForWeek(DateTime weekStart) {
-    return _weeklyRenderStates[weekStart]?.lastUpdated;
-  }
-
   DateTime weekStartFor(DateTime date) {
-    return toStartOfDay(toMonday(date));
+    return toStartOfWeek(date);
   }
 
   List<Meal> mealsForDay(DateTime weekStart, DateTime date) {
@@ -161,15 +149,11 @@ class CanteenViewModel extends BaseViewModel {
     );
   }
 
-  CanteenDayRenderState dayRenderStateFor(DateTime date) {
-    final weekStart = weekStartFor(date);
-    return _weeklyRenderStates[weekStart]?.dayFor(date) ??
-        CanteenDayRenderState.empty(date);
-  }
-
   CanteenDayContentState dayContentStateFor(DateTime date) {
     return CanteenDayContentState(
-      day: dayRenderStateFor(date),
+      day:
+          _weeklyRenderStates[weekStartFor(date)]?.dayFor(date) ??
+          CanteenDayRenderState.empty(date),
       filter: filter,
       meals: mealsForDay(weekStartFor(date), date),
     );
@@ -177,10 +161,6 @@ class CanteenViewModel extends BaseViewModel {
 
   List<DateTime> contentDaysForWeek(DateTime weekStart) {
     return _weeklyRenderStates[weekStart]?.contentDays ?? const <DateTime>[];
-  }
-
-  List<Meal> mealsForDate(DateTime date) {
-    return mealsForDay(weekStartFor(date), date);
   }
 
   List<DateTime> get visibleContentDays {
@@ -446,7 +426,7 @@ class CanteenViewModel extends BaseViewModel {
     DateTime end,
   ) async {
     if (!_isCurrentLocationRequest(requestGeneration)) return;
-    var weekStart = toStartOfDay(toMonday(start));
+    var weekStart = toStartOfWeek(start);
     _applyMenusForWeek(weekStart, menus);
     final current = _weeklyRenderStates[weekStart];
     if (current == null) return;

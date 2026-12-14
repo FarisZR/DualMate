@@ -6,8 +6,8 @@ type: test
 
 # Purpose
 
-`integration_test/aggressive_cold_navigation_performance_test.dart` is the
-profile-mode entry point for the full cold-start stress run and focused diagnostics. It
+`integration_test/cold_navigation_performance_test.dart`, driven by
+`test_driver/cold_navigation_perf_driver.dart`, is the profile-mode entry point for the full cold-start stress run and focused diagnostics. It
 seeds deterministic data through the app's SQLite and secure-storage paths:
 
 - populated Schedule weeks with short and tall hour ranges;

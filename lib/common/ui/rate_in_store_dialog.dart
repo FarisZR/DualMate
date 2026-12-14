@@ -1,14 +1,12 @@
+import 'dart:io';
+
 import 'package:dualmate/common/application_constants.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/logging/analytics.dart';
-import 'package:dualmate/common/util/platform_util.dart';
 import 'package:flutter/material.dart';
 import 'package:in_app_review/in_app_review.dart';
 
-///
-/// Dialog which asks the user to rate the app in the store
-///
 class RateInStoreDialog {
   final PreferencesProvider _preferencesProvider;
   final int _appLaunchCounter;
@@ -16,7 +14,7 @@ class RateInStoreDialog {
   RateInStoreDialog(this._preferencesProvider, this._appLaunchCounter);
 
   Future<void> showIfNeeded(BuildContext context) async {
-    if (!PlatformUtil.isAndroid()) return;
+    if (!Platform.isAndroid) return;
     if (await _preferencesProvider.getDontShowRateNowDialog()) return;
 
     if (_appLaunchCounter >=

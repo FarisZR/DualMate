@@ -3,6 +3,7 @@ import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_entry_widget.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_grid.dart';
+import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_render_data.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -10,23 +11,25 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('grid cells painter repaints only when layout or range changes', () {
-    final cells = ScheduleGridCellsPainter(7, 19, 46, 52, 5, Colors.white);
+    final cells = ScheduleGridCellsPainter(7, 19, 52, 5, Colors.white);
     expect(
-      cells.shouldRepaint(
-        ScheduleGridCellsPainter(7, 19, 46, 52, 5, Colors.white),
-      ),
+      cells.shouldRepaint(ScheduleGridCellsPainter(7, 19, 52, 5, Colors.white)),
       isFalse,
     );
     expect(
-      cells.shouldRepaint(
-        ScheduleGridCellsPainter(7, 20, 46, 52, 5, Colors.white),
-      ),
+      cells.shouldRepaint(ScheduleGridCellsPainter(7, 20, 52, 5, Colors.white)),
       isTrue,
     );
     expect(
-      cells.shouldRepaint(
-        ScheduleGridCellsPainter(7, 19, 54, 52, 5, Colors.white),
-      ),
+      cells.shouldRepaint(ScheduleGridCellsPainter(7, 19, 72, 5, Colors.white)),
+      isTrue,
+    );
+    expect(
+      cells.shouldRepaint(ScheduleGridCellsPainter(7, 19, 52, 6, Colors.white)),
+      isTrue,
+    );
+    expect(
+      cells.shouldRepaint(ScheduleGridCellsPainter(7, 19, 52, 5, Colors.black)),
       isTrue,
     );
   });
@@ -68,24 +71,6 @@ void main() {
       find.byKey(const ValueKey<String>('schedule-grid-cells')),
       findsOneWidget,
     );
-  });
-
-  testWidgets('uses compact mobile grid dimensions on narrow layouts', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_buildApp(width: 360, height: 680));
-
-    final grid = tester.widget<ScheduleGrid>(find.byType(ScheduleGrid));
-    expect(grid.timeLabelsWidth, 46);
-    expect(grid.dateLabelsHeight, 52);
-  });
-
-  testWidgets('keeps default grid dimensions on wide layouts', (tester) async {
-    await tester.pumpWidget(_buildApp(width: 800, height: 680));
-
-    final grid = tester.widget<ScheduleGrid>(find.byType(ScheduleGrid));
-    expect(grid.timeLabelsWidth, 54);
-    expect(grid.dateLabelsHeight, 72);
   });
 
   testWidgets('compact layout aligns adjacent day event cards with cell gap', (
@@ -151,6 +136,96 @@ void main() {
     final gap = right.left - left.right;
     expect(gap, greaterThanOrEqualTo(0.2));
   });
+
+  test('ScheduleGridLayout.forWidth selects compact and wide profiles', () {
+    final compact = ScheduleGridLayout.forWidth(width: 360, days: 5);
+    final wide = ScheduleGridLayout.forWidth(width: 800, days: 5);
+
+    expect(compact.compactPhone, isTrue);
+    expect(wide.compactPhone, isFalse);
+    expect(compact.timeLabelsWidth, greaterThan(0));
+    expect(compact.timeLabelsWidth, lessThan(wide.timeLabelsWidth));
+    expect(compact.dayLabelsHeight, lessThan(wide.dayLabelsHeight));
+  });
+
+  testWidgets(
+    'animated viewport layer matches static entry geometry and repaint boundaries',
+    (tester) async {
+      final schedule = Schedule.fromList([
+        _entry(DateTime(2026, 2, 9, 9), DateTime(2026, 2, 9, 11), 'E1'),
+        _entry(DateTime(2026, 2, 9, 9, 30), DateTime(2026, 2, 9, 10, 30), 'E2'),
+        _entry(DateTime(2026, 2, 10, 10), DateTime(2026, 2, 10, 12), 'E3'),
+      ]);
+      const viewportValue = ScheduleViewport(startHour: 7, endHour: 19);
+      final viewport = ValueNotifier<ScheduleViewport>(viewportValue);
+      addTearDown(viewport.dispose);
+
+      await tester.pumpWidget(
+        _buildApp(
+          width: 360,
+          height: 680,
+          now: DateTime(2026, 2, 11, 12),
+          schedule: schedule,
+        ),
+      );
+      final staticRects = <String, Rect>{
+        for (final title in ['E1', 'E2', 'E3'])
+          title: tester.getRect(
+            find.ancestor(
+              of: find.text(title),
+              matching: find.byType(ScheduleEntryWidget),
+            ),
+          ),
+      };
+
+      await tester.pumpWidget(
+        _buildApp(
+          width: 360,
+          height: 680,
+          now: DateTime(2026, 2, 11, 12),
+          schedule: schedule,
+          viewportListenable: viewport,
+          targetViewport: viewportValue,
+        ),
+      );
+
+      for (final key in const [
+        'schedule-grid-layer',
+        'schedule-grid-cells',
+        'schedule-entry-layer',
+        'schedule-label-layer',
+        'schedule-current-time-indicator-layer',
+      ]) {
+        expect(find.byKey(ValueKey<String>(key)), findsOneWidget);
+      }
+
+      for (final title in ['E1', 'E2', 'E3']) {
+        final animatedRect = tester.getRect(
+          find.ancestor(
+            of: find.text(title),
+            matching: find.byType(ScheduleEntryWidget),
+          ),
+        );
+        expect(animatedRect.left, closeTo(staticRects[title]!.left, 0.01));
+        expect(animatedRect.top, closeTo(staticRects[title]!.top, 0.01));
+        expect(animatedRect.width, closeTo(staticRects[title]!.width, 0.01));
+        expect(animatedRect.height, closeTo(staticRects[title]!.height, 0.01));
+      }
+
+      // Updating the viewport notifier repositions entries in the animated path.
+      viewport.value = const ScheduleViewport(startHour: 7, endHour: 22);
+      await tester.pump();
+      final resizedTop = tester
+          .getRect(
+            find.ancestor(
+              of: find.text('E3'),
+              matching: find.byType(ScheduleEntryWidget),
+            ),
+          )
+          .top;
+      expect(resizedTop, lessThan(staticRects['E3']!.top));
+    },
+  );
 }
 
 Widget _buildApp({
@@ -158,6 +233,8 @@ Widget _buildApp({
   required double height,
   DateTime? now,
   Schedule? schedule,
+  ValueNotifier<ScheduleViewport>? viewportListenable,
+  ScheduleViewport? targetViewport,
 }) {
   return MaterialApp(
     localizationsDelegates: const [
@@ -180,6 +257,8 @@ Widget _buildApp({
             now: now ?? DateTime(2026, 2, 11, 12),
             displayStartHour: 7.0,
             displayEndHour: 19.0,
+            viewportListenable: viewportListenable,
+            targetViewport: targetViewport,
           ),
         ),
       ),

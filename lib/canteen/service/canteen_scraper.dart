@@ -1,8 +1,8 @@
 import 'dart:isolate';
 
 import 'package:dualmate/canteen/model/daily_menu.dart';
-import 'package:dualmate/canteen/service/canteen_request_failed.dart';
 import 'package:dualmate/canteen/service/canteen_parser.dart';
+import 'package:dualmate/canteen/service/canteen_request_failed.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:http/http.dart';
 import 'package:http_client_helper/http_client_helper.dart' as http;
@@ -12,8 +12,9 @@ typedef CanteenResponseLoader = Future<Response?> Function(
   http.CancellationToken cancellationToken,
 );
 
+/// Loads the Studierendenwerk Karlsruhe menu. [CanteenProvider] decides when a
+/// week is fresh enough, so every call requests the page again.
 class CanteenScraper {
-  final Map<int, String> _weekCache = {};
   final CanteenResponseLoader _loadResponse;
 
   CanteenScraper({CanteenResponseLoader? loadResponse})
@@ -23,15 +24,16 @@ class CanteenScraper {
     DateTime date, [
     CancellationToken? cancellationToken,
   ]) async {
-    var weekOfYear = _isoWeekNumber(date);
-
-    var cached = _weekCache[weekOfYear];
-    if (cached != null) {
-      return _parseInIsolate(cached);
-    }
-
-    var response = await _makeRequest(_buildUri(weekOfYear), cancellationToken);
-    _weekCache[weekOfYear] = response.body;
+    final uri = Uri.https(
+      "www.sw-ka.de",
+      "/de/hochschulgastronomie/speiseplan/mensa_erzberger/",
+      {"kw": _isoWeekNumber(date).toString()},
+    );
+    final response = await loadCanteenResponse(
+      cancellationToken,
+      "Http request failed!",
+      (token) => _loadResponse(uri, token),
+    );
 
     return _parseInIsolate(response.body);
   }
@@ -46,14 +48,6 @@ class CanteenScraper {
     }
   }
 
-  Uri _buildUri(int weekOfYear) {
-    return Uri.https(
-      "www.sw-ka.de",
-      "/de/hochschulgastronomie/speiseplan/mensa_erzberger/",
-      {"kw": weekOfYear.toString()},
-    );
-  }
-
   int _isoWeekNumber(DateTime date) {
     var thursday = date.add(Duration(days: 4 - date.weekday));
     var firstThursday = DateTime(thursday.year, 1, 4);
@@ -62,43 +56,6 @@ class CanteenScraper {
     );
 
     return 1 + (thursday.difference(firstWeekStart).inDays / 7).floor();
-  }
-
-  Future<Response> _makeRequest(
-    Uri uri,
-    CancellationToken? cancellationToken,
-  ) async {
-    var requestCancellationToken = http.CancellationToken();
-    var token = cancellationToken ?? CancellationToken();
-
-    try {
-      token.setCancellationCallback(() {
-        requestCancellationToken.cancel();
-      });
-
-      var response = await _loadResponse(uri, requestCancellationToken);
-
-      if (response == null && !requestCancellationToken.isCanceled) {
-        throw CanteenRequestFailed("Http request failed!");
-      }
-
-      if (response == null) {
-        throw OperationCancelledException();
-      }
-
-      return response;
-    } on http.OperationCanceledError catch (_) {
-      throw OperationCancelledException();
-    } on CanteenRequestFailed {
-      rethrow;
-    } catch (ex, trace) {
-      if (requestCancellationToken.isCanceled) {
-        throw OperationCancelledException();
-      }
-      throw CanteenRequestFailed("Http request failed!", ex, trace);
-    } finally {
-      token.setCancellationCallback(null);
-    }
   }
 
   static Future<Response?> _defaultLoadResponse(

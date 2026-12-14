@@ -1,7 +1,8 @@
+import 'dart:io';
+
 import 'package:dualmate/common/application_constants.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/util/platform_util.dart';
 import 'package:flutter/material.dart';
 
 ///
@@ -14,7 +15,7 @@ class WidgetHelpDialog {
   WidgetHelpDialog(this._preferencesProvider, this._appLaunchCounter);
 
   Future<void> showIfNeeded(BuildContext context) async {
-    if (!PlatformUtil.isAndroid()) return;
+    if (!Platform.isAndroid) return;
     if (await _preferencesProvider.getDidShowWidgetHelpDialog()) return;
 
     if (_appLaunchCounter >= WidgetHelpLaunchAfter) {

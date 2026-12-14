@@ -1,5 +1,4 @@
 import 'package:dualmate/dualis/model/exam.dart';
-import 'package:dualmate/dualis/model/exam_grade.dart';
 
 const String dualisEndpoint = "https://dualis.dhbw.de";
 
@@ -20,13 +19,8 @@ class DualisUrls {
 class DualisSemester {
   final String semesterName;
   final String semesterCourseResultsUrl;
-  final List<DualisModule> modules;
 
-  DualisSemester(
-    this.semesterName,
-    this.semesterCourseResultsUrl,
-    this.modules,
-  );
+  DualisSemester(this.semesterName, this.semesterCourseResultsUrl);
 }
 
 class DualisModule {
@@ -44,21 +38,5 @@ class DualisModule {
     this.credits,
     this.state,
     this.detailsUrl,
-  );
-}
-
-class DualisExam {
-  final String tryNr;
-  final String moduleName;
-  final String name;
-  final ExamGrade grade;
-  final String semester;
-
-  DualisExam(
-    this.name,
-    this.moduleName,
-    this.grade,
-    this.tryNr,
-    this.semester,
   );
 }

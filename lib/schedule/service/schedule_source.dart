@@ -38,16 +38,4 @@ class ScheduleQueryFailedException
   }
 }
 
-class ServiceRequestFailed implements Exception, ExpectedExternalFailure {
-  final String message;
-  final int? statusCode;
-
-  ServiceRequestFailed(this.message, {this.statusCode});
-
-  @override
-  String toString() {
-    return message;
-  }
-}
-
 class EndpointUrlInvalid implements Exception {}

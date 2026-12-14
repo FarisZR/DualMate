@@ -16,7 +16,7 @@ import 'package:dualmate/schedule/ui/weeklyschedule/schedule_entry_detail_bottom
 import 'package:dualmate/schedule/ui/weeklyschedule/timetable_rename_review_sheet.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_render_data.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_widget.dart';
-import 'package:dualmate/ui/main_page.dart';
+import 'package:dualmate/ui/navigation/main_bar_scope.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -81,10 +81,10 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   void dispose() {
     if (_didBindViewModel) {
       viewModel.setAutoKeptRenamesCallback(null);
+      viewModel.setQueryFailureCallback(null);
     }
     WidgetsBinding.instance.removeObserver(this);
     WidgetNavigationPayloadStore.instance.removeListener(_handleWidgetPayload);
-    if (_didBindViewModel) viewModel.setQueryFailureCallback(null);
     if (_hasQueryFailureSnackBar) {
       final messenger = _queryFailureMessenger;
       _hasQueryFailureSnackBar = false;
@@ -143,7 +143,9 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
                   style: TextButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.inversePrimary,
+                    foregroundColor: Theme.of(context)
+                        .colorScheme
+                        .inversePrimary,
                   ),
                   child: Text(strings.scheduleQueryFailedOpenInBrowser),
                   onPressed: () {
@@ -324,230 +326,137 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       child: ColoredBox(
         color: Theme.of(context).colorScheme.surfaceContainerLow,
         child: RefreshIndicator(
-        onRefresh: () => viewModel.refreshVisibleWeek(),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              key: const ValueKey<String>(
-                'weekly_schedule_refresh_scroll_view',
-              ),
-              physics: const AlwaysScrollableScrollPhysics(),
-              child: SizedBox(
-                height: constraints.maxHeight,
-                child: Stack(
-                  fit: StackFit.passthrough,
-                  children: <Widget>[
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        PropertyChangeConsumer<WeeklyScheduleViewModel, String>(
-                          properties: const [
-                            'weekSchedule',
-                            'visibleWeek',
-                            'now',
-                          ],
-                          builder:
-                              (
-                                BuildContext context,
-                                WeeklyScheduleViewModel? model,
-                                Set<String>? properties,
-                              ) {
-                                if (model == null) {
-                                  return const SizedBox.shrink();
-                                }
-                                _schedulePagerSyncWithModel(model);
-                                return _buildNavigationHeader(context, model);
-                              },
-                        ),
-                        PropertyChangeConsumer<WeeklyScheduleViewModel, String>(
-                          properties: const [
-                            WeeklyScheduleViewModel.visibleWeekNoticeProperty,
-                            'isUpdating',
-                          ],
-                          builder:
-                              (
-                                BuildContext context,
-                                WeeklyScheduleViewModel? model,
-                                Set<String>? properties,
-                              ) {
-                                final show =
-                                    model?.visibleWeekIncomplete ?? false;
-                                return AnimatedSize(
-                                  duration: const Duration(milliseconds: 200),
-                                  curve: Curves.easeOutCubic,
-                                  child: show
-                                      ? _WeekIncompleteBanner(
-                                          isRetrying: model!.isUpdating,
+          onRefresh: () => viewModel.refreshVisibleWeek(),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                key: const ValueKey<String>(
+                  'weekly_schedule_refresh_scroll_view',
+                ),
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: SizedBox(
+                  height: constraints.maxHeight,
+                  child: Stack(
+                    fit: StackFit.passthrough,
+                    children: <Widget>[
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          _consumeModel(
+                            const ['weekSchedule', 'visibleWeek', 'now'],
+                            (context, model) {
+                              _schedulePagerSyncWithModel(model);
+                              return _buildNavigationHeader(context, model);
+                            },
+                          ),
+                          _consumeModel(
+                            const [
+                              WeeklyScheduleViewModel.visibleWeekNoticeProperty,
+                              'isUpdating',
+                            ],
+                            (context, model) => AnimatedSize(
+                              duration: const Duration(milliseconds: 200),
+                              curve: Curves.easeOutCubic,
+                              child: model.visibleWeekIncomplete
+                                  ? _WeekIncompleteBanner(
+                                      isRetrying: model.isUpdating,
+                                      onRetry: model.retryVisibleWeek,
+                                    )
+                                  : const SizedBox(width: double.infinity),
+                            ),
+                          ),
+                          Expanded(
+                            child: Stack(
+                              children: <Widget>[
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    right: 6,
+                                    bottom: 4,
+                                  ),
+                                  child: _consumeModel(const [
+                                    'weekSchedule',
+                                    'now',
+                                  ], _buildAnimatedScheduleViewport),
+                                ),
+                                _consumeModel(
+                                  const [
+                                    WeeklyScheduleViewModel
+                                        .visibleWeekNoticeProperty,
+                                    'isUpdating',
+                                  ],
+                                  (context, model) =>
+                                      model.visibleWeekLoadFailed
+                                      ? _WeekLoadFailedNotice(
+                                          isRetrying: model.isUpdating,
                                           onRetry: model.retryVisibleWeek,
                                         )
-                                      : const SizedBox(width: double.infinity),
-                                );
-                              },
-                        ),
-                        Expanded(
-                          child: Stack(
-                            children: <Widget>[
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  right: 6,
-                                  bottom: 4,
+                                      : const SizedBox.shrink(),
                                 ),
-                                child: PropertyChangeConsumer<
-                                  WeeklyScheduleViewModel,
-                                  String
-                                >(
-                                  properties: const ['weekSchedule', 'now'],
-                                  builder:
-                                      (
-                                        BuildContext context,
-                                        WeeklyScheduleViewModel? model,
-                                        Set<String>? properties,
-                                      ) {
-                                        if (model == null) {
-                                          return const SizedBox.shrink();
-                                        }
-                                        return _buildAnimatedScheduleViewport(
-                                          context,
-                                          model,
-                                        );
-                                      },
+                                _consumeModel(
+                                  const ['isUpdating', 'weekSchedule'],
+                                  (context, model) => _TopLoadingIndicator(
+                                    isUpdating: model.isUpdating,
+                                    showWithoutDelay:
+                                        model.visibleWeekNeedsInitialFetch,
+                                  ),
                                 ),
-                              ),
-                              PropertyChangeConsumer<
-                                WeeklyScheduleViewModel,
-                                String
-                              >(
-                                properties: const [
-                                  WeeklyScheduleViewModel
-                                      .visibleWeekNoticeProperty,
-                                  'isUpdating',
-                                ],
-                                builder:
-                                    (
-                                      BuildContext context,
-                                      WeeklyScheduleViewModel? model,
-                                      Set<String>? properties,
-                                    ) {
-                                      if (model == null ||
-                                          !model.visibleWeekLoadFailed) {
-                                        return const SizedBox.shrink();
-                                      }
-                                      return _WeekLoadFailedNotice(
-                                        isRetrying: model.isUpdating,
-                                        onRetry: model.retryVisibleWeek,
-                                      );
-                                    },
-                              ),
-                              PropertyChangeConsumer<
-                                WeeklyScheduleViewModel,
-                                String
-                              >(
-                                properties: const [
-                                  'isUpdating',
-                                  'weekSchedule',
-                                ],
-                                builder:
-                                    (
-                                      BuildContext context,
-                                      WeeklyScheduleViewModel? model,
-                                      Set<String>? properties,
-                                    ) {
-                                      if (model == null) {
-                                        return const SizedBox.shrink();
-                                      }
-                                      return _TopLoadingIndicator(
-                                        isUpdating: model.isUpdating,
-                                        showWithoutDelay:
-                                            model.visibleWeekNeedsInitialFetch,
-                                      );
-                                    },
-                              ),
-                              Positioned(
-                                right: 20,
-                                bottom: 16,
-                                child:
-                                    PropertyChangeConsumer<
-                                      WeeklyScheduleViewModel,
-                                      String
-                                    >(
-                                      properties: const [
-                                        'weekSchedule',
-                                        'visibleWeek',
-                                        'now',
-                                      ],
-                                      builder:
-                                          (
-                                            BuildContext context,
-                                            WeeklyScheduleViewModel? model,
-                                            Set<String>? properties,
-                                          ) {
-                                            if (model == null) {
-                                              return const SizedBox.shrink();
-                                            }
-                                            return _buildCurrentWeekButton(
-                                              context,
-                                              model,
-                                            );
-                                          },
-                                    ),
-                              ),
-                            ],
+                                Positioned(
+                                  right: 20,
+                                  bottom: 16,
+                                  child: _consumeModel(const [
+                                    'weekSchedule',
+                                    'visibleWeek',
+                                    'now',
+                                  ], _buildCurrentWeekButton),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        PropertyChangeConsumer<WeeklyScheduleViewModel, String>(
-                          properties: const ['pendingRenames'],
-                          builder:
-                              (
-                                BuildContext context,
-                                WeeklyScheduleViewModel? model,
-                                Set<String>? properties,
-                              ) {
-                                final hasPending =
-                                    model != null &&
-                                    model.pendingRenames.isNotEmpty;
-                                if (hasPending && !_hadPendingRenames) {
-                                  WidgetsBinding.instance.addPostFrameCallback((
-                                    _,
-                                  ) {
-                                    if (mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .hideCurrentSnackBar();
-                                    }
-                                  });
+                          _consumeModel(const ['pendingRenames'], (
+                            context,
+                            model,
+                          ) {
+                            final hasPending = model.pendingRenames.isNotEmpty;
+                            if (hasPending && !_hadPendingRenames) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context)
+                                      .hideCurrentSnackBar();
                                 }
-                                _hadPendingRenames = hasPending;
-                                if (!hasPending) {
-                                  return const SizedBox.shrink();
-                                }
-                                return TimetableRenameReviewSheet(
-                                  renames: model.pendingRenames,
-                                  availableHeight: constraints.maxHeight,
-                                  now: model.now,
-                                  onAccept: (rename) => _runRenameAction(
-                                    'accept pending rename',
-                                    () => viewModel.scheduleProvider
-                                        .acceptPendingRename(rename),
-                                    sync: true,
-                                  ),
-                                  onDismiss: (rename) => _runRenameAction(
-                                    'dismiss pending rename',
-                                    () => viewModel.scheduleProvider
-                                        .dismissPendingRename(rename),
-                                  ),
-                                );
-                              },
-                        ),
-                      ],
-                    ),
-                    buildErrorDisplay(context),
-                  ],
+                              });
+                            }
+                            _hadPendingRenames = hasPending;
+                            if (!hasPending) {
+                              return const SizedBox.shrink();
+                            }
+                            return TimetableRenameReviewSheet(
+                              renames: model.pendingRenames,
+                              availableHeight: constraints.maxHeight,
+                              now: model.now,
+                              onAccept: (rename) => _runRenameAction(
+                                'accept pending rename',
+                                () => viewModel.scheduleProvider
+                                    .acceptPendingRename(rename),
+                                sync: true,
+                              ),
+                              onDismiss: (rename) => _runRenameAction(
+                                'dismiss pending rename',
+                                () => viewModel.scheduleProvider
+                                    .dismissPendingRename(rename),
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                      buildErrorDisplay(context),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
-      ),
       ),
     );
   }
@@ -654,7 +563,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
               now: model.now,
               displayStartHour: pageViewport.startHour,
               displayEndHour: pageViewport.endHour,
-              showTimeLabels: false,
               gridLayout: gridLayout,
               preparedData: pageData.renderData,
               viewportListenable: animatesViewport ? viewportListenable : null,
@@ -781,7 +689,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   }
 
   DateTime _normalizeWeekStart(DateTime date) {
-    return toStartOfDay(toDayOfWeek(date, DateTime.monday));
+    return toStartOfWeek(date);
   }
 
   ScheduleViewport _resolveTargetViewport(WeeklyScheduleViewModel model) {
@@ -800,13 +708,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     final displayEnd = toStartOfDay(
       model.clippedDateEnd ?? model.currentDateEnd,
     );
-    var days = displayEnd.difference(displayStart).inDays + 1;
-    if (days > 7) {
-      days = 7;
-    } else if (days < 5) {
-      days = 5;
-    }
-    return days;
+    return (displayEnd.difference(displayStart).inDays + 1).clamp(5, 7);
   }
 
   static const double _maxGridTextScale = 1.3;
@@ -984,37 +886,40 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       },
       child: !_shouldShowCurrentWeekButton(model)
           ? const SizedBox.shrink()
-          : Tooltip(
-              message: label,
-              child: FloatingActionButton.small(
-                key: const ValueKey<String>('weekly_current_week_button'),
-                heroTag: null,
-                tooltip: label,
-                onPressed: _goToToday,
-                child: Icon(icon),
-              ),
+          : FloatingActionButton.small(
+              key: const ValueKey<String>('weekly_current_week_button'),
+              heroTag: null,
+              tooltip: label,
+              onPressed: _goToToday,
+              child: Icon(icon),
             ),
     );
   }
 
-  Widget buildErrorDisplay(BuildContext context) {
+  Widget _consumeModel(
+    List<String> properties,
+    Widget Function(BuildContext context, WeeklyScheduleViewModel model)
+    builder,
+  ) {
     return PropertyChangeConsumer<WeeklyScheduleViewModel, String>(
-      properties: const [
+      properties: properties,
+      builder: (context, model, _) =>
+          model == null ? const SizedBox.shrink() : builder(context, model),
+    );
+  }
+
+  Widget buildErrorDisplay(BuildContext context) {
+    return _consumeModel(
+      const [
         'updateFailed',
         'initializeFailed',
         WeeklyScheduleViewModel.visibleWeekNoticeProperty,
       ],
-      builder:
-          (
-            BuildContext context,
-            WeeklyScheduleViewModel? model,
-            Set<String>? properties,
-          ) => ErrorDisplay(
-            show:
-                !(model?.visibleWeekLoadFailed ?? false) &&
-                ((model?.updateFailed ?? false) ||
-                    (model?.initializeFailed ?? false)),
-          ),
+      (context, model) => ErrorDisplay(
+        show:
+            !model.visibleWeekLoadFailed &&
+            (model.updateFailed || model.initializeFailed),
+      ),
     );
   }
 }
@@ -1412,9 +1317,8 @@ class _FixedHourAxis extends StatelessWidget {
         final firstHour = startHour.floor();
         final lastHour = endHour.ceil();
         final textColor = Theme.of(context).colorScheme.onSurfaceVariant;
-        final labelStyle = Theme.of(
-          context,
-        ).textTheme.labelSmall?.copyWith(color: textColor);
+        final labelStyle = Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: textColor);
 
         return Stack(
           fit: StackFit.expand,

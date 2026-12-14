@@ -1,3 +1,4 @@
+import 'package:dualmate/common/util/service_request_failed.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -18,10 +19,24 @@ import 'package:dualmate/date_management/model/date_entry.dart';
 import 'package:dualmate/date_management/model/date_search_parameters.dart';
 import 'package:dualmate/date_management/model/important_event.dart';
 import 'package:dualmate/date_management/model/important_event_section.dart';
-import 'package:dualmate/schedule/ui/viewmodels/schedule_freshness_gate.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
+
+const Duration _raplaWindowFreshness = Duration(minutes: 30);
+
+@visibleForTesting
+bool isRaplaWindowFetchStale(DateTime? fetchedAt, DateTime now) =>
+    fetchedAt == null ||
+    now.difference(fetchedAt).abs() > _raplaWindowFreshness;
+
+Object _importantEventKey(ImportantEvent event) => (
+  event.title,
+  event.type,
+  event.start,
+  event.end,
+  event.type == ScheduleEntryType.Exam ? event.professor : null,
+);
 
 class DateManagementViewModel extends BaseViewModel {
   final ScheduleSourceProvider timetableSourceProvider;
@@ -87,18 +102,17 @@ class DateManagementViewModel extends BaseViewModel {
   }
 
   List<ImportantEvent> get _visibleImportantEvents {
-    var events = <ImportantEvent>[];
-    var seenKeys = <String>{};
-
-    for (var section in _importantEventSections) {
-      if (section.header != null) {
-        _addEvent(events, seenKeys, section.header!);
-      }
-      for (var event in section.events) {
-        _addEvent(events, seenKeys, event);
-      }
+    final events = <ImportantEvent>[];
+    final seenKeys = <Object>{};
+    void add(ImportantEvent event) {
+      if (seenKeys.add(_importantEventKey(event))) events.add(event);
     }
 
+    for (final section in _importantEventSections) {
+      final header = section.header;
+      if (header != null) add(header);
+      section.events.forEach(add);
+    }
     return events;
   }
 
@@ -135,10 +149,9 @@ class DateManagementViewModel extends BaseViewModel {
   bool get raplaUrlValid => _raplaUrlValid;
   bool get bothSourcesUnconfigured => !_useDhMineForDates && !_raplaUrlValid;
 
-  final Map<String, ScheduleFreshnessGate> _raplaFreshnessGates = {};
-  final List<DateRange> _loadedRaplaWindows = <DateRange>[];
+  final Map<DateRange, DateTime> _raplaWindowFetchedAt = {};
   DateRange? _nextRaplaWindow;
-  DateRange? _cachedRaplaWindowEnd;
+  DateTime? _cachedRaplaWindowEnd;
   bool _hasMoreRaplaPages = true;
   bool get hasMoreRaplaPages => _hasMoreRaplaPages;
   DateTime? _lastRaplaPageRequestAt;
@@ -165,17 +178,15 @@ class DateManagementViewModel extends BaseViewModel {
     currentDateDatabase.id,
   );
 
-  void _notifySafely(String property) {
-    notifyIfMounted(property);
-  }
-
   DateManagementViewModel(
     this._dateEntryProvider,
     this._preferencesProvider,
     this._raplaImportantEventsProvider,
     this.timetableSourceProvider,
   ) {
-    _dateSourceSubscription = _preferencesProvider.dateSourceChanges.listen(_changeDateSource);
+    _dateSourceSubscription = _preferencesProvider.dateSourceChanges.listen(
+      _changeDateSource,
+    );
     _buildYearsArray();
     _currentSelectedYear = DateTime.now().year.toString();
     _currentDateDatabase = _allDateDatabases.first;
@@ -225,11 +236,10 @@ class DateManagementViewModel extends BaseViewModel {
       return existingPreparation;
     }
 
-    final preparation = _loadDefaultSelection(loadData: false)
-        .catchError((error, trace) {
-          print("Failed to load default selection: $error");
-          print(trace);
-        });
+    final preparation = _loadDefaultSelection().catchError((error, trace) {
+      print("Failed to load default selection: $error");
+      print(trace);
+    });
     _preparationFuture = preparation;
     return preparation;
   }
@@ -265,7 +275,7 @@ class DateManagementViewModel extends BaseViewModel {
 
     try {
       _isLoading = true;
-      _notifySafely("isLoading");
+      notifyIfMounted("isLoading");
 
       if (_useDhMineForDates) {
         await _doUpdateDates();
@@ -277,15 +287,15 @@ class DateManagementViewModel extends BaseViewModel {
       _hasLoadedDates = true;
       _isLoading = false;
       _updateMutex.release();
-      _notifySafely("isLoading");
+      notifyIfMounted("isLoading");
     }
   }
 
   void _changeDateSource(bool useDhMine) {
     if (_isDisposed || useDhMine == _useDhMineForDates) return;
     _useDhMineForDates = useDhMine;
-    _notifySafely("useDhMineForDates");
-    _notifySafely("bothSourcesUnconfigured");
+    notifyIfMounted("useDhMineForDates");
+    notifyIfMounted("bothSourcesUnconfigured");
     unawaited(updateDates());
   }
 
@@ -315,7 +325,7 @@ class DateManagementViewModel extends BaseViewModel {
       _cancelErrorInFuture();
     }
 
-    _notifySafely("updateFailed");
+    notifyIfMounted("updateFailed");
   }
 
   Future<void> _doUpdateRaplaEvents() async {
@@ -338,7 +348,7 @@ class DateManagementViewModel extends BaseViewModel {
       _cancelErrorInFuture();
     }
 
-    _notifySafely("updateFailed");
+    notifyIfMounted("updateFailed");
 
     if (raplaEvents != null && !isPerformanceFixtureMode) {
       _refreshRaplaEventsInBackground();
@@ -349,15 +359,14 @@ class DateManagementViewModel extends BaseViewModel {
     final configured = await _hasTimetable();
     if (_isDisposed) return null;
     _raplaUrlValid = configured;
-    _notifySafely("raplaUrlValid");
-    _notifySafely("bothSourcesUnconfigured");
+    notifyIfMounted("raplaUrlValid");
+    notifyIfMounted("bothSourcesUnconfigured");
 
     if (!_raplaUrlValid) {
       return null;
     }
 
-    _nextRaplaWindow ??= _buildInitialRaplaWindow();
-    var window = _nextRaplaWindow!;
+    var window = _nextRaplaWindow ??= _raplaWindowFrom(_today());
 
     var loaded = await _loadRaplaWindow(
       window,
@@ -421,7 +430,7 @@ class DateManagementViewModel extends BaseViewModel {
     _allDates = dateEntries;
     _dateEntriesKeyIndex++;
 
-    _notifySafely("allDates");
+    notifyIfMounted("allDates");
   }
 
   void _setImportantEvents(List<ImportantEvent> events, {bool notify = true}) {
@@ -429,30 +438,11 @@ class DateManagementViewModel extends BaseViewModel {
     _updateLastNonHolidayEventEnd(events);
     _setImportantEventSections(notify: notify);
     if (notify) {
-      _notifySafely("importantEvents");
+      notifyIfMounted("importantEvents");
     }
   }
 
-  void _appendImportantEvents(
-    DateRange window,
-    List<ImportantEvent> events, {
-    bool notify = true,
-  }) {
-    _trackRaplaWindow(window);
-    _importantEvents = _mergeImportantEvents(_importantEvents, events);
-    _updateLastNonHolidayEventEnd(_importantEvents);
-    _setImportantEventSections(notify: notify);
-    if (notify) {
-      _notifySafely("importantEvents");
-    }
-  }
-
-  void _replaceImportantEvents(
-    DateRange window,
-    List<ImportantEvent> events, {
-    bool notify = true,
-  }) {
-    _trackRaplaWindow(window);
+  void _replaceImportantEvents(DateRange window, List<ImportantEvent> events) {
     var trimmed = _importantEvents
         .where((event) {
           var endsBefore =
@@ -464,45 +454,18 @@ class DateManagementViewModel extends BaseViewModel {
           return endsBefore || startsAfter;
         })
         .toList(growable: false);
-    _importantEvents = _mergeImportantEvents(trimmed, events);
-    _updateLastNonHolidayEventEnd(_importantEvents);
-    _setImportantEventSections(notify: notify);
-    if (notify) {
-      _notifySafely("importantEvents");
-    }
-  }
-
-  void _trackRaplaWindow(DateRange window) {
-    if (_loadedRaplaWindows.any(
-      (existing) =>
-          existing.start == window.start && existing.end == window.end,
-    )) {
-      return;
-    }
-    _loadedRaplaWindows.add(window);
+    _setImportantEvents(_mergeImportantEvents(trimmed, events));
   }
 
   List<ImportantEvent> _mergeImportantEvents(
     List<ImportantEvent> existing,
     List<ImportantEvent> incoming,
   ) {
-    var combined = <ImportantEvent>[...existing, ...incoming];
-    var seenKeys = <String>{};
-    var deduped = <ImportantEvent>[];
-
-    for (var event in combined) {
-      var professorSuffix = event.type == ScheduleEntryType.Exam
-          ? '-${event.professor}'
-          : '';
-      var key =
-          '${event.title}-${event.type}-${event.start.toIso8601String()}-${event.end.toIso8601String()}$professorSuffix';
-      if (seenKeys.add(key)) {
-        deduped.add(event);
-      }
-    }
-
-    deduped.sort((a, b) => a.start.compareTo(b.start));
-    return deduped;
+    final seenKeys = <Object>{};
+    return [
+      for (final event in [...existing, ...incoming])
+        if (seenKeys.add(_importantEventKey(event))) event,
+    ]..sort((a, b) => a.start.compareTo(b.start));
   }
 
   void _setImportantEventSections({bool notify = true}) {
@@ -510,28 +473,13 @@ class DateManagementViewModel extends BaseViewModel {
       _importantEvents,
     );
     if (notify) {
-      _notifySafely("importantEventSections");
-    }
-  }
-
-  void _addEvent(
-    List<ImportantEvent> events,
-    Set<String> seenKeys,
-    ImportantEvent event,
-  ) {
-    var professorSuffix = event.type == ScheduleEntryType.Exam
-        ? '-${event.professor}'
-        : '';
-    var key =
-        '${event.title}-${event.type}-${event.start.toIso8601String()}-${event.end.toIso8601String()}$professorSuffix';
-    if (seenKeys.add(key)) {
-      events.add(event);
+      notifyIfMounted("importantEventSections");
     }
   }
 
   void setShowPassedDates(bool value) {
     _showPassedDates = value;
-    _notifySafely("showPassedDates");
+    notifyIfMounted("showPassedDates");
 
     if (!_useDhMineForDates) {
       return;
@@ -542,7 +490,7 @@ class DateManagementViewModel extends BaseViewModel {
 
   void setShowFutureDates(bool value) {
     _showFutureDates = value;
-    _notifySafely("showFutureDates");
+    notifyIfMounted("showFutureDates");
 
     if (!_useDhMineForDates) {
       return;
@@ -553,23 +501,23 @@ class DateManagementViewModel extends BaseViewModel {
 
   void setCurrentDateDatabase(DateDatabase database) {
     _currentDateDatabase = database;
-    _notifySafely("currentDateDatabase");
+    notifyIfMounted("currentDateDatabase");
 
     _preferencesProvider.setLastViewedDateEntryDatabase(database.id);
   }
 
   void setCurrentSelectedYear(String year) {
     _currentSelectedYear = year;
-    _notifySafely("currentSelectedYear");
+    notifyIfMounted("currentSelectedYear");
 
     _preferencesProvider.setLastViewedDateEntryYear(year);
   }
 
-  Future<void> _loadDefaultSelection({required bool loadData}) async {
+  Future<void> _loadDefaultSelection() async {
     _useDhMineForDates = await _preferencesProvider.getUseDhMineForDates();
     if (_isDisposed) return;
-    _notifySafely("useDhMineForDates");
-    _notifySafely("bothSourcesUnconfigured");
+    notifyIfMounted("useDhMineForDates");
+    notifyIfMounted("bothSourcesUnconfigured");
 
     var database = await _preferencesProvider.getLastViewedDateEntryDatabase();
     if (_isDisposed) return;
@@ -593,20 +541,20 @@ class DateManagementViewModel extends BaseViewModel {
     } else {
       setCurrentSelectedYear(_currentSelectedYear);
     }
+  }
 
-    if (loadData) {
-      await updateDates();
+  DateTime _today() => toStartOfDay(DateTime.now());
+
+  DateRange _raplaWindowFrom(DateTime start) =>
+      (start: start, end: _addMonths(start, 3));
+
+  /// Consecutive Rapla windows from [start] that begin before [end].
+  Iterable<DateRange> _raplaWindowsBetween(DateTime start, DateTime end) sync* {
+    var window = _raplaWindowFrom(start);
+    while (window.start.isBefore(end)) {
+      yield window;
+      window = _raplaWindowFrom(window.end);
     }
-  }
-
-  DateRange _buildInitialRaplaWindow() {
-    var start = toStartOfDay(DateTime.now());
-    return DateRange(start: start, end: _addMonths(start, 3));
-  }
-
-  DateRange _nextRaplaWindowFrom(DateRange current) {
-    var nextStart = current.end;
-    return DateRange(start: nextStart, end: _addMonths(nextStart, 3));
   }
 
   DateTime _maxRaplaEndDate() {
@@ -629,6 +577,16 @@ class DateManagementViewModel extends BaseViewModel {
     return nonHolidayCutoff.isBefore(maxEnd) ? nonHolidayCutoff : maxEnd;
   }
 
+  DateTime _clampToRaplaLimit(DateTime end) {
+    final maxEnd = _maxRaplaEndDate();
+    return end.isAfter(maxEnd) ? maxEnd : end;
+  }
+
+  void _endRaplaPaging() {
+    _hasMoreRaplaPages = false;
+    notifyIfMounted("hasMoreRaplaPages");
+  }
+
   void _updateLastNonHolidayEventEnd(List<ImportantEvent> events) {
     DateTime? lastEnd;
     for (var event in events) {
@@ -645,25 +603,21 @@ class DateManagementViewModel extends BaseViewModel {
   }
 
   void _syncRaplaPagingLimit() {
-    if (!_hasMoreRaplaPages) return;
-    if (_nextRaplaWindow == null) return;
-    if (!_nextRaplaWindow!.start.isBefore(_maxRaplaEndDate())) {
-      _hasMoreRaplaPages = false;
-      _notifySafely("hasMoreRaplaPages");
-    }
+    final next = _nextRaplaWindow;
+    if (!_hasMoreRaplaPages || next == null) return;
+    if (!next.start.isBefore(_maxRaplaEndDate())) _endRaplaPaging();
   }
 
   void _resetRaplaPaging() {
-    _loadedRaplaWindows.clear();
-    _nextRaplaWindow = _buildInitialRaplaWindow();
+    _nextRaplaWindow = _raplaWindowFrom(_today());
     _nextRaplaPageFailed = false;
     _isLoadingNextRaplaPage = false;
     _cachedRaplaWindowEnd = null;
-    _raplaFreshnessGates.clear();
+    _raplaWindowFetchedAt.clear();
     _hasMoreRaplaPages = true;
     _lastRaplaPageRequestAt = null;
     _lastNonHolidayEventEnd = null;
-    _notifySafely("hasMoreRaplaPages");
+    notifyIfMounted("hasMoreRaplaPages");
   }
 
   Future<void> loadNextRaplaPage({bool bypassCooldown = false}) async {
@@ -678,27 +632,23 @@ class DateManagementViewModel extends BaseViewModel {
       return;
     }
     _lastRaplaPageRequestAt = now;
-    _nextRaplaWindow ??= _buildInitialRaplaWindow();
+    var window = _nextRaplaWindow ??= _raplaWindowFrom(_today());
     var maxEnd = _maxRaplaEndDate();
-    if (!_nextRaplaWindow!.start.isBefore(maxEnd)) {
-      _hasMoreRaplaPages = false;
-      _notifySafely("hasMoreRaplaPages");
+    if (!window.start.isBefore(maxEnd)) {
+      _endRaplaPaging();
       return;
     }
 
     _isLoadingNextRaplaPage = true;
     _nextRaplaPageFailed = false;
-    _notifySafely("isLoadingNextRaplaPage");
-    _notifySafely("nextRaplaPageFailed");
-
-    var window = _nextRaplaWindow!;
+    notifyIfMounted("isLoadingNextRaplaPage");
+    notifyIfMounted("nextRaplaPageFailed");
 
     try {
       var beforeCount = importantEvents.length;
-      var windowToLoad = window;
-      if (windowToLoad.end.isAfter(maxEnd)) {
-        windowToLoad = DateRange(start: windowToLoad.start, end: maxEnd);
-      }
+      DateRange windowToLoad = window.end.isAfter(maxEnd)
+          ? (start: window.start, end: maxEnd)
+          : window;
       var loaded = await _loadRaplaWindow(
         windowToLoad,
         CancellationToken(),
@@ -711,20 +661,26 @@ class DateManagementViewModel extends BaseViewModel {
         if (bypassCooldown) {
           _lastRaplaPageRequestAt = null;
         }
-        _notifySafely("nextRaplaPageFailed");
-      } else {
-        var afterCount = importantEvents.length;
-        if (afterCount == beforeCount &&
-            !windowToLoad.end.isBefore(_maxRaplaEndDate())) {
-          _hasMoreRaplaPages = false;
-          _notifySafely("hasMoreRaplaPages");
-        }
+        notifyIfMounted("nextRaplaPageFailed");
+      } else if (importantEvents.length == beforeCount &&
+          !windowToLoad.end.isBefore(_maxRaplaEndDate())) {
+        _endRaplaPaging();
       }
     } finally {
       _isLoadingNextRaplaPage = false;
-      _notifySafely("isLoadingNextRaplaPage");
+      notifyIfMounted("isLoadingNextRaplaPage");
     }
   }
+
+  Future<List<ImportantEvent>> _readCachedRaplaWindow(DateRange window) {
+    return _raplaImportantEventsProvider.getCachedImportantEvents(
+      toStartOfDay(window.start),
+      _raplaQueryEnd(window),
+    );
+  }
+
+  DateTime _raplaQueryEnd(DateRange window) =>
+      toStartOfDay(window.end).add(const Duration(days: 1));
 
   Future<List<ImportantEvent>?> _loadRaplaWindow(
     DateRange window,
@@ -734,13 +690,12 @@ class DateManagementViewModel extends BaseViewModel {
     bool notify = true,
   }) async {
     try {
-      var cached = await _raplaImportantEventsProvider.getCachedImportantEvents(
-        toStartOfDay(window.start),
-        toStartOfDay(window.end).add(const Duration(days: 1)),
-      );
-
+      var cached = await _readCachedRaplaWindow(window);
       if (cached.isNotEmpty) {
-        _appendImportantEvents(window, cached, notify: notify);
+        _setImportantEvents(
+          _mergeImportantEvents(_importantEvents, cached),
+          notify: notify,
+        );
       }
 
       if (refresh) {
@@ -748,13 +703,11 @@ class DateManagementViewModel extends BaseViewModel {
       }
 
       if (advanceWindow) {
-        var next = _nextRaplaWindowFrom(window);
-        var maxEnd = _maxRaplaEndDate();
-        if (!next.start.isBefore(maxEnd)) {
-          _hasMoreRaplaPages = false;
-          _notifySafely("hasMoreRaplaPages");
-        } else {
+        var next = _raplaWindowFrom(window.end);
+        if (next.start.isBefore(_maxRaplaEndDate())) {
           _nextRaplaWindow = next;
+        } else {
+          _endRaplaPaging();
         }
       }
 
@@ -772,45 +725,36 @@ class DateManagementViewModel extends BaseViewModel {
     DateRange window,
     CancellationToken token,
   ) async {
-    if (!_isRaplaWindowStale(window, DateTime.now())) {
+    if (!isRaplaWindowFetchStale(
+      _raplaWindowFetchedAt[window],
+      DateTime.now(),
+    )) {
       return;
     }
 
     var updated = await _raplaImportantEventsProvider.refreshImportantEvents(
       toStartOfDay(window.start),
-      toStartOfDay(window.end).add(const Duration(days: 1)),
+      _raplaQueryEnd(window),
       token,
     );
 
     if (updated != null) {
-      _markRaplaWindowFetched(window, DateTime.now());
-      var refreshed = await _raplaImportantEventsProvider
-          .getCachedImportantEvents(
-            toStartOfDay(window.start),
-            toStartOfDay(window.end).add(const Duration(days: 1)),
-          );
-      _replaceImportantEvents(window, refreshed);
+      _raplaWindowFetchedAt[window] = DateTime.now();
+      _replaceImportantEvents(window, await _readCachedRaplaWindow(window));
     }
   }
 
   Future<void> _recordRaplaWindowEnd(DateRange window) async {
-    var cachedEnd = await _preferencesProvider
-        .getRaplaImportantEventsWindowEnd();
-    var currentEnd = cachedEnd == null || cachedEnd.isEmpty
-        ? null
-        : DateTime.tryParse(cachedEnd);
-
-    var maxEnd = _maxRaplaEndDate();
-    var clampedEnd = window.end.isAfter(maxEnd) ? maxEnd : window.end;
+    var currentEnd = DateTime.tryParse(
+      await _preferencesProvider.getRaplaImportantEventsWindowEnd() ?? '',
+    );
+    var clampedEnd = _clampToRaplaLimit(window.end);
 
     if (currentEnd == null || clampedEnd.isAfter(currentEnd)) {
       await _preferencesProvider.setRaplaImportantEventsWindowEnd(
         clampedEnd.toIso8601String(),
       );
-      _cachedRaplaWindowEnd = DateRange(
-        start: _buildInitialRaplaWindow().start,
-        end: clampedEnd,
-      );
+      _cachedRaplaWindowEnd = clampedEnd;
     }
   }
 
@@ -837,72 +781,31 @@ class DateManagementViewModel extends BaseViewModel {
     });
   }
 
-  bool _isRaplaWindowStale(DateRange window, DateTime now) {
-    var gate = _raplaFreshnessGates[_raplaWindowKey(window)];
-    return gate == null || gate.isStale(window.start, window.end, now);
-  }
-
-  void _markRaplaWindowFetched(DateRange window, DateTime now) {
-    var key = _raplaWindowKey(window);
-    var gate = _raplaFreshnessGates[key] ??= ScheduleFreshnessGate();
-    gate.markFetched(window.start, window.end, now);
-  }
-
-  String _raplaWindowKey(DateRange window) {
-    return '${window.start.toIso8601String()}_${window.end.toIso8601String()}';
-  }
-
   Future<void> _refreshRaplaWindowsInBackground() async {
-    var start = _buildInitialRaplaWindow().start;
-    var end = _cachedRaplaWindowEnd?.end ?? start;
-    var maxEnd = _maxRaplaEndDate();
-    if (end.isAfter(maxEnd)) {
-      end = maxEnd;
-    }
-    if (end.isBefore(start)) {
-      end = start;
-    }
-    var windowStart = start;
-
-    while (windowStart.isBefore(end)) {
-      var window = DateRange(
-        start: windowStart,
-        end: _addMonths(windowStart, 3),
-      );
+    var start = _today();
+    var end = _clampToRaplaLimit(_cachedRaplaWindowEnd ?? start);
+    for (final window in _raplaWindowsBetween(start, end)) {
       await _refreshRaplaWindow(window, CancellationToken());
-      windowStart = window.end;
     }
   }
 
   Future<void> _applyCachedRaplaWindows() async {
-    var cachedEnd = await _preferencesProvider
-        .getRaplaImportantEventsWindowEnd();
-    if (_isDisposed) return;
-    if (cachedEnd == null || cachedEnd.isEmpty) {
-      return;
-    }
+    var cachedEnd = DateTime.tryParse(
+      await _preferencesProvider.getRaplaImportantEventsWindowEnd() ?? '',
+    );
+    if (_isDisposed || cachedEnd == null) return;
 
-    var parsed = DateTime.tryParse(cachedEnd);
-    if (parsed == null) {
-      return;
-    }
-
-    var start = _buildInitialRaplaWindow().start;
+    var start = _today();
     var maxEnd = _maxRaplaEndDate();
-    var end = parsed.isAfter(start) ? parsed : start;
+    var end = cachedEnd.isAfter(start) ? cachedEnd : start;
     if (end.isAfter(maxEnd)) {
       end = maxEnd;
     }
-    _cachedRaplaWindowEnd = DateRange(start: start, end: end);
+    _cachedRaplaWindowEnd = end;
 
-    var windowStart = start;
     var lastWindowEnd = start;
     var didChangeEvents = false;
-    while (windowStart.isBefore(end)) {
-      var window = DateRange(
-        start: windowStart,
-        end: _addMonths(windowStart, 3),
-      );
+    for (final window in _raplaWindowsBetween(start, end)) {
       final beforeCount = _importantEvents.length;
       final loadedEvents = await _loadRaplaWindow(
         window,
@@ -912,27 +815,20 @@ class DateManagementViewModel extends BaseViewModel {
         notify: false,
       );
       if (_isDisposed) return;
-      final didLoadEvents =
-          loadedEvents != null && _importantEvents.length != beforeCount;
-      if (didLoadEvents) {
+      if (loadedEvents != null && _importantEvents.length != beforeCount) {
         didChangeEvents = true;
         lastWindowEnd = window.end;
       }
-      windowStart = window.end;
     }
 
     if (didChangeEvents) {
       _setImportantEventSections();
-      _notifySafely("importantEvents");
+      notifyIfMounted("importantEvents");
     }
 
-    _nextRaplaWindow = DateRange(
-      start: lastWindowEnd,
-      end: _addMonths(lastWindowEnd, 3),
-    );
-    if (!_nextRaplaWindow!.start.isBefore(maxEnd)) {
-      _hasMoreRaplaPages = false;
-      _notifySafely("hasMoreRaplaPages");
+    var next = _nextRaplaWindow = _raplaWindowFrom(lastWindowEnd);
+    if (!next.start.isBefore(maxEnd)) {
+      _endRaplaPaging();
     }
   }
 
@@ -959,12 +855,12 @@ class DateManagementViewModel extends BaseViewModel {
     );
   }
 
-  void _cancelErrorInFuture() async {
+  void _cancelErrorInFuture() {
     _errorResetTimer?.cancel();
 
     _errorResetTimer = Timer(const Duration(seconds: 5), () {
       _updateFailed = false;
-      _notifySafely("updateFailed");
+      notifyIfMounted("updateFailed");
     });
   }
 

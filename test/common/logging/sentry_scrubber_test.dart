@@ -1,5 +1,5 @@
+import 'package:dualmate/common/util/service_request_failed.dart';
 import 'package:dualmate/common/logging/sentry_scrubber.dart';
-import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sentry/sentry.dart';

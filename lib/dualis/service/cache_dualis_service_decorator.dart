@@ -12,7 +12,7 @@ class CacheDualisServiceDecorator extends DualisService {
 
   List<Module>? _allModulesCached;
   List<String>? _allSemesterNamesCached;
-  Map<String, Semester> _semestersCached = {};
+  final Map<String, Semester> _semestersCached = {};
   StudyGrades? _studyGradesCached;
 
   CacheDualisServiceDecorator(this._service);
@@ -23,28 +23,16 @@ class CacheDualisServiceDecorator extends DualisService {
     String password, [
     CancellationToken? cancellationToken,
   ]) {
-    return _service.login(
-      username,
-      password,
-      cancellationToken ?? CancellationToken(),
-    );
+    return _service.login(username, password, cancellationToken);
   }
 
   @override
   Future<List<Module>> queryAllModules([
     CancellationToken? cancellationToken,
   ]) async {
-    if (_allModulesCached != null) {
-      return _allModulesCached!;
-    }
-
-    var allModules = await _service.queryAllModules(
-      cancellationToken ?? CancellationToken(),
+    return _allModulesCached ??= await _service.queryAllModules(
+      cancellationToken,
     );
-
-    _allModulesCached = allModules;
-
-    return allModules;
   }
 
   @override
@@ -52,57 +40,35 @@ class CacheDualisServiceDecorator extends DualisService {
     String name, [
     CancellationToken? cancellationToken,
   ]) async {
-    if (_semestersCached.containsKey(name)) {
-      return Future.value(_semestersCached[name]);
-    }
-    var semester = await _service.querySemester(
+    return _semestersCached[name] ??= await _service.querySemester(
       name,
-      cancellationToken ?? CancellationToken(),
+      cancellationToken,
     );
-
-    _semestersCached[name] = semester;
-
-    return semester;
   }
 
   @override
   Future<List<String>> querySemesterNames([
     CancellationToken? cancellationToken,
   ]) async {
-    if (_allSemesterNamesCached != null) {
-      return _allSemesterNamesCached!;
-    }
-
-    var allSemesterNames = await _service.querySemesterNames(
-      cancellationToken ?? CancellationToken(),
+    return _allSemesterNamesCached ??= await _service.querySemesterNames(
+      cancellationToken,
     );
-
-    _allSemesterNamesCached = allSemesterNames;
-
-    return allSemesterNames;
   }
 
   @override
   Future<StudyGrades> queryStudyGrades([
     CancellationToken? cancellationToken,
   ]) async {
-    if (_studyGradesCached != null) {
-      return _studyGradesCached!;
-    }
-
-    var studyGrades = await _service.queryStudyGrades(
-      cancellationToken ?? CancellationToken(),
+    return _studyGradesCached ??= await _service.queryStudyGrades(
+      cancellationToken,
     );
-
-    _studyGradesCached = studyGrades;
-
-    return studyGrades;
   }
 
+  @override
   void clearCache() {
     _allModulesCached = null;
     _allSemesterNamesCached = null;
-    _semestersCached = {};
+    _semestersCached.clear();
     _studyGradesCached = null;
     _service.clearCache();
   }
@@ -111,7 +77,7 @@ class CacheDualisServiceDecorator extends DualisService {
   Future<void> logout([
     CancellationToken? cancellationToken,
   ]) async {
-    await _service.logout(cancellationToken ?? CancellationToken());
+    await _service.logout(cancellationToken);
     clearCache();
   }
 }

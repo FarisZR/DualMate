@@ -113,46 +113,21 @@ class ScheduleSourceProvider {
     }
   }
 
-  Future<ScheduleSource> _scheduleSourceFromIcalUrl(String url) async {
-    final ical = IcalScheduleSource(url);
-
-    if (ical.canQuery()) {
-      ScheduleSource source = ErrorReportScheduleSourceDecorator(ical);
-
-      if (!_appRunningInBackground) {
-        source = IsolateScheduleSourceDecorator(source);
-      }
-      return source;
-    }
-
-    return InvalidScheduleSource();
-  }
-
-  bool wouldChangeTo(ScheduleSourceType type, String configuredValue) {
-    final String nextIdentity;
-    if (type == ScheduleSourceType.None || configuredValue.trim().isEmpty) {
-      nextIdentity = ScheduleSourceIdentity.none;
-    } else {
-      nextIdentity = ScheduleSourceIdentity.create(type, configuredValue);
-    }
-    return nextIdentity != _currentSourceIdentity;
-  }
-
-  Future<void> setupForRapla(String url) async {
-    await _replacePrimary(ScheduleSourceType.Rapla, url);
-    await analytics.setUserProperty(name: "schedule_source", value: "Rapla");
-  }
+  Future<void> setupForRapla(String url) =>
+      _setupPrimary(ScheduleSourceType.Rapla, url);
 
   Future<void> setupForDualis() async {
     final username =
         (await _preferencesProvider.loadDualisCredentials()).username;
-    await _replacePrimary(ScheduleSourceType.Dualis, username);
-    await analytics.setUserProperty(name: "schedule_source", value: "Dualis");
+    await _setupPrimary(ScheduleSourceType.Dualis, username);
   }
 
-  Future<void> setupForIcal(String url) async {
-    await _replacePrimary(ScheduleSourceType.Ical, url);
-    await analytics.setUserProperty(name: "schedule_source", value: "Ical");
+  Future<void> setupForIcal(String url) =>
+      _setupPrimary(ScheduleSourceType.Ical, url);
+
+  Future<void> _setupPrimary(ScheduleSourceType type, String value) async {
+    await _replacePrimary(type, value);
+    await analytics.setUserProperty(name: "schedule_source", value: type.name);
   }
 
   Future<void> setupWithoutSchedule() => saveTimetables([]);
@@ -165,18 +140,31 @@ class ScheduleSourceProvider {
     TimetableConfiguration config, {
     Credentials? dualisCredentials,
   }) async {
-    if (config.type == ScheduleSourceType.Dualis)
-      return _dualisScheduleSource(credentials: dualisCredentials);
-    if (config.type == ScheduleSourceType.Rapla) {
-      if (!RaplaScheduleSource.isValidUrl(config.value))
+    switch (config.type) {
+      case ScheduleSourceType.Dualis:
+        return _dualisScheduleSource(credentials: dualisCredentials);
+      case ScheduleSourceType.Rapla:
+        if (!RaplaScheduleSource.isValidUrl(config.value)) {
+          return InvalidScheduleSource();
+        }
+        return _reportedOffMainIsolate(
+          RaplaScheduleSource()..setEndpointUrl(config.value),
+        );
+      case ScheduleSourceType.Ical:
+        final ical = IcalScheduleSource(config.value);
+        return ical.canQuery()
+            ? _reportedOffMainIsolate(ical)
+            : InvalidScheduleSource();
+      case ScheduleSourceType.None:
         return InvalidScheduleSource();
-      final rapla = RaplaScheduleSource()..setEndpointUrl(config.value);
-      ScheduleSource source = ErrorReportScheduleSourceDecorator(rapla);
-      return _appRunningInBackground
-          ? source
-          : IsolateScheduleSourceDecorator(source);
     }
-    return _scheduleSourceFromIcalUrl(config.value);
+  }
+
+  ScheduleSource _reportedOffMainIsolate(ScheduleSource source) {
+    final reported = ErrorReportScheduleSourceDecorator(source);
+    return _appRunningInBackground
+        ? reported
+        : IsolateScheduleSourceDecorator(reported);
   }
 
   Future<bool> setModuleIncluded(ScheduleEntry entry, bool included) async {

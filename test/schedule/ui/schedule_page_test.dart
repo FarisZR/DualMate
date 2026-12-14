@@ -6,7 +6,9 @@ import 'package:dualmate/common/appstart/performance_fixture_mode.dart';
 import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
+
 import '../schedule_test_data.dart';
+
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
@@ -21,6 +23,7 @@ import 'package:dualmate/schedule/ui/customization/timetable_customization_page.
 import 'package:dualmate/schedule/ui/viewmodels/schedule_view_model.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/weekly_schedule_page.dart';
 import 'package:dualmate/schedule/ui/widgets/schedule_empty_state.dart';
+import 'package:dualmate/ui/navigation/section_visibility.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -64,11 +67,11 @@ void main() {
       sourceProvider: sourceProvider,
     );
     final model = ScheduleViewModel(sourceProvider);
-    final currentEntryIndex = ValueNotifier<int>(0);
-    addTearDown(currentEntryIndex.dispose);
+    final sectionVisible = ValueNotifier<bool>(true);
+    addTearDown(sectionVisible.dispose);
 
     await tester.pumpWidget(
-      _wrapSchedulePage(model, currentEntryIndex: currentEntryIndex),
+      _wrapSchedulePage(model, sectionVisible: sectionVisible),
     );
     expect(tester.takeException(), isNull);
     await tester.pump();
@@ -121,10 +124,7 @@ void main() {
           }
           final l = L.of(tester.element(find.byType(ScheduleEmptyState)));
           await tester.tap(
-            find.widgetWithText(
-              FilledButton,
-              l.scheduleEmptyStateSetUrl,
-            ),
+            find.widgetWithText(FilledButton, l.scheduleEmptyStateSetUrl),
           );
           await tester.pumpAndSettle();
           expect(find.byType(TimetableCustomizationPage), findsOneWidget);
@@ -231,13 +231,10 @@ void main() {
     );
 
     final scheduleViewModel = ScheduleViewModel(sourceProvider);
-    final currentEntryIndex = ValueNotifier<int>(1);
+    final sectionVisible = ValueNotifier<bool>(false);
 
     await tester.pumpWidget(
-      _wrapSchedulePage(
-        scheduleViewModel,
-        currentEntryIndex: currentEntryIndex,
-      ),
+      _wrapSchedulePage(scheduleViewModel, sectionVisible: sectionVisible),
     );
 
     await tester.pump();
@@ -246,7 +243,7 @@ void main() {
 
     expect(scheduleProvider.cachedRequests, 0);
 
-    currentEntryIndex.value = 0;
+    sectionVisible.value = true;
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 700));
     await tester.idle();
@@ -254,8 +251,70 @@ void main() {
     expect(scheduleProvider.cachedRequests, greaterThan(0));
 
     await _disposeHarness(tester, scheduleViewModel);
-    currentEntryIndex.dispose();
+    sectionVisible.dispose();
   });
+
+  testWidgets(
+    'prepareForActivation shares the weekly view model with SchedulePage',
+    (tester) async {
+      final sourceProvider = _FakeScheduleSourceProvider();
+      final scheduleProvider = _FakeScheduleProvider(<ScheduleEntry>[
+        _entry(DateTime.now(), 'PRELOADED_CLASS'),
+      ]);
+      _registerScheduleDependencies(
+        scheduleProvider: scheduleProvider,
+        sourceProvider: sourceProvider,
+      );
+
+      await SchedulePage.prepareForActivation();
+      final scheduleViewModel = ScheduleViewModel(sourceProvider);
+
+      await tester.pumpWidget(_wrapSchedulePage(scheduleViewModel));
+      await tester.pump();
+
+      expect(find.byType(WeeklySchedulePage), findsOneWidget);
+      expect(find.text('PRELOADED_CLASS'), findsOneWidget);
+
+      await _disposeHarness(tester, scheduleViewModel);
+    },
+  );
+
+  testWidgets(
+    'hiding schedule tab before init delay cancels deferred timer until visible again',
+    (tester) async {
+      final sourceProvider = _FakeScheduleSourceProvider();
+      final scheduleProvider = _FakeScheduleProvider(<ScheduleEntry>[
+        _entry(DateTime(2026, 3, 9), 'CURRENT_WEEK'),
+      ]);
+      _registerScheduleDependencies(
+        scheduleProvider: scheduleProvider,
+        sourceProvider: sourceProvider,
+      );
+
+      final scheduleViewModel = ScheduleViewModel(sourceProvider);
+      final sectionVisible = ValueNotifier<bool>(true);
+      addTearDown(sectionVisible.dispose);
+
+      await tester.pumpWidget(
+        _wrapSchedulePage(scheduleViewModel, sectionVisible: sectionVisible),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      sectionVisible.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.idle();
+      expect(scheduleProvider.cachedRequests, 0);
+
+      sectionVisible.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.idle();
+      expect(scheduleProvider.cachedRequests, greaterThan(0));
+
+      await _disposeHarness(tester, scheduleViewModel);
+    },
+  );
 }
 
 void _registerScheduleDependencies({
@@ -269,11 +328,11 @@ void _registerScheduleDependencies({
 
 Widget _wrapSchedulePage(
   ScheduleViewModel scheduleViewModel, {
-  ValueNotifier<int>? currentEntryIndex,
+  ValueNotifier<bool>? sectionVisible,
   Locale locale = const Locale('en'),
   AppTheme theme = AppTheme.Light,
 }) {
-  final child = ChangeNotifierProvider<ScheduleViewModel>.value(
+  return ChangeNotifierProvider<ScheduleViewModel>.value(
     value: scheduleViewModel,
     child: MaterialApp(
       locale: locale,
@@ -289,15 +348,17 @@ Widget _wrapSchedulePage(
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: const [Locale('en'), Locale('de')],
-      home: Scaffold(body: SchedulePage()),
+      home: Scaffold(
+        body: sectionVisible == null
+            ? SchedulePage()
+            : ValueListenableBuilder<bool>(
+                valueListenable: sectionVisible,
+                child: SchedulePage(),
+                builder: (_, active, page) =>
+                    SectionVisibility(active: active, child: page!),
+              ),
+      ),
     ),
-  );
-  if (currentEntryIndex == null) {
-    return child;
-  }
-  return ChangeNotifierProvider<ValueNotifier<int>>.value(
-    value: currentEntryIndex,
-    child: child,
   );
 }
 
@@ -391,7 +452,7 @@ class _FakeScheduleSourceProvider implements ScheduleSourceProvider {
     this.didSetupCorrectlyValue = true,
     this.setupResult = true,
     bool canQuery = true,
-  }) : _source = _FakeScheduleSource(canQuery: canQuery);
+  }) : _source = EmptyScheduleSource(canQuery: canQuery);
 
   @override
   ScheduleSource get currentScheduleSource => _source;
@@ -420,23 +481,5 @@ class _FakeScheduleSourceProvider implements ScheduleSourceProvider {
     throw UnsupportedError(
       'Unexpected ScheduleSourceProvider call: $invocation',
     );
-  }
-}
-
-class _FakeScheduleSource implements ScheduleSource {
-  final bool _canQuery;
-
-  _FakeScheduleSource({bool canQuery = true}) : _canQuery = canQuery;
-
-  @override
-  bool canQuery() => _canQuery;
-
-  @override
-  Future<ScheduleQueryResult> querySchedule(
-    DateTime from,
-    DateTime to, [
-    CancellationToken? cancellationToken,
-  ]) async {
-    return ScheduleQueryResult(Schedule(), const []);
   }
 }

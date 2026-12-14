@@ -1,17 +1,11 @@
 import 'package:dualmate/date_management/model/date_entry.dart';
-import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/common/util/parsing_utils.dart';
 import 'package:html/parser.dart';
 import 'package:intl/intl.dart';
-// TODO: Parse exception to common module
 
 class AllDatesExtract {
   List<DateEntry> extractAllDates(String body, String databaseName) {
-    try {
-      return _extractAllDates(body, databaseName);
-    } catch (e, trace) {
-      if (e.runtimeType is ParseException) rethrow;
-      throw ParseException.withInner(e, trace);
-    }
+    return parseOrThrow(() => _extractAllDates(body, databaseName));
   }
 
   List<DateEntry> _extractAllDates(String body, String databaseName) {
@@ -34,11 +28,12 @@ class AllDatesExtract {
         if (dateEntry != null) {
           dateEntries.add(dateEntry);
         }
-            }
+      }
     }
 
-    dateEntries
-        .sort((DateEntry e1, DateEntry e2) => e1.start.compareTo(e2.start));
+    dateEntries.sort(
+      (DateEntry e1, DateEntry e2) => e1.start.compareTo(e2.start),
+    );
 
     return dateEntries;
   }
@@ -50,23 +45,21 @@ class AllDatesExtract {
       return null;
     }
 
-    var date = _parseDateTime(
-      parts[2].trim(),
-      parts[3].trim(),
-    );
+    var date = _parseDateTime(parts[2].trim(), parts[3].trim());
 
     if (date == null) {
       return null;
     }
 
     return DateEntry(
-        comment: parts[4].trim(),
-        description: parts[0].trim(),
-        year: parts[1].trim(),
-        databaseName: databaseName,
-        start: date,
+      comment: parts[4].trim(),
+      description: parts[0].trim(),
+      year: parts[1].trim(),
+      databaseName: databaseName,
+      start: date,
       end: date,
-      room: "");
+      room: "",
+    );
   }
 
   DateTime? _parseDateTime(String date, String time) {

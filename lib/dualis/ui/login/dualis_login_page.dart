@@ -9,11 +9,7 @@ class DualisLoginPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    StudyGradesViewModel viewModel = Provider.of<StudyGradesViewModel>(context);
-    return buildLoginPage(context, viewModel);
-  }
-
-  Widget buildLoginPage(BuildContext context, StudyGradesViewModel model) {
+    final model = Provider.of<StudyGradesViewModel>(context, listen: false);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),

@@ -1,7 +1,8 @@
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/dualis/model/study_grades.dart';
+import 'package:dualmate/dualis/model/login_result.dart';
 import 'package:dualmate/dualis/service/dualis_scraper.dart';
-import 'package:dualmate/dualis/service/dualis_service.dart';
+import 'package:dualmate/dualis/model/exam.dart';
 import 'package:dualmate/dualis/service/dualis_website_model.dart';
 import 'package:dualmate/dualis/service/fake_data_dualis_scraper.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
@@ -42,19 +43,17 @@ class FakeAccountDualisScraperDecorator
   Future<List<DualisModule>> loadAllModules([
     CancellationToken? cancellationToken,
   ]) {
-    return _currentDualisScraper.loadAllModules(
-      cancellationToken ?? CancellationToken(),
-    );
+    return _currentDualisScraper.loadAllModules(cancellationToken);
   }
 
   @override
-  Future<List<DualisExam>> loadModuleExams(
+  Future<List<Exam>> loadModuleExams(
     String moduleDetailsUrl, [
     CancellationToken? cancellationToken,
   ]) {
     return _currentDualisScraper.loadModuleExams(
       moduleDetailsUrl,
-      cancellationToken ?? CancellationToken(),
+      cancellationToken,
     );
   }
 
@@ -65,7 +64,7 @@ class FakeAccountDualisScraperDecorator
   ) {
     return _currentDualisScraper.loadMonthlySchedule(
       dateInMonth,
-      cancellationToken ?? CancellationToken(),
+      cancellationToken,
     );
   }
 
@@ -76,7 +75,7 @@ class FakeAccountDualisScraperDecorator
   ]) {
     return _currentDualisScraper.loadSemesterModules(
       semesterName,
-      cancellationToken ?? CancellationToken(),
+      cancellationToken,
     );
   }
 
@@ -84,16 +83,12 @@ class FakeAccountDualisScraperDecorator
   Future<List<DualisSemester>> loadSemesters([
     CancellationToken? cancellationToken,
   ]) {
-    return _currentDualisScraper.loadSemesters(
-      cancellationToken ?? CancellationToken(),
-    );
+    return _currentDualisScraper.loadSemesters(cancellationToken);
   }
 
   @override
   Future<StudyGrades> loadStudyGrades(CancellationToken? cancellationToken) {
-    return _currentDualisScraper.loadStudyGrades(
-      cancellationToken ?? CancellationToken(),
-    );
+    return _currentDualisScraper.loadStudyGrades(cancellationToken);
   }
 
   @override
@@ -102,16 +97,10 @@ class FakeAccountDualisScraperDecorator
     String password,
     CancellationToken? cancellationToken,
   ) {
-    if (_isDemoAccount(username, password)) {
-      _currentDualisScraper = _fakeDualisScraper;
-    } else {
-      _currentDualisScraper = _originalDualisScraper;
-    }
-    return _currentDualisScraper.login(
+    return _select(
       username,
       password,
-      cancellationToken ?? CancellationToken(),
-    );
+    ).login(username, password, cancellationToken);
   }
 
   @override
@@ -119,16 +108,14 @@ class FakeAccountDualisScraperDecorator
     CancellationToken? cancellationToken,
   ) {
     return _currentDualisScraper.loginWithPreviousCredentials(
-      cancellationToken ?? CancellationToken(),
+      cancellationToken,
     );
   }
 
   @override
   Future<void> logout(CancellationToken? cancellationToken) async {
     try {
-      await _currentDualisScraper.logout(
-        cancellationToken ?? CancellationToken(),
-      );
+      await _currentDualisScraper.logout(cancellationToken);
     } finally {
       _currentDualisScraper = _originalDualisScraper;
     }
@@ -136,16 +123,14 @@ class FakeAccountDualisScraperDecorator
 
   @override
   void setLoginCredentials(String username, String password) {
-    if (_isDemoAccount(username, password)) {
-      _currentDualisScraper = _fakeDualisScraper;
-    } else {
-      _currentDualisScraper = _originalDualisScraper;
-    }
-
-    return _currentDualisScraper.setLoginCredentials(username, password);
+    _select(username, password).setLoginCredentials(username, password);
   }
 
-  bool _isDemoAccount(String username, String password) {
-    return username.trim() == demoUsername && password.trim() == demoPassword;
+  DualisScraper _select(String username, String password) {
+    final isDemoAccount =
+        username.trim() == demoUsername && password.trim() == demoPassword;
+    return _currentDualisScraper = isDemoAccount
+        ? _fakeDualisScraper
+        : _originalDualisScraper;
   }
 }

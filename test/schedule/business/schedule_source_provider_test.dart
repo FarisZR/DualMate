@@ -8,6 +8,7 @@ import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
+import 'package:dualmate/schedule/service/invalid_schedule_source.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,21 @@ import 'package:flutter_test/flutter_test.dart';
 import '../schedule_test_data.dart';
 
 void main() {
+  test(
+    'createSource returns InvalidScheduleSource for None even with a valid iCal URL',
+    () async {
+      final provider = _provider(_Timetables(const []));
+      final source = await provider.createSource(
+        _configuration(
+          ScheduleSourceType.None,
+          'https://example.com/calendar.ics',
+        ),
+      );
+      expect(source, isA<InvalidScheduleSource>());
+      expect(source.canQuery(), isFalse);
+    },
+  );
+
   test(
     'removing the final timetable stays invalid after the save notification',
     () async {
@@ -144,36 +160,6 @@ void main() {
       expect(
         await stack.provider.getLastQueryTimeForWindow(start, end),
         isNull,
-      );
-    });
-  });
-
-  group('wouldChangeTo', () {
-    ScheduleSourceProvider _makeUnconfiguredProvider() =>
-        ScheduleSourceProvider(
-          _FakePreferencesProvider(),
-          false,
-          _Timetables([]),
-        );
-
-    test('reports no change for None type with empty value', () {
-      final provider = _makeUnconfiguredProvider();
-      expect(provider.wouldChangeTo(ScheduleSourceType.None, ''), isFalse);
-    });
-
-    test('reports no change for configured type with empty value', () {
-      final provider = _makeUnconfiguredProvider();
-      expect(provider.wouldChangeTo(ScheduleSourceType.Rapla, ''), isFalse);
-    });
-
-    test('reports change for configured type with non-empty value', () {
-      final provider = _makeUnconfiguredProvider();
-      expect(
-        provider.wouldChangeTo(
-          ScheduleSourceType.Rapla,
-          'https://rapla.dhbw-karlsruhe.de/rapla?page=calendar&user=test&file=TINF25B4',
-        ),
-        isTrue,
       );
     });
   });

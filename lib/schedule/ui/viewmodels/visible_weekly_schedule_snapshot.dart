@@ -1,4 +1,3 @@
-import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:flutter/foundation.dart';
 
@@ -11,7 +10,6 @@ import 'package:flutter/foundation.dart';
 /// identity.
 @immutable
 class VisibleWeeklyScheduleSnapshot {
-  final int version;
   final DateTime weekStart;
   final DateTime weekEnd;
   final DateTime displayStart;
@@ -21,7 +19,6 @@ class VisibleWeeklyScheduleSnapshot {
   final List<ScheduleEntry> entries;
 
   VisibleWeeklyScheduleSnapshot({
-    required this.version,
     required this.weekStart,
     required this.weekEnd,
     required this.displayStart,
@@ -30,19 +27,6 @@ class VisibleWeeklyScheduleSnapshot {
     required this.displayEndHour,
     required Iterable<ScheduleEntry> entries,
   }) : entries = List<ScheduleEntry>.unmodifiable(entries);
-
-  VisibleWeeklyScheduleSnapshot withVersion(int nextVersion) {
-    return VisibleWeeklyScheduleSnapshot(
-      version: nextVersion,
-      weekStart: weekStart,
-      weekEnd: weekEnd,
-      displayStart: displayStart,
-      displayEnd: displayEnd,
-      displayStartHour: displayStartHour,
-      displayEndHour: displayEndHour,
-      entries: entries,
-    );
-  }
 
   bool hasSameVisibleContent(VisibleWeeklyScheduleSnapshot other) {
     if (weekStart != other.weekStart ||
@@ -71,27 +55,5 @@ class VisibleWeeklyScheduleSnapshot {
         first.professor == second.professor &&
         first.room == second.room &&
         first.type == second.type;
-  }
-
-  static VisibleWeeklyScheduleSnapshot fromSchedule({
-    required int version,
-    required DateTime weekStart,
-    required DateTime weekEnd,
-    required DateTime displayStart,
-    required DateTime displayEnd,
-    required int displayStartHour,
-    required int displayEndHour,
-    required Schedule? schedule,
-  }) {
-    return VisibleWeeklyScheduleSnapshot(
-      version: version,
-      weekStart: weekStart,
-      weekEnd: weekEnd,
-      displayStart: displayStart,
-      displayEnd: displayEnd,
-      displayStartHour: displayStartHour,
-      displayEndHour: displayEndHour,
-      entries: schedule?.entries ?? const <ScheduleEntry>[],
-    );
   }
 }

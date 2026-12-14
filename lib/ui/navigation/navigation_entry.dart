@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 abstract class NavigationEntry<T extends BaseViewModel> {
   T? _viewModel;
   Future<void>? _preparation;
-  NavigationEntryLifecycle _lifecycle = NavigationEntryLifecycle.cold;
 
   String get route;
 
@@ -19,67 +18,50 @@ abstract class NavigationEntry<T extends BaseViewModel> {
 
   bool get ownsAppBar => false;
 
-  NavigationEntryLifecycle get lifecycle => _lifecycle;
-
+  /// Runs [prepareSection] once per view model; concurrent callers share the
+  /// run and a failed run is retried by the next call.
   Future<void> prepare() {
-    _resetDisposedViewModel();
-    final existingPreparation = _preparation;
-    if (existingPreparation != null) {
-      return existingPreparation;
-    }
-
-    if (_lifecycle != NavigationEntryLifecycle.active) {
-      _lifecycle = NavigationEntryLifecycle.preparing;
-    }
-    final preparation = _prepare();
-    _preparation = preparation;
-    return preparation;
+    _dropDisposedViewModel();
+    final existing = _preparation;
+    if (existing != null) return existing;
+    late final Future<void> preparation;
+    preparation = _prepare().catchError((Object error, StackTrace trace) {
+      if (identical(_preparation, preparation)) _preparation = null;
+      Error.throwWithStackTrace(error, trace);
+    });
+    return _preparation = preparation;
   }
 
   Future<void> _prepare() async {
-    try {
-      viewModel();
-      await prepareSection();
-      if (_lifecycle != NavigationEntryLifecycle.active) {
-        _lifecycle = NavigationEntryLifecycle.prepared;
-      }
-    } catch (_) {
-      if (_lifecycle != NavigationEntryLifecycle.active) {
-        _lifecycle = NavigationEntryLifecycle.failed;
-      }
-      _preparation = null;
-      rethrow;
-    }
+    viewModel();
+    await prepareSection();
   }
 
-  /// Hook for section-owned view-model/cache preparation. It must not mount
-  /// widgets; activation is the only lifecycle phase that builds a route.
+  /// Section-owned view-model or cache preparation. It must not mount widgets;
+  /// only [activate] builds the section.
   Future<void> prepareSection() async {}
 
   Widget activate(BuildContext context) {
-    final model = viewModel();
-    _lifecycle = NavigationEntryLifecycle.active;
-    return ChangeNotifierProvider<T>.value(value: model, child: build(context));
+    return ChangeNotifierProvider<T>.value(
+      value: viewModel(),
+      child: build(context),
+    );
   }
 
   Widget build(BuildContext context);
 
   T viewModel() {
-    _resetDisposedViewModel();
-    _viewModel ??= initViewModel();
-    return _viewModel!;
+    _dropDisposedViewModel();
+    return _viewModel ??= initViewModel();
   }
 
-  void _resetDisposedViewModel() {
+  void _dropDisposedViewModel() {
     if (!(_viewModel?.isDisposed ?? false)) return;
     _viewModel = null;
     _preparation = null;
-    _lifecycle = NavigationEntryLifecycle.cold;
   }
 
   T initViewModel();
 
   List<Widget> appBarActions(BuildContext context) => [];
 }
-
-enum NavigationEntryLifecycle { cold, preparing, prepared, active, failed }

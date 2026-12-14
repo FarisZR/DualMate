@@ -1,17 +1,13 @@
 import 'package:dualmate/dualis/model/exam.dart';
 import 'package:dualmate/dualis/service/dualis_website_model.dart';
-import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/common/util/parsing_utils.dart';
+import 'package:dualmate/dualis/service/parsing/dualis_html_utils.dart';
 import 'package:html/dom.dart';
 import 'package:html/parser.dart';
 
 class AllModulesExtract {
   List<DualisModule> extractAllModules(String body) {
-    try {
-      return _extractAllModules(body);
-    } catch (e, trace) {
-      if (e.runtimeType is ParseException) rethrow;
-      throw ParseException.withInner(e, trace);
-    }
+    return parseOrThrow(() => _extractAllModules(body));
   }
 
   List<DualisModule> _extractAllModules(String body) {

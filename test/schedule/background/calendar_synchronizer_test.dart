@@ -2,55 +2,37 @@ import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/background/calendar_synchronizer.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
-import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
-import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../schedule_test_data.dart';
+
 void main() {
-  test('delayed calendar sync is skipped when local calendar is disabled', () {
-    fakeAsync((async) {
-      final scheduleProvider = _TrackingScheduleProvider();
-      final scheduleSourceProvider = _FakeScheduleSourceProvider();
-      final synchronizer = CalendarSynchronizer(
-        scheduleProvider,
-        scheduleSourceProvider,
-        _FakePreferencesProvider(),
-      );
-
-      synchronizer.scheduleSyncInAFewSeconds();
-      async.elapse(const Duration(seconds: 10));
-      async.flushMicrotasks();
-
-      expect(scheduleProvider.origins, isEmpty);
-    });
-  });
-
-  test(
-    'enabled delayed calendar sync uses a silent foreground maintenance origin',
-    () {
+  for (final (enabled, expectedOrigins) in [
+    (false, const <ScheduleRefreshOrigin>[]),
+    (true, const [ScheduleRefreshOrigin.foregroundMaintenance]),
+  ]) {
+    test('delayed calendar sync with local calendar enabled=$enabled '
+        'requests $expectedOrigins', () {
       fakeAsync((async) {
         final scheduleProvider = _TrackingScheduleProvider();
-        final scheduleSourceProvider = _FakeScheduleSourceProvider();
         final synchronizer = CalendarSynchronizer(
           scheduleProvider,
-          scheduleSourceProvider,
+          FakeScheduleSourceProvider(),
           _FakePreferencesProvider(),
-          localCalendarEnabled: true,
+          localCalendarEnabled: enabled,
         );
 
         synchronizer.scheduleSyncInAFewSeconds();
         async.elapse(const Duration(seconds: 10));
         async.flushMicrotasks();
 
-        expect(scheduleProvider.origins, [
-          ScheduleRefreshOrigin.foregroundMaintenance,
-        ]);
+        expect(scheduleProvider.origins, expectedOrigins);
       });
-    },
-  );
+    });
+  }
 }
 
 class _TrackingScheduleProvider implements ScheduleProvider {
@@ -70,37 +52,6 @@ class _TrackingScheduleProvider implements ScheduleProvider {
   @override
   dynamic noSuchMethod(Invocation invocation) {
     throw UnsupportedError('Unexpected ScheduleProvider call: $invocation');
-  }
-}
-
-class _FakeScheduleSourceProvider implements ScheduleSourceProvider {
-  final ScheduleSource _source = _FakeScheduleSource();
-
-  @override
-  ScheduleSource get currentScheduleSource => _source;
-
-  @override
-  bool didSetupCorrectly() => true;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    throw UnsupportedError(
-      'Unexpected ScheduleSourceProvider call: $invocation',
-    );
-  }
-}
-
-class _FakeScheduleSource implements ScheduleSource {
-  @override
-  bool canQuery() => true;
-
-  @override
-  Future<ScheduleQueryResult> querySchedule(
-    DateTime from,
-    DateTime to, [
-    CancellationToken? cancellationToken,
-  ]) async {
-    return ScheduleQueryResult(Schedule(), const []);
   }
 }
 

@@ -14,17 +14,18 @@ import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/ui/viewmodels/root_view_model.dart';
 import 'package:dualmate/common/appstart/app_initializer.dart';
+import 'package:dualmate/common/background/background_work_scheduler.dart';
 import 'package:dualmate/common/appstart/debug_startup_overrides.dart';
 import 'package:dualmate/common/appstart/locale_preference_sync.dart';
 import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
-import 'package:dualmate/common/util/launch_intent.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:flutter/services.dart';
 import 'package:dualmate/ui/navigation/main_section_controller.dart';
 import 'package:dualmate/ui/navigation/navigator_key.dart';
+import 'package:dualmate/ui/navigation/navigation_entries.dart';
 import 'package:dualmate/ui/navigation/router.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
@@ -460,9 +461,7 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
                     systemAccent: _systemAccent,
                   ),
                   showPerformanceOverlay: perfEnabled,
-                  initialRoute: model.isOnboarding
-                      ? "onboarding"
-                      : _resolveInitialRoute(),
+                  initialRoute: model.isOnboarding ? "onboarding" : "main",
                   navigatorKey: NavigatorKey.rootKey,
                   navigatorObservers: [
                     SentryNavigatorObserver(
@@ -506,26 +505,16 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
     );
   }
 
-  String _resolveInitialRoute() {
-    var defaultRoute = "main";
-    if (WidgetsBinding.instance.platformDispatcher.defaultRouteName ==
-        LaunchIntent.canteen) {
-      return "main";
-    }
-    if (WidgetsBinding.instance.platformDispatcher.defaultRouteName ==
-        LaunchIntent.schedule) {
-      return "main";
-    }
-    return defaultRoute;
-  }
-
   Future<void> _runDeferredInitialization(Stopwatch stopwatch) async {
     try {
       _backgroundInitializationTask = _interactionCoordinator.schedule(
         'startup.backgroundInit',
         () async {
           if (!mounted) return;
-          await initializeAppBackground(false);
+          await initializeAppBackground(
+            false,
+            createWorkScheduler: createWorkScheduler,
+          );
         },
         delay: _deferredBackgroundInitDelay,
       );

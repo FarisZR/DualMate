@@ -11,9 +11,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/services.dart';
 import 'package:timezone/timezone.dart' as tz;
 
-///
-/// Provides methods to display native notifications
-///
 typedef NotificationPluginInitializer = Future<bool?> Function(
   FlutterLocalNotificationsPlugin plugin,
   InitializationSettings settings,
@@ -73,10 +70,7 @@ class NotificationApi {
            classReminderBatterySettingsOpener ??
            _defaultClassReminderBatterySettingsOpener;
 
-  ///
-  /// Initialize the notifications. You can't show any notifications before you
-  /// call this method
-  ///
+  /// Notifications cannot be shown before this completes.
   Future<void> initialize({bool requestRuntimePermission = true}) async {
     const initializationSettingsAndroid = AndroidInitializationSettings(
       'outline_event_note_24',
@@ -195,9 +189,6 @@ class NotificationApi {
         false;
   }
 
-  ///
-  /// Show a notification with the given title and message
-  ///
   Future<void> showNotification(String title, String message, [int? id]) async {
     var androidPlatformChannelSpecifics = AndroidNotificationDetails(
       'Notifications',
@@ -352,9 +343,6 @@ class NotificationApi {
   }
 }
 
-///
-/// This class implements the methods of the NotificationApi with empty stubs
-///
 class VoidNotificationApi extends NotificationApi {
   @override
   Future<void> initialize({bool requestRuntimePermission = true}) =>

@@ -28,7 +28,6 @@ class InteractionIdleCoordinator {
   final Map<String, int> _activeInteractions = <String, int>{};
   final List<_QueuedIdleTask> _queue = <_QueuedIdleTask>[];
   final Map<String, _QueuedIdleTask> _tasksById = <String, _QueuedIdleTask>{};
-  final List<Completer<void>> _idleWaiters = <Completer<void>>[];
 
   bool _pumpScheduled = false;
   bool _frameWaitScheduled = false;
@@ -39,11 +38,7 @@ class InteractionIdleCoordinator {
   bool _taskQuietElapsed;
   Timer? _taskQuietTimer;
 
-  bool get isDisposed => _disposed;
-
   bool get hasActiveInteraction => _activeInteractions.isNotEmpty;
-
-  bool get isIdle => !hasActiveInteraction && !_isFrameActive();
 
   static bool _neverFrameBlocked() => false;
 
@@ -133,19 +128,7 @@ class InteractionIdleCoordinator {
     return task.handle;
   }
 
-  Future<void> waitForIdle() {
-    if (_disposed || (isIdle && _idleFrameObserved)) {
-      return Future<void>.value();
-    }
-
-    final completer = Completer<void>();
-    _idleWaiters.add(completer);
-    _wake();
-    return completer.future;
-  }
-
-  /// Wakes the coordinator after an externally observed frame-state change.
-  /// This is useful for scroll/animation adapters and deterministic tests.
+  /// Wakes the coordinator after the injected frame gate changes.
   void notifyFrameStateChanged() => _wake();
 
   void _wake() {
@@ -172,14 +155,11 @@ class InteractionIdleCoordinator {
     }
 
     if (!_idleFrameObserved) {
-      if (_idleWaiters.isEmpty && _hasReadyTask && !_taskQuietPeriodElapsed) {
-        return;
-      }
+      if (_hasReadyTask && !_taskQuietElapsed) return;
       _waitForInteractionFreeFrame();
       return;
     }
 
-    _completeIdleWaiters();
     if (_taskRunning) return;
 
     _QueuedIdleTask? nextTask;
@@ -189,10 +169,7 @@ class InteractionIdleCoordinator {
         break;
       }
     }
-    if (nextTask == null) return;
-    if (!_taskQuietPeriodElapsed) {
-      return;
-    }
+    if (nextTask == null || !_taskQuietElapsed) return;
 
     _queue.remove(nextTask);
     _taskRunning = true;
@@ -260,17 +237,6 @@ class InteractionIdleCoordinator {
     });
   }
 
-  bool get _taskQuietPeriodElapsed => _taskQuietElapsed;
-
-  void _completeIdleWaiters() {
-    if (!isIdle || !_idleFrameObserved) return;
-    final waiters = List<Completer<void>>.from(_idleWaiters);
-    _idleWaiters.clear();
-    for (final waiter in waiters) {
-      if (!waiter.isCompleted) waiter.complete();
-    }
-  }
-
   void _cancel(_QueuedIdleTask task) {
     if (task.cancelled) return;
     task.cancelled = true;
@@ -295,10 +261,6 @@ class InteractionIdleCoordinator {
     }
     _queue.clear();
     _tasksById.clear();
-    for (final waiter in _idleWaiters) {
-      if (!waiter.isCompleted) waiter.complete();
-    }
-    _idleWaiters.clear();
   }
 }
 
@@ -381,8 +343,6 @@ class InteractionLease {
   final void Function() _release;
   bool _released = false;
 
-  bool get isReleased => _released;
-
   void release() {
     if (_released) return;
     _released = true;
@@ -396,8 +356,6 @@ class InteractionIdleTask {
   final _QueuedIdleTask _queued;
 
   Future<void> get future => _queued.completer.future;
-  bool get isCancelled => _queued.cancelled;
-  bool get isStarted => _queued.started;
 
   void cancel() => _queued.coordinator._cancel(_queued);
 }

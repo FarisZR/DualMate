@@ -1,8 +1,10 @@
+import 'package:dualmate/common/util/service_request_failed.dart';
+
 import 'dart:convert';
 
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/http_cancellation.dart';
-import 'package:dualmate/dualis/service/parsing/parsing_utils.dart';
+import 'package:dualmate/common/util/parsing_utils.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
 import 'package:dualmate/schedule/service/ical/ical_parser.dart';
@@ -34,27 +36,23 @@ class IcalScheduleSource extends ScheduleSource {
       return response;
     });
 
-    try {
-      if (response.statusCode >= 300) {
-        return ScheduleQueryResult(Schedule(), [
-          ParseError.missingRange(
-            ServiceRequestFailed(
-              'Unable to load iCalendar (HTTP ${response.statusCode})',
-            ),
-            StackTrace.current,
+    if (response.statusCode >= 300) {
+      return ScheduleQueryResult(Schedule(), [
+        ParseError.missingRange(
+          ServiceRequestFailed(
+            'Unable to load iCalendar (HTTP ${response.statusCode})',
           ),
-        ]);
-      }
-      return _icalParser.parseIcal(
+          StackTrace.current,
+        ),
+      ]);
+    }
+    return parseOrThrow(
+      () => _icalParser.parseIcal(
         utf8.decode(response.bodyBytes, allowMalformed: true),
         from: from,
         to: to,
-      );
-    } on ParseException catch (_) {
-      rethrow;
-    } catch (exception, trace) {
-      throw ParseException.withInner(exception, trace);
-    }
+      ),
+    );
   }
 
   static bool isValidUrl(String url) => requestUriFor(url) != null;

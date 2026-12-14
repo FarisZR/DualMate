@@ -11,14 +11,12 @@ import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/date_management/business/date_entry_provider.dart';
 import 'package:dualmate/date_management/business/rapla_important_events_provider.dart';
 import 'package:dualmate/date_management/data/date_entry_repository.dart';
-import 'package:dualmate/date_management/model/date_entry.dart';
 import 'package:dualmate/date_management/service/date_management_service.dart';
 import 'package:dualmate/dualis/service/cache_dualis_service_decorator.dart';
 import 'package:dualmate/dualis/service/dualis_scraper.dart';
 import 'package:dualmate/dualis/service/dualis_service.dart';
 import 'package:dualmate/dualis/service/fake_account_dualis_scraper_decorator.dart';
 import 'package:dualmate/native/widget/widget_helper.dart';
-import 'package:dualmate/schedule/background/calendar_synchronizer.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
@@ -87,9 +85,6 @@ void injectServices(bool isBackground) {
           : null,
     ),
   );
-  c.registerInstance<DualisScraper>(
-    FakeAccountDualisScraperDecorator(DualisScraper()),
-  );
   c.registerInstance<DualisService>(
     CacheDualisServiceDecorator(
       DualisServiceImpl(FakeAccountDualisScraperDecorator(DualisScraper())),
@@ -108,7 +103,6 @@ void injectServices(bool isBackground) {
     ),
   );
   c.registerInstance(WidgetHelper());
-  c.registerInstance(ListDateEntries30d(List<DateEntry>.empty(growable: true)));
 
   _isInjected = true;
 }

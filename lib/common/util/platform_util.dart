@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/services.dart';
@@ -16,21 +15,6 @@ class PlatformUtil {
   static FlutterView _implicitView() =>
       WidgetsBinding.instance.platformDispatcher.implicitView!;
 
-  static bool isPhone([BuildContext? context]) {
-    final size = context != null
-        ? MediaQuery.sizeOf(context)
-        : MediaQueryData.fromView(_implicitView()).size;
-    return size.shortestSide < 600;
-  }
-
-  static bool isTablet([BuildContext? context]) {
-    return !isPhone(context);
-  }
-
-  static bool isPortrait(BuildContext context) {
-    return MediaQuery.of(context).orientation == Orientation.portrait;
-  }
-
   static Brightness platformBrightness() {
     final data = MediaQueryData.fromView(_implicitView());
     return data.platformBrightness;
@@ -38,10 +22,6 @@ class PlatformUtil {
 
   static Future<void> initializePortraitLandscapeMode() async {
     await _orientationLock.attach();
-  }
-
-  static bool isAndroid() {
-    return Platform.isAndroid;
   }
 }
 

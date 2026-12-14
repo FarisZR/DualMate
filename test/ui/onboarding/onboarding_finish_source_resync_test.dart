@@ -10,7 +10,7 @@ import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
 import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/dualis_login_view_model.dart';
-import 'package:dualmate/ui/onboarding/viewmodels/rapla_url_view_model.dart';
+import 'package:dualmate/ui/onboarding/viewmodels/schedule_url_view_model.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/select_source_view_model.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,7 +41,7 @@ void main() {
 
   test('a late canteen check is harmless after leaving onboarding', () async {
     final stack = await _openStack();
-    final vm = OnboardingViewModel(stack.preferences, stack.sources, () {});
+    final vm = OnboardingViewModel(stack.sources, () {});
     final canteen = vm.pages['canteenLocation']!.viewModel();
     vm.dispose();
     canteen.setIsValid(true);
@@ -51,7 +51,7 @@ void main() {
     'Back follows the chosen branch and lets the student switch sources',
     () async {
       final stack = await _openStack();
-      final vm = OnboardingViewModel(stack.preferences, stack.sources, () {});
+      final vm = OnboardingViewModel(stack.sources, () {});
       addTearDown(vm.dispose);
       final source =
           vm.pages['selectSource']!.viewModel() as SelectSourceViewModel;
@@ -155,16 +155,12 @@ Future<void> _completeOnboarding(
   ScheduleSourceType choice,
   String raplaUrl,
 ) async {
-  final viewModel = OnboardingViewModel(
-    stack.preferences,
-    stack.sources,
-    () {},
-  );
+  final viewModel = OnboardingViewModel(stack.sources, () {});
   (viewModel.pages['selectSource']!.viewModel() as SelectSourceViewModel)
       .setScheduleSourceType(choice);
   await viewModel.nextPage();
   if (choice == ScheduleSourceType.Rapla) {
-    (viewModel.pages['rapla']!.viewModel() as RaplaUrlViewModel).setRaplaUrl(
+    (viewModel.pages['rapla']!.viewModel() as ScheduleUrlViewModel).setUrl(
       raplaUrl,
     );
     await viewModel.nextPage();

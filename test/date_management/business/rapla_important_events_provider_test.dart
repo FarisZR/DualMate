@@ -197,6 +197,80 @@ void main() {
     },
   );
 
+  test('keeps same-day repeats of a multi-day event as separate events', () {
+    final merged = RaplaImportantEventsProvider.mergeImportantEntries([
+      _entry(
+        'Projektwoche',
+        DateTime(2026, 9, 28, 8),
+        ScheduleEntryType.SpecialEvent,
+      ),
+      _entry(
+        'Projektwoche',
+        DateTime(2026, 9, 28, 13),
+        ScheduleEntryType.SpecialEvent,
+      ),
+      _entry(
+        'Projektwoche',
+        DateTime(2026, 9, 29, 8),
+        ScheduleEntryType.SpecialEvent,
+      ),
+    ]);
+
+    expect(merged.map((event) => (event.start, event.end)), [
+      (DateTime(2026, 9, 28, 8), DateTime(2026, 9, 28, 9)),
+      (DateTime(2026, 9, 28, 13), DateTime(2026, 9, 29, 9)),
+    ]);
+  });
+
+  test('merges across a DST change and keeps the first entry details', () {
+    final merged = RaplaImportantEventsProvider.mergeImportantEntries([
+      _entry(
+        'Klausurwoche',
+        DateTime(2026, 3, 28, 8),
+        ScheduleEntryType.SpecialEvent,
+        professor: 'First',
+      ),
+      _entry(
+        'Klausurwoche',
+        DateTime(2026, 3, 29, 8),
+        ScheduleEntryType.SpecialEvent,
+        professor: 'Second',
+      ),
+      _entry(
+        'Klausurwoche',
+        DateTime(2026, 3, 30, 8),
+        ScheduleEntryType.SpecialEvent,
+      ),
+    ]);
+
+    expect(merged, hasLength(1));
+    expect(merged.single.start, DateTime(2026, 3, 28, 8));
+    expect(merged.single.end, DateTime(2026, 3, 30, 9));
+    expect(merged.single.professor, 'First');
+  });
+
+  test('keeps each timetable on events with dash-separated keys', () {
+    final merged = RaplaImportantEventsProvider.mergeImportantEntries([
+      _entry(
+        'Woche',
+        DateTime(2026, 9, 28),
+        ScheduleEntryType.SpecialEvent,
+        source: 'a-b',
+      ),
+      _entry(
+        'b-Woche',
+        DateTime(2026, 9, 29),
+        ScheduleEntryType.SpecialEvent,
+        source: 'a',
+      ),
+    ]);
+
+    expect(merged.map((event) => (event.title, event.sourceIdentity)), [
+      ('Woche', 'a-b'),
+      ('b-Woche', 'a'),
+    ]);
+  });
+
   test('Does not merge exams across days', () {
     var entries = [
       ScheduleEntry(
@@ -365,6 +439,7 @@ ScheduleEntry _entry(
   DateTime start,
   ScheduleEntryType type, {
   String professor = '',
+  String source = '',
 }) {
   return ScheduleEntry(
     start: start,
@@ -374,5 +449,6 @@ ScheduleEntry _entry(
     professor: professor,
     room: '',
     type: type,
+    sourceIdentity: source,
   );
 }

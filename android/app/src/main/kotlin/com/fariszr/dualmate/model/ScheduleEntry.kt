@@ -1,6 +1,6 @@
 package com.fariszr.dualmate.model
 
-import org.threeten.bp.ZonedDateTime
+import java.time.ZonedDateTime
 
 class ScheduleEntry(
         val id: Int,

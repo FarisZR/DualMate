@@ -1,5 +1,4 @@
 import 'package:dualmate/canteen/model/meal.dart';
-import 'package:dualmate/canteen/ui/widgets/meal_type_badge.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -56,19 +55,17 @@ class MealCard extends StatelessWidget {
             child: Row(
               children: [
                 if (meal.mealTypes.isNotEmpty) ...[
-                  DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: colors.surfaceContainerHigh,
-                      shape: const StadiumBorder(),
+                  _Pill(
+                    color: colors.surfaceContainerHigh,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 64),
-                        child: MealTypeBadge(mealTypes: meal.mealTypes),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 64),
+                      child: Text(
+                        meal.mealTypes.map((type) => type.emoji).join(" "),
+                        style: const TextStyle(fontSize: 20),
                       ),
                     ),
                   ),
@@ -151,19 +148,13 @@ class _MealHeader extends StatelessWidget {
         ],
       ],
     );
-    final badge = DecoratedBox(
-      decoration: ShapeDecoration(
-        color: colors.primaryContainer,
-        shape: const StadiumBorder(),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Text(
-          price,
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: colors.onPrimaryContainer,
-            fontWeight: FontWeight.bold,
-          ),
+    final badge = _Pill(
+      color: colors.primaryContainer,
+      child: Text(
+        price,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: colors.onPrimaryContainer,
+          fontWeight: FontWeight.bold,
         ),
       ),
     );
@@ -235,18 +226,9 @@ class _MealDetailsSheet extends StatelessWidget {
                       runSpacing: 8,
                       children: [
                         for (final note in meal.notes)
-                          DecoratedBox(
-                            decoration: ShapeDecoration(
-                              color: colors.surfaceContainerHigh,
-                              shape: const StadiumBorder(),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              child: Text(note),
-                            ),
+                          _Pill(
+                            color: colors.surfaceContainerHigh,
+                            child: Text(note),
                           ),
                       ],
                     ),
@@ -257,6 +239,26 @@ class _MealDetailsSheet extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({
+    required this.color,
+    required this.child,
+    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+  });
+
+  final Color color;
+  final EdgeInsetsGeometry padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
+      child: Padding(padding: padding, child: child),
     );
   }
 }

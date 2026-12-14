@@ -11,8 +11,7 @@ void main() {
             DualisSliverContentTransition(
               showLoading: false,
               contentKey: contentKey,
-              loadingBuilder: (_) =>
-                  const SliverToBoxAdapter(child: Text('loading')),
+              loadingKey: const ValueKey<String>('loading'),
               contentBuilder: (_) => SliverToBoxAdapter(child: Text(label)),
             ),
           ],

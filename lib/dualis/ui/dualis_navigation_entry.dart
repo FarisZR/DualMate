@@ -2,15 +2,12 @@ import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/dualis/ui/dualis_page.dart';
 import 'package:dualmate/dualis/ui/viewmodels/study_grades_view_model.dart';
 import 'package:dualmate/dualis/ui/widgets/dualis_help_dialog.dart';
-import 'package:dualmate/schedule/ui/schedule_page.dart';
 import 'package:dualmate/ui/navigation/navigation_entry.dart';
 import 'package:flutter/material.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:property_change_notifier/property_change_notifier.dart';
 
 class DualisNavigationEntry extends NavigationEntry<StudyGradesViewModel> {
-  static const int sectionIndex = 2;
-
   @override
   Widget icon(BuildContext context) => const Icon(Icons.school_outlined);
 
@@ -33,7 +30,7 @@ class DualisNavigationEntry extends NavigationEntry<StudyGradesViewModel> {
 
   @override
   Widget build(BuildContext context) {
-    return const DualisPage(sectionIndex: sectionIndex);
+    return const DualisPage();
   }
 
   @override
@@ -43,6 +40,7 @@ class DualisNavigationEntry extends NavigationEntry<StudyGradesViewModel> {
       PropertyChangeProvider<StudyGradesViewModel, String>(
         value: model,
         child: PropertyChangeConsumer<StudyGradesViewModel, String>(
+          properties: const ['loginState'],
           builder:
               (BuildContext _, StudyGradesViewModel? model, Set<String>? __) {
                 if (model == null) return Container();
@@ -57,7 +55,6 @@ class DualisNavigationEntry extends NavigationEntry<StudyGradesViewModel> {
                     : IconButton(
                         icon: const Icon(Icons.logout_rounded),
                         onPressed: () async {
-                          SchedulePage.resetSharedState();
                           await model.logout();
                         },
                         tooltip: L.of(context).logoutButtonTooltip,

@@ -1,12 +1,10 @@
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
-import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import '../../schedule_test_data.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
-import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/schedule/ui/viewmodels/weekly_schedule_view_model.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/weekly_schedule_page.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_entry_widget.dart';
@@ -21,7 +19,7 @@ void main() {
     tester,
   ) async {
     final provider = _TrackingScheduleProvider(<ScheduleEntry>[]);
-    final sourceProvider = _FakeScheduleSourceProvider();
+    final sourceProvider = FakeScheduleSourceProvider();
     final viewModel = _SpyWeeklyScheduleViewModel(
       provider,
       sourceProvider,
@@ -325,6 +323,14 @@ void main() {
 
       expect(viewModel.currentDateStart, DateTime(2026, 2, 16));
       expect(currentWeekButton, findsOneWidget);
+      final tooltipLabel = L
+          .of(tester.element(currentWeekButton))
+          .scheduleBackToCurrentWeek;
+      expect(find.byTooltip(tooltipLabel), findsOneWidget);
+      expect(
+        find.ancestor(of: currentWeekButton, matching: find.byType(Tooltip)),
+        findsNothing,
+      );
       expect(
         find.descendant(
           of: currentWeekButton,
@@ -447,7 +453,7 @@ WeeklyScheduleViewModel _buildViewModel({
   required List<ScheduleEntry> entries,
 }) {
   final provider = _TrackingScheduleProvider(entries);
-  final sourceProvider = _FakeScheduleSourceProvider();
+  final sourceProvider = FakeScheduleSourceProvider();
   final viewModel = WeeklyScheduleViewModel(
     provider,
     sourceProvider,
@@ -510,45 +516,6 @@ class _TrackingScheduleProvider with StubRenameScheduleProvider {
   @override
   dynamic noSuchMethod(Invocation invocation) {
     throw UnsupportedError('Unexpected ScheduleProvider call: $invocation');
-  }
-}
-
-class _FakeScheduleSourceProvider implements ScheduleSourceProvider {
-  final ScheduleSource _source = _FakeScheduleSource();
-
-  @override
-  ScheduleSource get currentScheduleSource => _source;
-
-  @override
-  bool didSetupCorrectly() => true;
-
-  @override
-  void addDidChangeScheduleSourceCallback(OnDidChangeScheduleSource callback) {}
-
-  @override
-  void removeDidChangeScheduleSourceCallback(
-    OnDidChangeScheduleSource callback,
-  ) {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    throw UnsupportedError(
-      'Unexpected ScheduleSourceProvider call: $invocation',
-    );
-  }
-}
-
-class _FakeScheduleSource implements ScheduleSource {
-  @override
-  bool canQuery() => true;
-
-  @override
-  Future<ScheduleQueryResult> querySchedule(
-    DateTime from,
-    DateTime to, [
-    CancellationToken? cancellationToken,
-  ]) async {
-    return ScheduleQueryResult(Schedule(), const []);
   }
 }
 

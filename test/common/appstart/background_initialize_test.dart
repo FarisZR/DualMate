@@ -1,7 +1,7 @@
 import 'package:dualmate/canteen/business/canteen_provider.dart';
 import 'package:dualmate/common/appstart/background_initialize.dart';
 import 'package:dualmate/common/background/task_callback.dart';
-import 'package:dualmate/common/background/work_scheduler_service.dart';
+import 'package:dualmate/common/background/void_background_work_scheduler.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/ui/notification_api.dart';
 import 'package:dualmate/native/widget/widget_helper.dart';
@@ -16,6 +16,7 @@ import 'package:kiwi/kiwi.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../schedule/schedule_test_data.dart';
+import '../../support/fake_work_scheduler_service.dart';
 
 void main() {
   setUp(() {
@@ -52,7 +53,8 @@ void main() {
         isFalse,
       );
 
-      await BackgroundInitialize().setupBackgroundScheduling();
+      await BackgroundInitialize(VoidBackgroundWorkScheduler.new)
+          .setupBackgroundScheduling();
 
       expect(
         container.isRegistered<TaskCallback>(
@@ -95,9 +97,8 @@ void main() {
       container.registerInstance<TimetableRepository>(TestTimetables());
 
       await expectLater(
-        BackgroundInitialize(
-          schedulerFactory: () => _ThrowingScheduleWorkScheduler(),
-        ).setupBackgroundScheduling(),
+        BackgroundInitialize(_ThrowingScheduleWorkScheduler.new)
+            .setupBackgroundScheduling(),
         throwsA(isA<StateError>()),
       );
 
@@ -123,31 +124,10 @@ void main() {
   );
 }
 
-class _ThrowingScheduleWorkScheduler implements WorkSchedulerService {
-  @override
-  Future<void> cancelTask(String id) async {}
-
-  @override
-  Future<void> executeTask(String id) async {}
-
-  @override
-  bool isSchedulingAvailable() => true;
-
-  @override
-  void registerTask(TaskCallback task) {}
-
+class _ThrowingScheduleWorkScheduler extends FakeWorkSchedulerService {
   @override
   Future<void> scheduleOneShotTaskAt(
     DateTime date,
-    String id,
-    String name,
-  ) async {
-    throw StateError('scheduling failed');
-  }
-
-  @override
-  Future<void> scheduleOneShotTaskIn(
-    Duration delay,
     String id,
     String name,
   ) async {

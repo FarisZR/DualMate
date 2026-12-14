@@ -1,9 +1,11 @@
 import 'package:dualmate/common/util/cancellation_token.dart';
-import 'package:dualmate/dualis/model/exam.dart';
 import 'package:dualmate/dualis/model/module.dart';
+import 'package:dualmate/dualis/model/login_result.dart';
 import 'package:dualmate/dualis/model/semester.dart';
 import 'package:dualmate/dualis/model/study_grades.dart';
 import 'package:dualmate/dualis/service/dualis_scraper.dart';
+
+export 'package:dualmate/dualis/model/login_result.dart';
 
 abstract class DualisService {
   Future<LoginResult> login(
@@ -36,13 +38,6 @@ abstract class DualisService {
   void clearCache();
 }
 
-enum LoginResult {
-  LoggedOut,
-  LoggedIn,
-  WrongCredentials,
-  LoginFailed,
-}
-
 class DualisServiceImpl extends DualisService {
   final DualisScraper _dualisScraper;
 
@@ -53,63 +48,44 @@ class DualisServiceImpl extends DualisService {
     String username,
     String password, [
     CancellationToken? cancellationToken,
-  ]) async {
-    return await _dualisScraper.login(
-      username,
-      password,
-      cancellationToken ?? CancellationToken(),
-    );
+  ]) {
+    return _dualisScraper.login(username, password, cancellationToken);
   }
 
   @override
   Future<StudyGrades> queryStudyGrades([
     CancellationToken? cancellationToken,
-  ]) async {
-    final scraper = captureDualisScraperForOperation(_dualisScraper);
-    return await scraper.loadStudyGrades(
-      cancellationToken ?? CancellationToken(),
-    );
+  ]) {
+    return captureDualisScraperForOperation(_dualisScraper)
+        .loadStudyGrades(cancellationToken);
   }
 
   @override
   Future<List<String>> querySemesterNames([
     CancellationToken? cancellationToken,
   ]) async {
-    final scraper = captureDualisScraperForOperation(_dualisScraper);
-    var semesters = await scraper.loadSemesters(
-      cancellationToken ?? CancellationToken(),
-    );
-
-    var names = <String>[];
-
-    for (var semester in semesters) {
-      names.add(semester.semesterName);
-    }
-
-    return names;
+    final semesters = await captureDualisScraperForOperation(_dualisScraper)
+        .loadSemesters(cancellationToken);
+    return [for (final semester in semesters) semester.semesterName];
   }
 
   @override
   Future<List<Module>> queryAllModules([
     CancellationToken? cancellationToken,
   ]) async {
-    final scraper = captureDualisScraperForOperation(_dualisScraper);
-    var dualisModules = await scraper.loadAllModules(
-      cancellationToken ?? CancellationToken(),
-    );
-
-    var modules = <Module>[];
-    for (var module in dualisModules) {
-      modules.add(Module(
-        <Exam>[],
-        module.id,
-        module.name,
-        module.credits,
-        module.finalGrade,
-        module.state,
-      ));
-    }
-    return modules;
+    final modules = await captureDualisScraperForOperation(_dualisScraper)
+        .loadAllModules(cancellationToken);
+    return [
+      for (final module in modules)
+        Module(
+          [],
+          module.id,
+          module.name,
+          module.credits,
+          module.finalGrade,
+          module.state,
+        ),
+    ];
   }
 
   @override
@@ -118,38 +94,21 @@ class DualisServiceImpl extends DualisService {
     CancellationToken? cancellationToken,
   ]) async {
     final scraper = captureDualisScraperForOperation(_dualisScraper);
-    var semesterModules = await scraper.loadSemesterModules(
+    final semesterModules = await scraper.loadSemesterModules(
       name,
-      cancellationToken ?? CancellationToken(),
+      cancellationToken,
     );
 
-    var modules = <Module>[];
-
-    for (var dualisModule in semesterModules) {
-      var moduleExams = await scraper.loadModuleExams(
-        dualisModule.detailsUrl,
-        cancellationToken ?? CancellationToken(),
-      );
-
-      var module = Module(
-        moduleExams
-            .map(
-              (exam) => Exam(
-                exam.name,
-                exam.grade,
-                ExamState.Failed,
-                exam.semester,
-              ),
-            )
-            .toList(),
-        dualisModule.id,
-        dualisModule.name,
-        dualisModule.credits,
-        dualisModule.finalGrade,
-        dualisModule.state,
-      );
-
-      modules.add(module);
+    final modules = <Module>[];
+    for (final module in semesterModules) {
+      modules.add(Module(
+        await scraper.loadModuleExams(module.detailsUrl, cancellationToken),
+        module.id,
+        module.name,
+        module.credits,
+        module.finalGrade,
+        module.state,
+      ));
     }
 
     return Semester(name, modules);
@@ -158,8 +117,8 @@ class DualisServiceImpl extends DualisService {
   @override
   Future<void> logout([
     CancellationToken? cancellationToken,
-  ]) async {
-    await _dualisScraper.logout(cancellationToken ?? CancellationToken());
+  ]) {
+    return _dualisScraper.logout(cancellationToken);
   }
 
   @override

@@ -1,16 +1,11 @@
 import 'dart:async';
 
-import 'package:dualmate/canteen/business/canteen_provider.dart';
-import 'package:dualmate/canteen/data/canteen_meal_repository.dart';
 import 'package:dualmate/canteen/model/canteen_filter.dart';
 import 'package:dualmate/canteen/model/daily_menu.dart';
 import 'package:dualmate/canteen/model/meal.dart';
-import 'package:dualmate/canteen/service/canteen_scraper.dart';
-import 'package:dualmate/canteen/service/dhbw_app_canteen_source.dart';
 import 'package:dualmate/canteen/ui/canteen_page.dart';
 import 'package:dualmate/canteen/ui/canteen_page_sync_coordinator.dart';
 import 'package:dualmate/canteen/ui/viewmodels/canteen_view_model.dart';
-import 'package:dualmate/common/data/database_access.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
@@ -21,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import '../test_canteen_location_service.dart';
+import 'canteen_ui_test_support.dart';
 
 final _testToday = DateTime(2026, 10, 20);
 
@@ -47,8 +43,8 @@ void main() {
     testWidgets('opens and pages through weekday menus from $anchor', (
       tester,
     ) async {
-      final firstWeek = toStartOfDay(toMonday(first));
-      final nextWeek = toStartOfDay(toMonday(next));
+      final firstWeek = toStartOfWeek(first);
+      final nextWeek = toStartOfWeek(next);
       final provider = _FakeCanteenProvider({
         firstWeek: _buildWeekMenusWithMealDays(firstWeek, {first, next}),
         if (nextWeek != firstWeek)
@@ -79,7 +75,7 @@ void main() {
     'a slow refresh leaves the current meal or filter message in place',
     (tester) async {
       final day = _testToday;
-      final week = toStartOfDay(toMonday(day));
+      final week = toStartOfWeek(day);
       final gate = Completer<void>();
       final provider = _FakeCanteenProvider({
         week: _buildWeekMenusWithSingleDayMeal(week, day),
@@ -137,41 +133,40 @@ void main() {
     },
   );
 
-  testWidgets(
-    'dietary filter chips toggle on and off without an All chip',
-    (tester) async {
-      tester.view.physicalSize = const Size(411, 914);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final model = _createViewModel(_FakeCanteenProvider({}));
-      addTearDown(() async {
-        await tester.pumpWidget(const SizedBox());
-        model.dispose();
-      });
-      await tester.pumpWidget(_wrapWithApp(model));
-      await _pumpFor(tester, const Duration(milliseconds: 900));
-      final chips = find.byType(FilterChip);
-      expect(chips, findsNWidgets(CanteenFilter.values.length - 1));
-      expect(find.widgetWithText(FilterChip, 'All'), findsNothing);
-      await tester.ensureVisible(chips.last);
-      await tester.pumpAndSettle();
-      expect(tester.getRect(chips.last).right, lessThanOrEqualTo(411));
-      await tester.tap(chips.last);
-      await tester.pumpAndSettle();
-      expect(model.filter, CanteenFilter.vegan);
-      await tester.tap(find.widgetWithText(FilterChip, 'Vegetarian'));
-      await tester.pumpAndSettle();
-      expect(model.filter, CanteenFilter.vegetarian);
-      await tester.tap(find.widgetWithText(FilterChip, 'Vegetarian'));
-      await tester.pumpAndSettle();
-      expect(model.filter, CanteenFilter.all);
-    },
-  );
+  testWidgets('dietary filter chips toggle on and off without an All chip', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(411, 914);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final model = _createViewModel(_FakeCanteenProvider({}));
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      model.dispose();
+    });
+    await tester.pumpWidget(_wrapWithApp(model));
+    await _pumpFor(tester, const Duration(milliseconds: 900));
+    final chips = find.byType(FilterChip);
+    expect(chips, findsNWidgets(CanteenFilter.values.length - 1));
+    expect(find.widgetWithText(FilterChip, 'All'), findsNothing);
+    await tester.ensureVisible(chips.last);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(chips.last).right, lessThanOrEqualTo(411));
+    await tester.tap(chips.last);
+    await tester.pumpAndSettle();
+    expect(model.filter, CanteenFilter.vegan);
+    await tester.tap(find.widgetWithText(FilterChip, 'Vegetarian'));
+    await tester.pumpAndSettle();
+    expect(model.filter, CanteenFilter.vegetarian);
+    await tester.tap(find.widgetWithText(FilterChip, 'Vegetarian'));
+    await tester.pumpAndSettle();
+    expect(model.filter, CanteenFilter.all);
+  });
 
   testWidgets('a filter that hides every meal offers to show all meals', (
     tester,
   ) async {
-    final weekStart = toStartOfDay(toMonday(_testToday));
+    final weekStart = toStartOfWeek(_testToday);
     final provider = _FakeCanteenProvider({
       weekStart: _buildWeekMenusWithMealDays(weekStart, {_testToday}),
     });
@@ -204,7 +199,7 @@ void main() {
       'date navigation keeps today selected when an earlier menu arrives ($locale)',
       (tester) async {
         final today = _testToday;
-        final week = toStartOfDay(toMonday(today));
+        final week = toStartOfWeek(today);
         final earlier = addDays(week, -7);
         final menus = {week: _buildWeekMenusWithSingleDayMeal(week, today)};
         final provider = _FakeCanteenProvider(menus);
@@ -258,7 +253,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      final week = toMonday(_testToday);
+      final week = toStartOfWeek(_testToday);
       final earlier = addDays(week, -7);
       final menus = {week: _buildWeekMenusWithSingleDayMeal(week, _testToday)};
       final provider = _FakeCanteenProvider(menus);
@@ -285,7 +280,7 @@ void main() {
 
   testWidgets('quick repeated day taps land on the tapped day', (tester) async {
     final today = _testToday;
-    final week = toStartOfDay(toMonday(today));
+    final week = toStartOfWeek(today);
     final provider = _FakeCanteenProvider({
       week: _buildWeekMenusWithMealDays(week, {
         for (var i = 0; i < 5; i++) addDays(week, i),
@@ -324,7 +319,7 @@ void main() {
 
   testWidgets('limits page count to only days with content', (tester) async {
     final today = _testToday;
-    final weekStart = toStartOfDay(toMonday(today));
+    final weekStart = toStartOfWeek(today);
     final menus = _buildWeekMenusWithSingleDayMeal(weekStart, today);
 
     final provider = _FakeCanteenProvider({weekStart: menus});
@@ -344,7 +339,7 @@ void main() {
     tester,
   ) async {
     final today = _testToday;
-    final weekStart = toStartOfDay(toMonday(today));
+    final weekStart = toStartOfWeek(today);
     final menus = _buildWeekMenusWithSingleDayMeal(weekStart, today);
 
     final provider = _FakeCanteenProvider({weekStart: menus});
@@ -369,7 +364,7 @@ void main() {
     tester,
   ) async {
     final today = _testToday;
-    final weekStart = toStartOfDay(toMonday(today));
+    final weekStart = toStartOfWeek(today);
     final menus = _buildWeekMenusWithSingleDayMeal(weekStart, today);
 
     final provider = _FakeCanteenProvider({weekStart: menus});
@@ -388,7 +383,7 @@ void main() {
     tester,
   ) async {
     final today = _testToday;
-    final weekStart = toStartOfDay(toMonday(today));
+    final weekStart = toStartOfWeek(today);
     final menus = _buildWeekMenusWithSingleDayMeal(weekStart, today);
 
     final provider = _FakeCanteenProvider({weekStart: menus});
@@ -412,7 +407,7 @@ void main() {
 
   testWidgets('preloads next week before the first swipe', (tester) async {
     final today = _testToday;
-    final weekStart = toStartOfDay(toMonday(today));
+    final weekStart = toStartOfWeek(today);
     final nextWeekStart = addDays(weekStart, 7);
     final menusByWeek = <DateTime, List<DailyMenu>>{
       weekStart: _buildWeekMenusWithSingleDayMeal(weekStart, today),
@@ -442,7 +437,7 @@ void main() {
     tester,
   ) async {
     final today = _testToday;
-    final weekStart = toStartOfDay(toMonday(today));
+    final weekStart = toStartOfWeek(today);
     final cacheGate = Completer<void>();
     final provider = _FakeCanteenProvider({
       weekStart: _buildWeekMenusWithSingleDayMeal(weekStart, today),
@@ -509,7 +504,7 @@ void main() {
   ) async {
     final today = _testToday;
     final tomorrow = addDays(today, 1);
-    final weekStart = toStartOfDay(toMonday(today));
+    final weekStart = toStartOfWeek(today);
     final provider = _FakeCanteenProvider({
       weekStart: _buildWeekMenusWithMealDays(weekStart, {today, tomorrow}),
     });
@@ -531,52 +526,53 @@ void main() {
     expect(_hasVisibleText(tester, _mealNameFor(today), pageRect), isFalse);
   });
 
-  test('defers page sync while pager is transitioning or scrolling', () {
-    expect(
-      shouldDeferCanteenPageSync(
-        hasClients: false,
-        attachedPositions: 0,
-        isScrolling: false,
-        hasPendingPageDelta: false,
-      ),
-      isTrue,
+  testWidgets('defers page sync until the pager settles, then retries', (
+    tester,
+  ) async {
+    final controller = PageController();
+    final page = ValueNotifier<int>(0);
+    var retries = 0;
+    final coordinator = CanteenPageSyncCoordinator(
+      pageController: controller,
+      pageNotifier: page,
+      isMounted: () => true,
+      onRetryPendingSync: () => retries++,
     );
-    expect(
-      shouldDeferCanteenPageSync(
-        hasClients: true,
-        attachedPositions: 2,
-        isScrolling: false,
-        hasPendingPageDelta: false,
+    addTearDown(() {
+      coordinator.dispose();
+      controller.dispose();
+      page.dispose();
+    });
+
+    expect(coordinator.shouldDeferSync(), isTrue);
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: PageView(
+          controller: controller,
+          children: const [SizedBox(), SizedBox(), SizedBox()],
+        ),
       ),
-      isTrue,
     );
-    expect(
-      shouldDeferCanteenPageSync(
-        hasClients: true,
-        attachedPositions: 1,
-        isScrolling: true,
-        hasPendingPageDelta: false,
-      ),
-      isTrue,
-    );
-    expect(
-      shouldDeferCanteenPageSync(
-        hasClients: true,
-        attachedPositions: 1,
-        isScrolling: false,
-        hasPendingPageDelta: true,
-      ),
-      isTrue,
-    );
-    expect(
-      shouldDeferCanteenPageSync(
-        hasClients: true,
-        attachedPositions: 1,
-        isScrolling: false,
-        hasPendingPageDelta: false,
-      ),
-      isFalse,
-    );
+    expect(coordinator.shouldDeferSync(), isFalse);
+
+    final gesture = await tester.startGesture(const Offset(400, 300));
+    await gesture.moveBy(const Offset(-200, 0));
+    await tester.pump();
+    expect(coordinator.shouldDeferSync(), isTrue);
+    coordinator.markPending();
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    page.value = controller.page!.round();
+    expect(retries, greaterThan(0));
+
+    retries = 0;
+    coordinator.clearPending();
+    expect(coordinator.shouldDeferSync(), isFalse);
+    await tester.pump(kCanteenDeferredPageSyncRetryDelay);
+    expect(retries, 0);
   });
 
   test('treats an uncommitted page move as pending', () {
@@ -643,27 +639,6 @@ void main() {
       canteenDayViewKey(DateTime(2026, 2, 9, 15, 30)),
     );
   });
-
-  test(
-    'keeps the page-content mode key stable from loading through paging',
-    () {
-      final monday = DateTime(2026, 2, 9);
-      final tuesday = monday.add(const Duration(days: 1));
-
-      expect(
-        canteenPageContentModeKey(const <DateTime>[]),
-        'canteen_page_content',
-      );
-      expect(
-        canteenPageContentModeKey(<DateTime>[monday]),
-        'canteen_page_content',
-      );
-      expect(
-        canteenPageContentModeKey(<DateTime>[monday, tuesday]),
-        'canteen_page_content',
-      );
-    },
-  );
 
   test('finds a canteen day index from its stable key', () {
     final monday = DateTime(2026, 2, 9);
@@ -760,9 +735,8 @@ String _mealNameFor(DateTime day) {
   return 'Meal_${day.year}_${day.month}_${day.day}';
 }
 
-class _FakeCanteenProvider extends CanteenProvider {
+class _FakeCanteenProvider extends TestCanteenProvider {
   final Map<DateTime, List<DailyMenu>> _menusByWeek;
-  final List<CanteenMenuUpdatedCallback> _callbacks = [];
   final bool cacheOnlyKnownWeeks;
   final Completer<void>? cacheGate;
   final Completer<void>? networkGate;
@@ -773,36 +747,16 @@ class _FakeCanteenProvider extends CanteenProvider {
     this.cacheOnlyKnownWeeks = false,
     this.cacheGate,
     this.networkGate,
-  }) : super(
-         CanteenMealRepository(_FakeDatabaseAccess()),
-         TestCanteenLocationService(),
-         CanteenScraper(),
-         DhbwAppCanteenSource(),
-       );
-
-  @override
-  void addMenuUpdatedCallback(CanteenMenuUpdatedCallback callback) {
-    _callbacks.add(callback);
-  }
-
-  @override
-  void removeMenuUpdatedCallback(CanteenMenuUpdatedCallback callback) {
-    _callbacks.remove(callback);
-  }
+  });
 
   @override
   Future<List<DailyMenu>> getCachedWeek(DateTime date) async {
     await cacheGate?.future;
-    final weekStart = toStartOfDay(toMonday(date));
+    final weekStart = toStartOfWeek(date);
     if (cacheOnlyKnownWeeks && !_cachedWeeks.contains(weekStart)) {
-      return _emptyWeek(weekStart);
+      return emptyCanteenWeek(weekStart);
     }
     return _menusForWeek(date);
-  }
-
-  @override
-  Future<DateTime?> lastUpdatedForWeek(DateTime date) async {
-    return null;
   }
 
   @override
@@ -810,16 +764,11 @@ class _FakeCanteenProvider extends CanteenProvider {
     DateTime date, [
     CancellationToken? cancellationToken,
   ]) async {
-    final weekStart = toStartOfDay(toMonday(date));
+    final weekStart = toStartOfWeek(date);
     await networkGate?.future;
-    final weekEnd = addDays(weekStart, 5);
     final menus = _menusForWeek(date);
     _cachedWeeks.add(weekStart);
-
-    for (final callback in _callbacks) {
-      await callback(menus, weekStart, weekEnd);
-    }
-
+    await notifyMenuUpdated(menus, weekStart);
     return menus;
   }
 
@@ -834,49 +783,7 @@ class _FakeCanteenProvider extends CanteenProvider {
   }
 
   List<DailyMenu> _menusForWeek(DateTime date) {
-    final weekStart = toStartOfDay(toMonday(date));
-    return _menusByWeek[weekStart] ?? _emptyWeek(weekStart);
-  }
-
-  List<DailyMenu> _emptyWeek(DateTime weekStart) {
-    return List.generate(5, (index) {
-      final date = addDays(weekStart, index);
-      return DailyMenu(date: date, meals: <Meal>[]);
-    });
-  }
-}
-
-class _FakeDatabaseAccess extends DatabaseAccess {
-  @override
-  Future<List<Map<String, dynamic>>> queryRows(
-    String table, {
-    bool? distinct,
-    List<String>? columns,
-    String? where,
-    List<dynamic>? whereArgs,
-    String? groupBy,
-    String? having,
-    String? orderBy,
-    int? limit,
-    int? offset,
-  }) async {
-    return <Map<String, dynamic>>[];
-  }
-
-  @override
-  Future<List<Map<String, dynamic>>> rawQuery(
-    String sql,
-    List<dynamic> parameters,
-  ) async {
-    return <Map<String, dynamic>>[];
-  }
-
-  @override
-  Future<int> deleteWhere(
-    String table, {
-    String? where,
-    List<dynamic>? whereArgs,
-  }) async {
-    return 0;
+    final weekStart = toStartOfWeek(date);
+    return _menusByWeek[weekStart] ?? emptyCanteenWeek(weekStart);
   }
 }

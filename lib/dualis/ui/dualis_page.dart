@@ -4,6 +4,7 @@ import 'package:dualmate/dualis/ui/exam_results_page/exam_results_page.dart';
 import 'package:dualmate/dualis/ui/login/dualis_login_page.dart';
 import 'package:dualmate/dualis/ui/study_overview/study_overview_page.dart';
 import 'package:dualmate/dualis/ui/viewmodels/study_grades_view_model.dart';
+import 'package:dualmate/ui/navigation/section_visibility.dart';
 import 'package:dualmate/ui/pager_widget.dart';
 import 'package:dualmate/common/ui/motion.dart';
 import 'package:flutter/material.dart';
@@ -11,16 +12,14 @@ import 'package:property_change_notifier/property_change_notifier.dart';
 import 'package:provider/provider.dart';
 
 class DualisPage extends StatefulWidget {
-  final int sectionIndex;
-
-  const DualisPage({super.key, required this.sectionIndex});
+  const DualisPage({super.key});
 
   @override
   State<DualisPage> createState() => _DualisPageState();
 }
 
 class _DualisPageState extends State<DualisPage> with WidgetsBindingObserver {
-  ValueNotifier<int>? _currentEntryIndex;
+  bool _visible = false;
 
   @override
   void initState() {
@@ -31,25 +30,18 @@ class _DualisPageState extends State<DualisPage> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final notifier = Provider.of<ValueNotifier<int>>(context, listen: false);
-    if (!identical(_currentEntryIndex, notifier)) {
-      _currentEntryIndex?.removeListener(_handleSectionChanged);
-      _currentEntryIndex = notifier;
-      _currentEntryIndex?.addListener(_handleSectionChanged);
+    final visible = SectionVisibility.of(context);
+    if (visible == _visible) return;
+    _visible = visible;
+    // Dependencies change during build; notify the view model afterwards.
+    if (visible) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _activateIfVisible());
     }
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-      _handleSectionChanged();
-    });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _currentEntryIndex?.removeListener(_handleSectionChanged);
     super.dispose();
   }
 
@@ -59,13 +51,11 @@ class _DualisPageState extends State<DualisPage> with WidgetsBindingObserver {
       return;
     }
 
-    _handleSectionChanged();
+    _activateIfVisible();
   }
 
-  void _handleSectionChanged() {
-    if (!mounted || _currentEntryIndex?.value != widget.sectionIndex) {
-      return;
-    }
+  void _activateIfVisible() {
+    if (!mounted || !_visible) return;
 
     final viewModel = Provider.of<StudyGradesViewModel>(context, listen: false);
     viewModel.onPageVisible();
@@ -106,8 +96,9 @@ class _DualisPageState extends State<DualisPage> with WidgetsBindingObserver {
                 ],
               ),
             LoginState.Initializing || LoginState.RestoringSession =>
-              const _DualisSessionLoadingPage(
+              const Center(
                 key: ValueKey<String>('dualis_restoring_page'),
+                child: ExpressiveLoadingIndicator(),
               ),
             _ => const DualisLoginPage(
                 key: ValueKey<String>('dualis_login_page'),
@@ -121,14 +112,5 @@ class _DualisPageState extends State<DualisPage> with WidgetsBindingObserver {
         },
       ),
     );
-  }
-}
-
-class _DualisSessionLoadingPage extends StatelessWidget {
-  const _DualisSessionLoadingPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(child: ExpressiveLoadingIndicator());
   }
 }

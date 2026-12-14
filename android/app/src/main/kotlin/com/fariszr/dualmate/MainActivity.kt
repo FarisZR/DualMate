@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
-import androidx.annotation.NonNull
 import androidx.core.view.WindowCompat
 import com.fariszr.dualmate.widget.WidgetNavigationExtras
 import io.flutter.embedding.android.FlutterActivity
@@ -27,7 +26,7 @@ class MainActivity : FlutterActivity() {
         WindowCompat.enableEdgeToEdge(window)
     }
 
-    override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         GeneratedPluginRegistrant.registerWith(flutterEngine)
 
         MethodChannel(
@@ -85,13 +84,13 @@ class MainActivity : FlutterActivity() {
         queueRoute(routeFromIntent(intent), payloadFromIntent(intent))
     }
 
-    override fun onNewIntent(intent: android.content.Intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         this.intent = intent
         queueRoute(routeFromIntent(intent), payloadFromIntent(intent))
     }
 
-    private fun routeFromIntent(intent: android.content.Intent?): String? {
+    private fun routeFromIntent(intent: Intent?): String? {
         return when (intent?.action) {
             "com.fariszr.dualmate.OPEN_SCHEDULE" -> "schedule"
             "com.fariszr.dualmate.OPEN_CANTEEN" -> "canteen"
@@ -99,57 +98,23 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun payloadFromIntent(intent: android.content.Intent?): Map<String, Any?>? {
+    private fun payloadFromIntent(intent: Intent?): Map<String, Any?>? {
         val extras = intent?.extras ?: return null
         val payload = HashMap<String, Any?>()
 
-        if (extras.containsKey(WidgetNavigationExtras.scheduleEntryId)) {
-            payload[WidgetNavigationExtras.scheduleEntryId] =
-                extras.getInt(WidgetNavigationExtras.scheduleEntryId)
+        for (key in INT_EXTRA_KEYS) {
+            if (extras.containsKey(key)) payload[key] = extras.getInt(key)
         }
-        if (extras.containsKey(WidgetNavigationExtras.scheduleEntryStart)) {
-            payload[WidgetNavigationExtras.scheduleEntryStart] =
-                extras.getLong(WidgetNavigationExtras.scheduleEntryStart)
+        for (key in LONG_EXTRA_KEYS) {
+            if (extras.containsKey(key)) payload[key] = extras.getLong(key)
         }
-        if (extras.containsKey(WidgetNavigationExtras.scheduleEntryEnd)) {
-            payload[WidgetNavigationExtras.scheduleEntryEnd] =
-                extras.getLong(WidgetNavigationExtras.scheduleEntryEnd)
-        }
-        if (extras.containsKey(WidgetNavigationExtras.scheduleEntryTitle)) {
-            payload[WidgetNavigationExtras.scheduleEntryTitle] =
-                extras.getString(WidgetNavigationExtras.scheduleEntryTitle)
-        }
-        if (extras.containsKey(WidgetNavigationExtras.scheduleEntryDetails)) {
-            payload[WidgetNavigationExtras.scheduleEntryDetails] =
-                extras.getString(WidgetNavigationExtras.scheduleEntryDetails)
-        }
-        if (extras.containsKey(WidgetNavigationExtras.scheduleEntryProfessor)) {
-            payload[WidgetNavigationExtras.scheduleEntryProfessor] =
-                extras.getString(WidgetNavigationExtras.scheduleEntryProfessor)
-        }
-        if (extras.containsKey(WidgetNavigationExtras.scheduleEntryRoom)) {
-            payload[WidgetNavigationExtras.scheduleEntryRoom] =
-                extras.getString(WidgetNavigationExtras.scheduleEntryRoom)
-        }
-        if (extras.containsKey(WidgetNavigationExtras.scheduleEntryType)) {
-            payload[WidgetNavigationExtras.scheduleEntryType] =
-                extras.getInt(WidgetNavigationExtras.scheduleEntryType)
-        }
-        if (extras.containsKey(WidgetNavigationExtras.scheduleDayStart)) {
-            payload[WidgetNavigationExtras.scheduleDayStart] =
-                extras.getLong(WidgetNavigationExtras.scheduleDayStart)
-        }
-        if (extras.containsKey(WidgetNavigationExtras.canteenDayStart)) {
-            payload[WidgetNavigationExtras.canteenDayStart] =
-                extras.getLong(WidgetNavigationExtras.canteenDayStart)
+        for (key in STRING_EXTRA_KEYS) {
+            if (extras.containsKey(key)) payload[key] = extras.getString(key)
         }
 
-        if (payload.isEmpty()) {
-            return null
-        }
+        if (payload.isEmpty()) return null
 
         Log.d("MainActivity", "Widget payload keys: ${payload.keys}")
-
         return payload
     }
 
@@ -158,9 +123,10 @@ class MainActivity : FlutterActivity() {
         pendingRoute = route
         pendingPayload = payload
         if (payload != null) {
-            val arguments = HashMap<String, Any?>()
-            arguments["route"] = route
-            arguments["payload"] = payload
+            val arguments = hashMapOf<String, Any?>(
+                "route" to route,
+                "payload" to payload
+            )
             navigationChannel?.invokeMethod("openRoute", arguments)
         } else {
             navigationChannel?.invokeMethod("openRoute", route)
@@ -169,9 +135,7 @@ class MainActivity : FlutterActivity() {
 
     private fun openNotificationSettings(channelId: String?): Boolean {
         return try {
-            val settingsIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                !channelId.isNullOrBlank()
-            ) {
+            val settingsIntent = if (!channelId.isNullOrBlank()) {
                 Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
                     putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                     putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
@@ -223,5 +187,24 @@ class MainActivity : FlutterActivity() {
             Log.w("MainActivity", "Could not open settings intent", error)
             false
         }
+    }
+
+    private companion object {
+        val INT_EXTRA_KEYS = arrayOf(
+            WidgetNavigationExtras.scheduleEntryId,
+            WidgetNavigationExtras.scheduleEntryType,
+        )
+        val LONG_EXTRA_KEYS = arrayOf(
+            WidgetNavigationExtras.scheduleEntryStart,
+            WidgetNavigationExtras.scheduleEntryEnd,
+            WidgetNavigationExtras.scheduleDayStart,
+            WidgetNavigationExtras.canteenDayStart,
+        )
+        val STRING_EXTRA_KEYS = arrayOf(
+            WidgetNavigationExtras.scheduleEntryTitle,
+            WidgetNavigationExtras.scheduleEntryDetails,
+            WidgetNavigationExtras.scheduleEntryProfessor,
+            WidgetNavigationExtras.scheduleEntryRoom,
+        )
     }
 }

@@ -14,7 +14,7 @@ import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/ui/motion.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
-import 'package:dualmate/ui/main_page.dart';
+import 'package:dualmate/ui/navigation/main_bar_scope.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -29,10 +29,6 @@ ValueKey<String> canteenDayViewKey(DateTime date) {
   return ValueKey<String>(
     'canteen_day_${toStartOfDay(date).toIso8601String()}',
   );
-}
-
-String canteenPageContentModeKey(List<DateTime> visibleDays) {
-  return 'canteen_page_content';
 }
 
 int? findCanteenDayIndexByKey(Key key, List<DateTime> visibleDays) {
@@ -53,10 +49,7 @@ class _CanteenHeader extends StatelessWidget {
   final DateFormat monthFormat;
   final ValueListenable<DateTime> selectedDate;
 
-  const _CanteenHeader({
-    required this.monthFormat,
-    required this.selectedDate,
-  });
+  const _CanteenHeader({required this.monthFormat, required this.selectedDate});
 
   @override
   Widget build(BuildContext context) {
@@ -81,9 +74,9 @@ class _CanteenHeader extends StatelessWidget {
             message: L.of(context).settingsSetupCanteenLocation,
             child: InkWell(
               borderRadius: BorderRadius.circular(8),
-              onTap: () => SelectCanteenLocationDialog(
-                model.locationService,
-              ).show(context),
+              onTap: () =>
+                  SelectCanteenLocationDialog(model.locationService)
+                      .show(context),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -127,10 +120,7 @@ class _CanteenDayStrip extends StatefulWidget {
   final ValueListenable<DateTime> selectedDate;
   final void Function(DateTime, List<DateTime>, {bool animate}) onSelect;
 
-  const _CanteenDayStrip({
-    required this.selectedDate,
-    required this.onSelect,
-  });
+  const _CanteenDayStrip({required this.selectedDate, required this.onSelect});
 
   @override
   State<_CanteenDayStrip> createState() => _CanteenDayStripState();
@@ -153,8 +143,9 @@ class _CanteenDayStripState extends State<_CanteenDayStrip> {
     if (!mounted || index < 0 || !_scrollController.hasClients) return;
     final pos = _scrollController.position;
     if (pos.maxScrollExtent <= 0) return;
-    final target = (index * (width + _gap) + 16 - (pos.viewportDimension - width) / 2)
-        .clamp(0.0, pos.maxScrollExtent);
+    final target =
+        (index * (width + _gap) + 16 - (pos.viewportDimension - width) / 2)
+            .clamp(0.0, pos.maxScrollExtent);
     if ((pos.pixels - target).abs() < 4) return;
     if (animate && !MediaQuery.disableAnimationsOf(context)) {
       _scrollController.animateTo(
@@ -185,15 +176,24 @@ class _CanteenDayStripState extends State<_CanteenDayStrip> {
           _lastTarget = null;
           return const SizedBox.shrink();
         }
-        final scale = math.max(1.0, MediaQuery.textScalerOf(context).scale(14) / 14);
+        final scale = math.max(
+          1.0,
+          MediaQuery.textScalerOf(context).scale(14) / 14,
+        );
         final width = 56 * scale;
         return ValueListenableBuilder<DateTime>(
           valueListenable: widget.selectedDate,
           builder: (context, selected, _) {
             final index = days.indexOf(selected);
-            final target = (selected, index, width, MediaQuery.sizeOf(context).width);
+            final target = (
+              selected,
+              index,
+              width,
+              MediaQuery.sizeOf(context).width,
+            );
             if (_lastTarget != target) {
-              final animate = _lastTarget != null && _lastTarget!.$1 != selected;
+              final animate =
+                  _lastTarget != null && _lastTarget!.$1 != selected;
               _lastTarget = target;
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 _centerDay(index, width, animate: animate);
@@ -205,7 +205,10 @@ class _CanteenDayStripState extends State<_CanteenDayStrip> {
                 key: const ValueKey<String>('canteen_day_strip'),
                 controller: _scrollController,
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 3,
+                ),
                 itemCount: days.length,
                 separatorBuilder: (_, _) => const SizedBox(width: _gap),
                 itemBuilder: (context, index) {
@@ -219,7 +222,8 @@ class _CanteenDayStripState extends State<_CanteenDayStrip> {
                   return Semantics(
                     button: true,
                     selected: isSelected,
-                    label: MaterialLocalizations.of(context).formatFullDate(day),
+                    label: MaterialLocalizations.of(context)
+                        .formatFullDate(day),
                     child: AnimatedContainer(
                       duration: contentTransitionDuration(context),
                       curve: Curves.easeOutCubic,
@@ -379,7 +383,7 @@ class _CanteenPageState extends State<CanteenPage> {
       pageController: pageController,
       pageNotifier: pageNotifier,
       isMounted: () => mounted,
-      onRetryPendingSync: _retryPendingPageSync,
+      onRetryPendingSync: _syncPageForVisibleDays,
     );
     WidgetNavigationPayloadStore.instance.addListener(_handleWidgetPayload);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -436,7 +440,7 @@ class _CanteenPageState extends State<CanteenPage> {
               builder: (context, model, _) {
                 if (model == null) return const SizedBox();
                 final visibleDays = model.visibleContentDays;
-                _scheduleVisibleDaysSync(model);
+                _scheduleVisibleDaysSync();
                 if (WidgetNavigationPayloadStore.instance
                             .peekCanteenPayload() !=
                         null &&
@@ -461,7 +465,9 @@ class _CanteenPageState extends State<CanteenPage> {
                         switchOutCurve: Curves.easeInCubic,
                         child: loading
                             ? const Center(
-                                key: ValueKey<String>('canteen_state_loading_shell'),
+                                key: ValueKey<String>(
+                                  'canteen_state_loading_shell',
+                                ),
                                 child: ExpressiveLoadingIndicator(),
                               )
                             : null,
@@ -555,10 +561,12 @@ class _CanteenPageState extends State<CanteenPage> {
       return;
     }
 
-    final targetWeekVisibleDays = _contentDaysForWeek(targetWeekStart);
     final currentVisibleDays = visibleDays ?? viewModel.visibleContentDays;
     final targetDay =
-        _nearestDay(targetDate, targetWeekVisibleDays) ??
+        viewModel.nearestVisibleContentDay(
+          targetDate,
+          precomputedDays: viewModel.contentDaysForWeek(targetWeekStart),
+        ) ??
         viewModel.nearestVisibleContentDay(
           targetDate,
           precomputedDays: currentVisibleDays,
@@ -574,11 +582,8 @@ class _CanteenPageState extends State<CanteenPage> {
     _isApplyingWidgetPayload = false;
   }
 
-  void _syncPageForVisibleDays(
-    CanteenViewModel model,
-    List<DateTime> visibleDays, {
-    bool allowRangeRetry = true,
-  }) {
+  void _syncPageForVisibleDays({bool allowRangeRetry = true}) {
+    final visibleDays = viewModel.visibleContentDays;
     if (visibleDays.isEmpty) return;
 
     final currentPage =
@@ -591,7 +596,7 @@ class _CanteenPageState extends State<CanteenPage> {
       selectedDate: _selectedDate,
       currentPage: currentPage,
     );
-    final syncedDate = model.nearestVisibleContentDay(
+    final syncedDate = viewModel.nearestVisibleContentDay(
       currentTarget,
       precomputedDays: visibleDays,
     );
@@ -621,18 +626,13 @@ class _CanteenPageState extends State<CanteenPage> {
     pageNotifier.value = targetIndex;
   }
 
-  void _retryPendingPageSync() {
-    final model = Provider.of<CanteenViewModel>(context, listen: false);
-    _syncPageForVisibleDays(model, model.visibleContentDays);
-  }
-
-  void _scheduleVisibleDaysSync(CanteenViewModel model) {
+  void _scheduleVisibleDaysSync() {
     if (_visibleDaysSyncScheduled) return;
     _visibleDaysSyncScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _visibleDaysSyncScheduled = false;
       if (!mounted) return;
-      _syncPageForVisibleDays(model, model.visibleContentDays);
+      _syncPageForVisibleDays();
     });
   }
 
@@ -654,12 +654,7 @@ class _CanteenPageState extends State<CanteenPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _pageSyncRetryScheduled = false;
       if (!mounted) return;
-      final model = Provider.of<CanteenViewModel>(context, listen: false);
-      _syncPageForVisibleDays(
-        model,
-        model.visibleContentDays,
-        allowRangeRetry: false,
-      );
+      _syncPageForVisibleDays(allowRangeRetry: false);
     });
   }
 
@@ -695,27 +690,6 @@ class _CanteenPageState extends State<CanteenPage> {
       _selectedDateNotifier.value = normalizedDate;
     }
   }
-
-  List<DateTime> _contentDaysForWeek(DateTime weekStart) {
-    return viewModel.contentDaysForWeek(weekStart);
-  }
-
-  DateTime? _nearestDay(DateTime targetDate, List<DateTime> days) {
-    if (days.isEmpty) return null;
-    final normalizedTarget = toStartOfDay(targetDate);
-    var nearest = days.first;
-    var minDistance = nearest.difference(normalizedTarget).inDays.abs();
-
-    for (final day in days.skip(1)) {
-      final distance = day.difference(normalizedTarget).inDays.abs();
-      if (distance < minDistance) {
-        nearest = day;
-        minDistance = distance;
-      }
-    }
-
-    return nearest;
-  }
 }
 
 class _CanteenDayView extends StatelessWidget {
@@ -742,10 +716,7 @@ class _CanteenDayContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
-      onRefresh: () => context.read<CanteenViewModel>().loadWeek(
-        toStartOfDay(toMonday(date)),
-        forceRefresh: true,
-      ),
+      onRefresh: () => _refresh(context),
       child: ListView.builder(
         key: PageStorageKey<String>('canteen_${date.toIso8601String()}'),
         padding: selection.meals.isNotEmpty
@@ -765,6 +736,10 @@ class _CanteenDayContent extends StatelessWidget {
       ),
     );
   }
+
+  Future<void> _refresh(BuildContext context) => context
+      .read<CanteenViewModel>()
+      .loadWeek(toStartOfWeek(date), forceRefresh: true);
 
   int _itemCount(CanteenDayContentState selection) {
     if (selection.isLoading) return 0;
@@ -860,10 +835,7 @@ class _CanteenDayContent extends StatelessWidget {
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.refresh_rounded),
                 label: Text(l.timetableRetry),
-                onPressed: () => context.read<CanteenViewModel>().loadWeek(
-                  toStartOfDay(toMonday(date)),
-                  forceRefresh: true,
-                ),
+                onPressed: () => _refresh(context),
               ),
             ],
             const SizedBox(height: 24),

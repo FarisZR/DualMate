@@ -1,5 +1,6 @@
+import 'dart:io';
+
 import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/util/platform_util.dart';
 import 'package:dualmate/native/widget/widget_helper.dart';
 import 'package:flutter/material.dart';
 
@@ -8,7 +9,7 @@ class ExactAlarmPermissionDialog {
   final WidgetHelper _widgetHelper = WidgetHelper();
 
   Future<bool> showAndCheckDeferral(BuildContext context) async {
-    if (!PlatformUtil.isAndroid()) return false;
+    if (!Platform.isAndroid) return false;
     final canSchedule = await _widgetHelper.canScheduleExactAlarms();
     if (canSchedule || !context.mounted) return false;
 

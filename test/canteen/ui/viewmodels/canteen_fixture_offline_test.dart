@@ -1,18 +1,13 @@
-import 'package:dualmate/canteen/business/canteen_provider.dart';
-import 'package:dualmate/canteen/data/canteen_meal_repository.dart';
 import 'package:dualmate/canteen/model/canteen_location.dart';
 import 'package:dualmate/canteen/model/daily_menu.dart';
-import 'package:dualmate/canteen/model/meal.dart';
-import 'package:dualmate/canteen/service/canteen_scraper.dart';
-import 'package:dualmate/canteen/service/dhbw_app_canteen_source.dart';
 import 'package:dualmate/canteen/ui/viewmodels/canteen_view_model.dart';
 import 'package:dualmate/common/appstart/performance_fixture_mode.dart';
-import 'package:dualmate/common/data/database_access.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../test_canteen_location_service.dart';
+import '../canteen_ui_test_support.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -70,31 +65,23 @@ void main() {
   );
 }
 
-class _NetworkTrackingCanteenProvider extends CanteenProvider {
+class _NetworkTrackingCanteenProvider extends TestCanteenProvider {
   final List<DateTime> cachedWeekRequests = [];
   final List<DateTime> refreshWeekRequests = [];
   final List<DateTime> refreshWeekIfStaleRequests = [];
   final Set<DateTime> _cachedWeeks = {};
 
-  _NetworkTrackingCanteenProvider()
-    : super(
-        CanteenMealRepository(_EmptyDatabaseAccess()),
-        TestCanteenLocationService(),
-        CanteenScraper(),
-        DhbwAppCanteenSource(),
-      );
-
   @override
   Future<List<DailyMenu>> getCachedWeek(DateTime date) async {
-    final weekStart = toStartOfDay(toMonday(date));
+    final weekStart = toStartOfWeek(date);
     cachedWeekRequests.add(weekStart);
     if (_cachedWeeks.isEmpty) {
       _cachedWeeks.add(weekStart);
     }
     if (!_cachedWeeks.contains(weekStart)) {
-      return _emptyWeek(weekStart);
+      return emptyCanteenWeek(weekStart);
     }
-    return _menusForWeek(weekStart);
+    return mondayMealCanteenWeek(weekStart);
   }
 
   @override
@@ -102,8 +89,8 @@ class _NetworkTrackingCanteenProvider extends CanteenProvider {
     DateTime date, [
     CancellationToken? cancellationToken,
   ]) async {
-    refreshWeekRequests.add(toStartOfDay(toMonday(date)));
-    return _menusForWeek(toStartOfDay(toMonday(date)));
+    refreshWeekRequests.add(toStartOfWeek(date));
+    return mondayMealCanteenWeek(toStartOfWeek(date));
   }
 
   @override
@@ -113,73 +100,13 @@ class _NetworkTrackingCanteenProvider extends CanteenProvider {
     CancellationToken? cancellationToken,
     bool prefetchNextWeek = true,
   }) async {
-    refreshWeekIfStaleRequests.add(toStartOfDay(toMonday(date)));
+    refreshWeekIfStaleRequests.add(toStartOfWeek(date));
     return refreshWeek(date, cancellationToken);
   }
-
-  @override
-  Future<DateTime?> lastUpdatedForWeek(DateTime date) async => null;
 
   void clearRequests() {
     cachedWeekRequests.clear();
     refreshWeekRequests.clear();
     refreshWeekIfStaleRequests.clear();
   }
-
-  List<DailyMenu> _menusForWeek(DateTime weekStart) {
-    return List.generate(5, (index) {
-      final day = toStartOfDay(weekStart.add(Duration(days: index)));
-      return DailyMenu(
-        date: day,
-        meals: index == 0
-            ? <Meal>[
-                Meal(
-                  date: day,
-                  name: 'Meal_${day.day}',
-                  category: 'Wahlessen 1',
-                  price: 3.5,
-                  notes: const <String>[],
-                  mealTypes: const [],
-                ),
-              ]
-            : const <Meal>[],
-      );
-    });
-  }
-
-  List<DailyMenu> _emptyWeek(DateTime weekStart) {
-    return List.generate(5, (index) {
-      final day = toStartOfDay(weekStart.add(Duration(days: index)));
-      return DailyMenu(date: day, meals: const <Meal>[]);
-    });
-  }
-}
-
-class _EmptyDatabaseAccess extends DatabaseAccess {
-  @override
-  Future<List<Map<String, dynamic>>> queryRows(
-    String table, {
-    bool? distinct,
-    List<String>? columns,
-    String? where,
-    List<dynamic>? whereArgs,
-    String? groupBy,
-    String? having,
-    String? orderBy,
-    int? limit,
-    int? offset,
-  }) async => <Map<String, dynamic>>[];
-
-  @override
-  Future<List<Map<String, dynamic>>> rawQuery(
-    String sql,
-    List<dynamic> parameters,
-  ) async => <Map<String, dynamic>>[];
-
-  @override
-  Future<int> deleteWhere(
-    String table, {
-    String? where,
-    List<dynamic>? whereArgs,
-  }) async => 0;
 }

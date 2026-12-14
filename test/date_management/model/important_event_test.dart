@@ -12,7 +12,6 @@ void main() {
     );
 
     expect(event.isSingleDay, true);
-    expect(event.durationDays, 1);
   });
 
   test('ImportantEvent supports multi day ranges', () {
@@ -24,7 +23,6 @@ void main() {
     );
 
     expect(event.isSingleDay, false);
-    expect(event.durationDays, 5);
   });
 
   test('ImportantEvent equality uses content', () {
@@ -64,24 +62,5 @@ void main() {
 
     expect(first, isNot(swapped));
     expect(first.hashCode, isNot(swapped.hashCode));
-  });
-
-  test('ImportantEvent serializes all schedule detail fields', () {
-    var event = ImportantEvent(
-      title: 'Klausur',
-      start: DateTime(2026, 7, 31, 8),
-      end: DateTime(2026, 7, 31, 10),
-      professor: 'Prof. Mueller, Prof. Fischer',
-      details: 'Bring a calculator',
-      room: 'A 101',
-      type: ScheduleEntryType.Exam,
-    );
-
-    var restored = ImportantEvent.fromJson(event.toJson());
-
-    expect(restored, event);
-    expect(restored.professor, 'Prof. Mueller, Prof. Fischer');
-    expect(restored.details, 'Bring a calculator');
-    expect(restored.room, 'A 101');
   });
 }

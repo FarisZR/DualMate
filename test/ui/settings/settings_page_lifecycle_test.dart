@@ -22,6 +22,7 @@ import 'package:property_change_notifier/property_change_notifier.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import '../../canteen/test_canteen_location_service.dart';
+import '../../support/fake_work_scheduler_service.dart';
 
 void main() {
   setUp(() {
@@ -32,7 +33,7 @@ void main() {
       TestCanteenLocationService(),
     );
     KiwiContainer().registerInstance<WorkSchedulerService>(
-      _AvailableWorkScheduler(),
+      FakeWorkSchedulerService(),
     );
     KiwiContainer().registerInstance<TaskCallback>(
       _FakeTaskCallback(),
@@ -147,7 +148,7 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
       KiwiContainer().registerInstance<WorkSchedulerService>(
-        _AvailableWorkScheduler(),
+        FakeWorkSchedulerService(),
       );
       KiwiContainer().registerInstance<TaskCallback>(
         _FakeTaskCallback(),
@@ -355,41 +356,6 @@ class _FakeTaskCallback implements TaskCallback {
 
   @override
   Future<void> schedule() async {}
-}
-
-class _AvailableWorkScheduler implements WorkSchedulerService {
-  @override
-  Future<void> cancelTask(String id) async {}
-
-  @override
-  Future<void> executeTask(String id) async {}
-
-  @override
-  bool isSchedulingAvailable() => true;
-
-  @override
-  void registerTask(TaskCallback task) {}
-
-  @override
-  Future<void> scheduleOneShotTaskAt(
-    DateTime date,
-    String id,
-    String name,
-  ) async {}
-
-  @override
-  Future<void> scheduleOneShotTaskIn(
-    Duration delay,
-    String id,
-    String name,
-  ) async {}
-
-  @override
-  Future<void> schedulePeriodic(
-    Duration delay,
-    String id, [
-    bool needsNetwork = false,
-  ]) async {}
 }
 
 class _FakePreferencesProvider implements PreferencesProvider {

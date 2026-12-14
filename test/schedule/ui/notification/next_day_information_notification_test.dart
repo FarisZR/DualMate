@@ -1,4 +1,3 @@
-import 'package:dualmate/common/background/work_scheduler_service.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/ui/notification_api.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
@@ -11,6 +10,7 @@ import 'package:dualmate/schedule/model/schedule_source_type.dart';
 import 'package:dualmate/schedule/model/timetable_configuration.dart';
 
 import '../../schedule_test_data.dart';
+import '../../../support/fake_work_scheduler_service.dart';
 
 void main() {
   for (final visible in [true, false]) {
@@ -32,7 +32,7 @@ void main() {
       final notification = NextDayInformationNotification(
         api,
         _FakeScheduleEntryRepository(entries),
-        _FakeWorkSchedulerService(),
+        FakeWorkSchedulerService(available: false),
         _FakePreferencesProvider(),
         _filterHiding(
           visible
@@ -77,7 +77,7 @@ void main() {
             type: ScheduleEntryType.Class,
           ),
         ]),
-        _FakeWorkSchedulerService(),
+        FakeWorkSchedulerService(available: false),
         _FakePreferencesProvider(),
         _filterHiding({}),
         now: () => now,
@@ -106,7 +106,7 @@ void main() {
           type: ScheduleEntryType.SpecialEvent,
         ),
       ]),
-      _FakeWorkSchedulerService(),
+      FakeWorkSchedulerService(available: false),
       _FakePreferencesProvider(),
       _filterHiding({}),
       now: () => now,
@@ -134,7 +134,7 @@ void main() {
           type: ScheduleEntryType.PublicHoliday,
         ),
       ]),
-      _FakeWorkSchedulerService(),
+      FakeWorkSchedulerService(available: false),
       _FakePreferencesProvider(),
       _filterHiding({}),
       now: () => now,
@@ -164,7 +164,7 @@ void main() {
             type: ScheduleEntryType.Exam,
           ),
         ]),
-        _FakeWorkSchedulerService(),
+        FakeWorkSchedulerService(available: false),
         _FakePreferencesProvider(),
         _filterHiding({}),
         now: () => now,
@@ -182,7 +182,7 @@ void main() {
     () async {
       final now = DateTime(2026, 3, 8, 18);
       final notificationApi = _RecordingNotificationApi();
-      final scheduler = _FakeWorkSchedulerService();
+      final scheduler = FakeWorkSchedulerService(available: false);
       final notification = NextDayInformationNotification(
         notificationApi,
         _FakeScheduleEntryRepository([
@@ -213,7 +213,7 @@ void main() {
           _entry(DateTime(2026, 3, 8, 19), 'Recht'),
           _entry(DateTime(2026, 3, 8, 21), 'Later today'),
         ]),
-        _FakeWorkSchedulerService(),
+        FakeWorkSchedulerService(available: false),
         _FakePreferencesProvider(),
         _filterHiding({}),
         now: () => now,
@@ -231,7 +231,7 @@ void main() {
     'cancel targets the next evening task and exposes the stable name',
     () async {
       final now = DateTime(2026, 3, 8, 21);
-      final scheduler = _FakeWorkSchedulerService();
+      final scheduler = FakeWorkSchedulerService(available: false);
       final notification = NextDayInformationNotification(
         _RecordingNotificationApi(),
         _FakeScheduleEntryRepository(const []),
@@ -312,48 +312,6 @@ class _FakeScheduleEntryRepository implements ScheduleEntryRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakeWorkSchedulerService implements WorkSchedulerService {
-  final List<DateTime> scheduledAt = [];
-  final List<String> cancelledIds = [];
-
-  @override
-  Future<void> cancelTask(String id) async {
-    cancelledIds.add(id);
-  }
-
-  @override
-  Future<void> executeTask(String id) async {}
-
-  @override
-  bool isSchedulingAvailable() => false;
-
-  @override
-  void registerTask(task) {}
-
-  @override
-  Future<void> scheduleOneShotTaskAt(
-    DateTime date,
-    String id,
-    String name,
-  ) async {
-    scheduledAt.add(date);
-  }
-
-  @override
-  Future<void> scheduleOneShotTaskIn(
-    Duration delay,
-    String id,
-    String name,
-  ) async {}
-
-  @override
-  Future<void> schedulePeriodic(
-    Duration delay,
-    String id, [
-    bool needsNetwork = false,
-  ]) async {}
 }
 
 ScheduleEntry _entry(DateTime start, String title) => ScheduleEntry(

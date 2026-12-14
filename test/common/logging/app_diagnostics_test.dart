@@ -1,3 +1,4 @@
+import 'package:dualmate/common/util/service_request_failed.dart';
 import 'package:dualmate/canteen/service/canteen_request_failed.dart';
 import 'package:dualmate/common/logging/app_diagnostics.dart';
 import 'package:dualmate/common/logging/diagnostic_exception_filter.dart';

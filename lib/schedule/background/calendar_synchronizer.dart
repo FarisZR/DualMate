@@ -7,7 +7,6 @@ import 'package:dualmate/date_management/data/calendar_access.dart';
 import 'package:dualmate/date_management/model/date_entry.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
-import 'package:kiwi/kiwi.dart';
 
 class CalendarSynchronizer {
   final ScheduleProvider scheduleProvider;
@@ -39,9 +38,6 @@ class CalendarSynchronizer {
         );
         listDateEntries.add(date);
       });
-      KiwiContainer().resolve<ListDateEntries30d>().listDateEntries =
-          listDateEntries;
-
       if (await preferencesProvider.isCalendarSyncEnabled()) {
         Calendar? selectedCalendar = await preferencesProvider
             .getSelectedCalendar();
@@ -70,9 +66,4 @@ class CalendarSynchronizer {
       }
     });
   }
-}
-
-class ListDateEntries30d {
-  List<DateEntry> listDateEntries;
-  ListDateEntries30d(this.listDateEntries);
 }

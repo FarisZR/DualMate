@@ -68,5 +68,3 @@ class _PerfAwareNavigatorObserver extends NavigatorObserver {
 }
 
 final NavigatorObserver rootNavigationObserver = _PerfAwareNavigatorObserver();
-
-final NavigatorObserver mainNavigationObserver = _PerfAwareNavigatorObserver();

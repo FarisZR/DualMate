@@ -1,19 +1,15 @@
-import 'package:dualmate/canteen/business/canteen_provider.dart';
-import 'package:dualmate/canteen/data/canteen_meal_repository.dart';
 import 'package:dualmate/canteen/model/canteen_filter.dart';
 import 'package:dualmate/canteen/model/daily_menu.dart';
 import 'package:dualmate/canteen/model/meal.dart';
 import 'package:dualmate/canteen/model/meal_type.dart';
-import 'package:dualmate/canteen/service/canteen_scraper.dart';
-import 'package:dualmate/canteen/service/dhbw_app_canteen_source.dart';
 import 'package:dualmate/canteen/ui/viewmodels/canteen_render_state.dart';
 import 'package:dualmate/canteen/ui/viewmodels/canteen_view_model.dart';
-import 'package:dualmate/common/data/database_access.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../test_canteen_location_service.dart';
+import '../canteen_ui_test_support.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -95,12 +91,9 @@ void main() {
 
     await model.loadWeek(weekStart, allowNetworkRefresh: false);
 
-    final menus = model.weeklyMenusFor(weekStart);
-    expect(
-      () => menus.add(DailyMenu(date: weekStart, meals: const [])),
-      throwsUnsupportedError,
-    );
-    expect(model.contentDaysForWeek(weekStart), <DateTime>[weekStart]);
+    final contentDays = model.contentDaysForWeek(weekStart);
+    expect(() => contentDays.add(weekStart), throwsUnsupportedError);
+    expect(contentDays, <DateTime>[weekStart]);
   });
 
   test('day render-state equality uses meal-list identity', () {
@@ -179,8 +172,6 @@ void main() {
     expect(cleared.lastUpdated, isNull);
     expect(cleared.days.every((day) => day.error == null), isTrue);
     expect(cleared.days.every((day) => day.lastUpdated == null), isTrue);
-
-    expect(() => first.copyWith(menus: first.menus), throwsAssertionError);
   });
 
   test('day content equality ignores hidden status when meals are visible', () {
@@ -285,16 +276,10 @@ List<DailyMenu> _menusForWeek(DateTime weekStart, {String mealPrefix = ''}) {
   });
 }
 
-class _RenderStateProvider extends CanteenProvider {
+class _RenderStateProvider extends TestCanteenProvider {
   List<DailyMenu> menus;
 
-  _RenderStateProvider(this.menus)
-    : super(
-        CanteenMealRepository(_EmptyDatabaseAccess()),
-        TestCanteenLocationService(),
-        CanteenScraper(),
-        DhbwAppCanteenSource(),
-      );
+  _RenderStateProvider(this.menus);
 
   @override
   Future<List<DailyMenu>> getCachedWeek(DateTime date) async => menus;
@@ -304,36 +289,4 @@ class _RenderStateProvider extends CanteenProvider {
     DateTime date, [
     CancellationToken? cancellationToken,
   ]) async => menus;
-
-  @override
-  Future<DateTime?> lastUpdatedForWeek(DateTime date) async => null;
-}
-
-class _EmptyDatabaseAccess extends DatabaseAccess {
-  @override
-  Future<List<Map<String, dynamic>>> queryRows(
-    String table, {
-    bool? distinct,
-    List<String>? columns,
-    String? where,
-    List<dynamic>? whereArgs,
-    String? groupBy,
-    String? having,
-    String? orderBy,
-    int? limit,
-    int? offset,
-  }) async => <Map<String, dynamic>>[];
-
-  @override
-  Future<List<Map<String, dynamic>>> rawQuery(
-    String sql,
-    List<dynamic> parameters,
-  ) async => <Map<String, dynamic>>[];
-
-  @override
-  Future<int> deleteWhere(
-    String table, {
-    String? where,
-    List<dynamic>? whereArgs,
-  }) async => 0;
 }

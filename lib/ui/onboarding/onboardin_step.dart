@@ -1,12 +1,10 @@
 import 'package:dualmate/ui/onboarding/viewmodels/dualis_login_view_model.dart';
-import 'package:dualmate/ui/onboarding/viewmodels/ical_url_view_model.dart';
-import 'package:dualmate/ui/onboarding/viewmodels/rapla_url_view_model.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/onboarding_view_model_base.dart';
+import 'package:dualmate/ui/onboarding/viewmodels/schedule_url_view_model.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/select_canteen_location_view_model.dart';
 import 'package:dualmate/ui/onboarding/viewmodels/select_source_view_model.dart';
 import 'package:dualmate/ui/onboarding/widgets/dualis_login_page.dart';
-import 'package:dualmate/ui/onboarding/widgets/ical_url_page.dart';
-import 'package:dualmate/ui/onboarding/widgets/rapla_url_page.dart';
+import 'package:dualmate/ui/onboarding/widgets/schedule_url_page.dart';
 import 'package:dualmate/ui/onboarding/widgets/select_canteen_location_page.dart';
 import 'package:dualmate/ui/onboarding/widgets/select_source_page.dart';
 import 'package:flutter/cupertino.dart';
@@ -81,31 +79,14 @@ class SelectCanteenLocationOnboardingStep extends OnboardingStep {
   }
 }
 
-class RaplaOnboardingStep extends OnboardingStep {
-  final RaplaUrlViewModel _viewModel = RaplaUrlViewModel(KiwiContainer().resolve());
+class ScheduleUrlOnboardingStep extends OnboardingStep {
+  ScheduleUrlOnboardingStep(this._viewModel);
+
+  final ScheduleUrlViewModel _viewModel;
 
   @override
   Widget buildContent(BuildContext context) {
-    return RaplaUrlPage();
-  }
-
-  @override
-  String? nextStep() {
-    return "dualis";
-  }
-
-  @override
-  OnboardingStepViewModel viewModel() {
-    return _viewModel;
-  }
-}
-
-class IcalOnboardingStep extends OnboardingStep {
-  final IcalUrlViewModel _viewModel = IcalUrlViewModel(KiwiContainer().resolve());
-
-  @override
-  Widget buildContent(BuildContext context) {
-    return IcalUrlPage();
+    return const ScheduleUrlPage();
   }
 
   @override

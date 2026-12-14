@@ -32,4 +32,3 @@ const String ApplicationPrivacyPolicyUrl =
 
 const int RateInStoreLaunchAfter = 16;
 const int WidgetHelpLaunchAfter = 8;
-const int DonateLaunchAfter = 35;

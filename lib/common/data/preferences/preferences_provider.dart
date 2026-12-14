@@ -34,12 +34,9 @@ class PreferencesProvider {
   static const String ScheduleIcalUrl = "ScheduleIcalUrl";
   static const String PrettifySchedule = "PrettifySchedule";
   static const String DidShowWidgetHelpDialog = "DidShowWidgetHelpDialog";
-  static const String SynchronizeScheduleWithCalendar =
-      "SynchronizeScheduleWithCalendar";
   static const String UseDhMineForDates = "UseDhMineForDates";
   static const String SelectedCanteenLocationId = "SelectedCanteenLocationId";
   static const String CachedCanteenLocationId = "CachedCanteenLocationId";
-  static const String RaplaImportantEventsCache = "RaplaImportantEventsCache";
   static const String RaplaImportantEventsWindowEnd =
       "RaplaImportantEventsWindowEnd";
   static const String IsAppAttendedAt = "IsAppAttendedAt";
@@ -261,17 +258,6 @@ class PreferencesProvider {
     return _preferencesAccess.set<bool>(PrettifySchedule, value);
   }
 
-  Future<bool> getSynchronizeScheduleWithCalendar() async {
-    return await _preferencesAccess.get<bool>(
-          SynchronizeScheduleWithCalendar,
-        ) ??
-        true;
-  }
-
-  Future<void> setSynchronizeScheduleWithCalendar(bool value) {
-    return _preferencesAccess.set<bool>(SynchronizeScheduleWithCalendar, value);
-  }
-
   Future<bool> getDidShowWidgetHelpDialog() async {
     return await _preferencesAccess.get<bool>(DidShowWidgetHelpDialog) ?? false;
   }
@@ -298,14 +284,6 @@ class PreferencesProvider {
 
   Future<String?> getCachedCanteenLocationId() async {
     return await _preferencesAccess.get<String>(CachedCanteenLocationId);
-  }
-
-  Future<String?> getRaplaImportantEventsCache() async {
-    return await _preferencesAccess.get<String>(RaplaImportantEventsCache);
-  }
-
-  Future<void> setRaplaImportantEventsCache(String value) async {
-    return _preferencesAccess.set<String>(RaplaImportantEventsCache, value);
   }
 
   Future<String?> getRaplaImportantEventsWindowEnd() async {
@@ -354,21 +332,5 @@ class PreferencesProvider {
       "NextRateInStoreLaunchCount",
       value,
     );
-  }
-
-  Future<bool> getDidShowDonateDialog() async {
-    return await _preferencesAccess.get<bool>("DidShowDonateDialog") ?? false;
-  }
-
-  Future<void> setDidShowDonateDialog(bool value) {
-    return _preferencesAccess.set<bool>("DidShowDonateDialog", value);
-  }
-
-  Future<bool> getHasPurchasedSomething() async {
-    return await _preferencesAccess.get<bool>("HasPurchasedSomething") ?? false;
-  }
-
-  Future<void> setHasPurchasedSomething(bool value) {
-    return _preferencesAccess.set<bool>("HasPurchasedSomething", value);
   }
 }

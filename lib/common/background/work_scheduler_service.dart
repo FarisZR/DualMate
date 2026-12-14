@@ -1,13 +1,7 @@
-import 'package:dualmate/common/background/task_callback.dart';
-
 abstract class WorkSchedulerService {
-  Future<void> scheduleOneShotTaskIn(Duration delay, String id, String name);
-
-  Future<void> scheduleOneShotTaskAt(
-    DateTime date,
-    String id,
-    String name,
-  );
+  /// Scheduling another task under the same [id] replaces it; [name] selects
+  /// the registered task that runs.
+  Future<void> scheduleOneShotTaskAt(DateTime date, String id, String name);
 
   Future<void> cancelTask(String id);
 
@@ -16,10 +10,6 @@ abstract class WorkSchedulerService {
     String id, [
     bool needsNetwork = false,
   ]);
-
-  void registerTask(TaskCallback task);
-
-  Future<void> executeTask(String id);
 
   bool isSchedulingAvailable();
 }

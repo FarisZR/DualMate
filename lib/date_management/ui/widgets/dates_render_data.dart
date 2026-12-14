@@ -67,7 +67,6 @@ class DatesRenderData {
         raplaItems.add(
           RaplaListItem.sectionHeading(
             stableKey: 'heading:$sectionKey',
-            sectionKey: sectionKey,
             sectionKind: section.kind,
             heading: ImportantEventSectionHeadingRenderData(
               title: section.header!.title,
@@ -110,7 +109,6 @@ class DatesRenderData {
           RaplaListItem.eventRow(
             stableKey:
                 'event:$sectionKey:${importantEventStableIdentity(event)}',
-            sectionKey: sectionKey,
             sectionKind: section.kind,
             row: ImportantEventAgendaRowRenderData(
               event: eventData,
@@ -174,13 +172,7 @@ class DatesRenderData {
     }
     final header = section.header!;
     return 'exam-week:${normalizeImportantEventTitle(header.title)}:'
-        '${_calendarDayKey(header.start)}:${_calendarDayKey(header.end)}';
-  }
-
-  static String _calendarDayKey(DateTime date) {
-    return '${date.year.toString().padLeft(4, '0')}-'
-        '${date.month.toString().padLeft(2, '0')}-'
-        '${date.day.toString().padLeft(2, '0')}';
+        '${calendarDayKey(header.start)}:${calendarDayKey(header.end)}';
   }
 }
 
@@ -188,7 +180,6 @@ enum ImportantEventRangeStyle { singleDay, sameMonth, crossMonth, crossYear }
 
 class ImportantEventRenderData {
   final ImportantEvent event;
-  final String stableKey;
   final String weekday;
   final String startDay;
   final String startMonth;
@@ -205,7 +196,6 @@ class ImportantEventRenderData {
 
   const ImportantEventRenderData({
     required this.event,
-    required this.stableKey,
     required this.weekday,
     required this.startDay,
     required this.startMonth,
@@ -286,7 +276,6 @@ class ImportantEventRenderData {
 
     return ImportantEventRenderData(
       event: event,
-      stableKey: importantEventStableIdentity(event),
       weekday: weekdayFormat.format(event.start).replaceAll('.', ''),
       startDay: event.start.day.toString(),
       startMonth: startMonth,
@@ -380,7 +369,6 @@ enum RaplaListItemKind { sectionHeading, eventRow }
 
 class RaplaListItem {
   final String stableKey;
-  final String sectionKey;
   final ImportantEventSectionKind sectionKind;
   final RaplaListItemKind kind;
   final ImportantEventSectionHeadingRenderData? heading;
@@ -388,7 +376,6 @@ class RaplaListItem {
 
   const RaplaListItem.sectionHeading({
     required this.stableKey,
-    required this.sectionKey,
     required this.sectionKind,
     required ImportantEventSectionHeadingRenderData heading,
   }) : kind = RaplaListItemKind.sectionHeading,
@@ -397,7 +384,6 @@ class RaplaListItem {
 
   const RaplaListItem.eventRow({
     required this.stableKey,
-    required this.sectionKey,
     required this.sectionKind,
     required ImportantEventAgendaRowRenderData row,
   }) : kind = RaplaListItemKind.eventRow,

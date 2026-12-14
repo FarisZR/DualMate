@@ -1,8 +1,8 @@
+import 'package:dualmate/common/util/service_request_failed.dart';
+
 import 'dart:async';
 
-import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
-import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
@@ -15,7 +15,6 @@ import 'package:dualmate/dualis/service/dualis_service.dart';
 import 'package:dualmate/dualis/ui/exam_results_page/exam_results_page.dart';
 import 'package:dualmate/dualis/ui/study_overview/study_overview_page.dart';
 import 'package:dualmate/dualis/ui/viewmodels/study_grades_view_model.dart';
-import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
@@ -26,6 +25,8 @@ import '../../schedule/schedule_test_data.dart';
 import 'package:property_change_notifier/property_change_notifier.dart';
 import 'package:provider/provider.dart';
 
+import '../../support/in_memory_storage.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -34,8 +35,8 @@ void main() {
   ) async {
     final dualisService = _BlockingDualisService();
     final preferences = PreferencesProvider(
-      _FakePreferencesAccess(),
-      _FakeSecureStorageAccess(),
+      InMemoryPreferencesAccess(),
+      InMemorySecureStorageAccess(),
     );
     final viewModel = StudyGradesViewModel(
       preferences,
@@ -82,8 +83,8 @@ void main() {
   ) async {
     final dualisService = _BlockingDualisService();
     final preferences = PreferencesProvider(
-      _FakePreferencesAccess(),
-      _FakeSecureStorageAccess(),
+      InMemoryPreferencesAccess(),
+      InMemorySecureStorageAccess(),
     );
     final viewModel = StudyGradesViewModel(
       preferences,
@@ -150,8 +151,8 @@ void main() {
   ) async {
     final dualisService = _BlockingDualisService();
     final preferences = PreferencesProvider(
-      _FakePreferencesAccess(),
-      _FakeSecureStorageAccess(),
+      InMemoryPreferencesAccess(),
+      InMemorySecureStorageAccess(),
     );
     final viewModel = StudyGradesViewModel(
       preferences,
@@ -176,8 +177,8 @@ void main() {
   ) async {
     final dualisService = _BlockingDualisService();
     final preferences = PreferencesProvider(
-      _FakePreferencesAccess(),
-      _FakeSecureStorageAccess(),
+      InMemoryPreferencesAccess(),
+      InMemorySecureStorageAccess(),
     );
     final viewModel = StudyGradesViewModel(
       preferences,
@@ -222,8 +223,8 @@ void main() {
   ) async {
     final dualisService = _BlockingDualisService();
     final preferences = PreferencesProvider(
-      _FakePreferencesAccess(),
-      _FakeSecureStorageAccess(),
+      InMemoryPreferencesAccess(),
+      InMemorySecureStorageAccess(),
     );
     final viewModel = StudyGradesViewModel(
       preferences,
@@ -245,7 +246,6 @@ void main() {
             Exam(
               'Kombinierte Pruefung mit Klausur (<50 %) (100%)',
               ExamGrade.graded('1,7'),
-              ExamState.Passed,
               'SoSe 2026',
             ),
           ],
@@ -397,33 +397,5 @@ class _BlockingDualisService extends DualisService {
       return;
     }
     completer.complete(semester);
-  }
-}
-
-class _FakePreferencesAccess extends PreferencesAccess {
-  final Map<String, Object?> _store = <String, Object?>{};
-
-  @override
-  Future<void> set<T>(String key, T value) async {
-    _store[key] = value;
-  }
-
-  @override
-  Future<T?> get<T>(String key) async {
-    return _store[key] as T?;
-  }
-}
-
-class _FakeSecureStorageAccess extends SecureStorageAccess {
-  final Map<String, String?> _store = <String, String?>{};
-
-  @override
-  Future<void> set(String key, String value) async {
-    _store[key] = value;
-  }
-
-  @override
-  Future<String?> get(String key) async {
-    return _store[key];
   }
 }

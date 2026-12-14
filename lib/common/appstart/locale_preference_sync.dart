@@ -32,12 +32,10 @@ class LocalePreferenceSync extends WidgetsBindingObserver {
 
   static String _platformLocaleName() => Platform.localeName;
 
-  /// Registers this observer with the [WidgetsBinding].
   void attach() {
     WidgetsBinding.instance.addObserver(this);
   }
 
-  /// Removes this observer from the [WidgetsBinding].
   void detach() {
     WidgetsBinding.instance.removeObserver(this);
   }

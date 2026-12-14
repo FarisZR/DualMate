@@ -6,7 +6,7 @@ import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/ui/schedule_navigation_entry.dart';
 import 'package:dualmate/schedule/ui/schedule_page.dart';
 import 'package:dualmate/ui/main_page.dart';
-import 'package:dualmate/ui/navigation/router.dart';
+import 'package:dualmate/ui/navigation/navigation_entries.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -18,7 +18,7 @@ void main() {
     KiwiContainer().clear();
     KiwiContainer().registerInstance<ScheduleProvider>(_FakeScheduleProvider());
     KiwiContainer().registerInstance<ScheduleSourceProvider>(
-      _FakeScheduleSourceProvider(),
+      FakeScheduleSourceProvider(valid: false),
     );
   });
 
@@ -37,7 +37,8 @@ void main() {
         DefaultCupertinoLocalizations.delegate,
       ],
       supportedLocales: const [Locale('en'), Locale('de')],
-      home: const MainPage(
+      home: MainPage(
+        entries: navigationEntries,
         initialRoute: 'schedule',
         showAppLaunchDialogs: false,
       ),
@@ -53,6 +54,7 @@ void main() {
       find.byKey(const ValueKey<String>('main_page_initial_placeholder')),
       findsOneWidget,
     );
+    expect(find.byType(SchedulePage), findsNothing);
   });
 
   testWidgets('mounts the initial section after the startup delay', (
@@ -68,6 +70,7 @@ void main() {
       find.byKey(const ValueKey<String>('main_page_initial_placeholder')),
       findsNothing,
     );
+    expect(find.byType(SchedulePage), findsOneWidget);
 
     // Tear down the mounted section so its deferred timers are cancelled
     // before the binding checks for pending timers. The schedule view model is
@@ -96,28 +99,5 @@ class _FakeScheduleProvider with StubRenameScheduleProvider {
   @override
   dynamic noSuchMethod(Invocation invocation) {
     throw UnsupportedError('Unexpected ScheduleProvider call: $invocation');
-  }
-}
-
-class _FakeScheduleSourceProvider implements ScheduleSourceProvider {
-  @override
-  bool didSetupCorrectly() => false;
-
-  @override
-  Future<bool> setupScheduleSource() async => false;
-
-  @override
-  void addDidChangeScheduleSourceCallback(OnDidChangeScheduleSource callback) {}
-
-  @override
-  void removeDidChangeScheduleSourceCallback(
-    OnDidChangeScheduleSource callback,
-  ) {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    throw UnsupportedError(
-      'Unexpected ScheduleSourceProvider call: $invocation',
-    );
   }
 }

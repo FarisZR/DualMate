@@ -511,9 +511,5 @@ class ScheduleProvider {
   }
 
   String _coarseSourceType() =>
-      switch (_scheduleSource.currentScheduleSourceType) {
-        ScheduleSourceType.Rapla => 'rapla',
-        ScheduleSourceType.Ical => 'ical',
-        ScheduleSourceType.Dualis || ScheduleSourceType.None => 'unknown',
-      };
+      _scheduleSource.currentScheduleSourceType.telemetryName;
 }
