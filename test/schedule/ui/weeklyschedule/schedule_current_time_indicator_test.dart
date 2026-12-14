@@ -11,54 +11,70 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   for (final animated in [false, true]) {
     for (final brightness in Brightness.values) {
-      testWidgets(
-        'only finished classes dim ($brightness, animated=$animated)',
-        (tester) async {
-          final viewport = animated
-              ? ValueNotifier(const ScheduleViewport(startHour: 7, endHour: 19))
-              : null;
-          if (viewport != null) addTearDown(viewport.dispose);
-          final end = DateTime(2026, 2, 11, 12);
-          const hour = Duration(hours: 1);
-          final schedule = Schedule.fromList([
-            _entry(end.subtract(hour), end, 'Morning'),
-            _entry(end, end.add(hour), 'Noon'),
-            _entry(end.add(hour), end.add(hour * 2), 'Later'),
-          ]);
-          ScheduleEntry? tapped;
-          Future<void> show(DateTime now) => tester.pumpWidget(
-            _buildApp(
-              now: now,
-              schedule: schedule,
-              brightness: brightness,
-              viewport: viewport,
-              onTap: (entry) => tapped = entry,
-            ),
+      testWidgets('elapsed class time dims ($brightness, animated=$animated)', (
+        tester,
+      ) async {
+        final viewport = animated
+            ? ValueNotifier(const ScheduleViewport(startHour: 7, endHour: 19))
+            : null;
+        if (viewport != null) addTearDown(viewport.dispose);
+        final end = DateTime(2026, 2, 11, 12);
+        const hour = Duration(hours: 1);
+        final schedule = Schedule.fromList([
+          _entry(end.subtract(hour), end, 'Morning'),
+          _entry(end, end.add(hour), 'Noon'),
+          _entry(end.add(hour), end.add(hour * 2), 'Later'),
+        ]);
+        ScheduleEntry? tapped;
+        Future<void> show(DateTime now) => tester.pumpWidget(
+          _buildApp(
+            now: now,
+            schedule: schedule,
+            brightness: brightness,
+            viewport: viewport,
+            onTap: (entry) => tapped = entry,
+          ),
+        );
+        BoxDecoration decoration(String title) {
+          final ink = tester.widget<Ink>(
+            find.ancestor(of: find.text(title), matching: find.byType(Ink)),
           );
-          Color fill(String title) {
-            final ink = tester.widget<Ink>(
-              find.ancestor(of: find.text(title), matching: find.byType(Ink)),
-            );
-            return (ink.decoration! as BoxDecoration).color!;
-          }
+          return ink.decoration! as BoxDecoration;
+        }
 
-          await show(end.subtract(const Duration(minutes: 1)));
-          final normal = fill('Morning');
-          await show(end);
-          expect(
-            fill('Morning').computeLuminance(),
-            lessThan(normal.computeLuminance()),
-          );
-          expect(fill('Noon'), normal);
-          expect(fill('Later'), normal);
-          await tester.tap(find.text('Morning'));
-          expect(tapped?.title, 'Morning');
+        Color fill(String title) => decoration(title).color!;
 
-          await show(end.add(const Duration(days: 7)));
-          expect(fill('Later'), fill('Morning'));
-          expect(fill('Later'), isNot(normal));
-        },
-      );
+        await show(end.subtract(hour));
+        final normal = fill('Morning');
+        await show(end.subtract(const Duration(minutes: 45)));
+        final split = decoration('Morning').gradient! as LinearGradient;
+        expect(split.begin, Alignment.topCenter);
+        expect(split.end, Alignment.bottomCenter);
+        expect(split.colors.last, normal);
+        final card = tester.getRect(
+          find.ancestor(of: find.text('Morning'), matching: find.byType(Ink)),
+        );
+        final line = tester.getCenter(
+          find.byKey(ScheduleCurrentTimeIndicator.lineKey),
+        );
+        for (final stop in split.stops!) {
+          expect(card.top + stop * card.height, closeTo(line.dy, 0.01));
+        }
+        await show(end);
+        expect(fill('Morning'), split.colors.first);
+        expect(
+          fill('Morning').computeLuminance(),
+          lessThan(normal.computeLuminance()),
+        );
+        expect(fill('Noon'), normal);
+        expect(fill('Later'), normal);
+        await tester.tap(find.text('Morning'));
+        expect(tapped?.title, 'Morning');
+
+        await show(end.add(const Duration(days: 7)));
+        expect(fill('Later'), fill('Morning'));
+        expect(fill('Later'), isNot(normal));
+      });
     }
   }
 

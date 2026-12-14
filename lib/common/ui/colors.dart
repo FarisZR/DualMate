@@ -11,13 +11,13 @@ Color colorScheduleEntryPublicHoliday(BuildContext context) =>
 
 Color colorScheduleEntryClass(BuildContext context) =>
     Theme.of(context).brightness == Brightness.light
-    ? const Color(0xffe63f3b)
+    ? const Color(0xffd93633)
     : const Color(0xffa52632);
 
 Color colorScheduleEntryExam(BuildContext context) =>
     Theme.of(context).brightness == Brightness.light
     ? const Color(0xfffdb531)
-    : const Color(0xffb17f22);
+    : const Color(0xff976a18);
 
 Color colorScheduleEntryOnline(BuildContext context) =>
     Theme.of(context).brightness == Brightness.light
@@ -27,7 +27,7 @@ Color colorScheduleEntryOnline(BuildContext context) =>
 Color colorScheduleEntrySpecialEvent(BuildContext context) =>
     Theme.of(context).brightness == Brightness.light
     ? const Color(0xffc0e2ff)
-    : const Color(0xff3d7fd6);
+    : const Color(0xff3572c6);
 
 Color colorScheduleEntryUnknown(BuildContext context) =>
     Theme.of(context).brightness == Brightness.light

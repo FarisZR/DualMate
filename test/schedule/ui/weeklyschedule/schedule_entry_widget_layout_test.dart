@@ -7,7 +7,7 @@ void main() {
   const longTitle =
       'Intercultural Communication Group 2 with long additional details';
 
-  testWidgets('finished events keep readable titles across the palette', (
+  testWidgets('both sides of an ongoing event keep readable titles', (
     tester,
   ) async {
     for (final brightness in Brightness.values) {
@@ -19,23 +19,26 @@ void main() {
             title: type.name,
             type: type,
             brightness: brightness,
-            isPast: true,
+            elapsedFraction: 0.5,
           ),
         );
         await tester.pumpAndSettle();
         final ink = tester.widget<Ink>(find.byType(Ink));
-        final fill = (ink.decoration! as BoxDecoration).color!;
+        final decoration = ink.decoration! as BoxDecoration;
+        final fills = decoration.gradient!.colors;
         final title = tester.widget<Text>(find.text(type.name));
         final foreground = title.style!.color!.computeLuminance();
-        final background = fill.computeLuminance();
-        final contrast = foreground > background
-            ? (foreground + 0.05) / (background + 0.05)
-            : (background + 0.05) / (foreground + 0.05);
-        expect(
-          contrast,
-          greaterThanOrEqualTo(4.5),
-          reason: '$type, $brightness',
-        );
+        for (final fill in fills) {
+          final background = fill.computeLuminance();
+          final contrast = foreground > background
+              ? (foreground + 0.05) / (background + 0.05)
+              : (background + 0.05) / (foreground + 0.05);
+          expect(
+            contrast,
+            greaterThanOrEqualTo(4.5),
+            reason: '$type, $brightness',
+          );
+        }
       }
     }
   });
@@ -91,7 +94,7 @@ Widget _buildEntryHost({
   required String title,
   ScheduleEntryType type = ScheduleEntryType.Class,
   Brightness brightness = Brightness.light,
-  bool isPast = false,
+  double elapsedFraction = 0,
 }) {
   final entry = ScheduleEntry(
     start: DateTime(2026, 2, 10, 9),
@@ -112,7 +115,7 @@ Widget _buildEntryHost({
           height: height,
           child: ScheduleEntryWidget(
             scheduleEntry: entry,
-            isPast: isPast,
+            elapsedFraction: elapsedFraction,
             onScheduleEntryTap: (_) {},
           ),
         ),

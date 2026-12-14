@@ -3,6 +3,7 @@ import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
+import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_current_time_indicator.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_entry_widget.dart';
@@ -431,6 +432,7 @@ class ScheduleWidget extends StatelessWidget {
             rect: rect,
             child: _buildScheduleEntryWidget(
               now: now,
+              metrics: metrics,
               prepared: prepared,
               rect: rect,
               onScheduleEntryTap: onScheduleEntryTap,
@@ -455,6 +457,7 @@ Widget _withReminderListener(
 
 Widget _buildScheduleEntryWidget({
   required DateTime now,
+  required _ViewportMetrics metrics,
   required PreparedScheduleEntry prepared,
   required Rect rect,
   required ScheduleEntryTapCallback onScheduleEntryTap,
@@ -464,7 +467,7 @@ Widget _buildScheduleEntryWidget({
   final reminderRule = reminderController?.ruleFor(entry);
   return ScheduleEntryWidget(
     scheduleEntry: entry,
-    isPast: !entry.end.isAfter(now),
+    elapsedFraction: _elapsedFraction(entry, now, rect, metrics),
     onScheduleEntryTap: onScheduleEntryTap,
     renderedWidth: rect.width,
     renderedHeight: rect.height,
@@ -472,6 +475,21 @@ Widget _buildScheduleEntryWidget({
     reminderPaused:
         reminderRule != null && (reminderController?.remindersPaused ?? false),
   );
+}
+
+double _elapsedFraction(
+  ScheduleEntry entry,
+  DateTime now,
+  Rect rect,
+  _ViewportMetrics metrics,
+) {
+  if (!entry.end.isAfter(now)) return 1;
+  if (!entry.start.isBefore(now)) return 0;
+
+  // Match the minute line, accounting for the gaps between adjacent cards.
+  final lineY = metrics.hourHeight * (now.hour - metrics.startHour) +
+      metrics.minuteHeight * now.minute;
+  return ((lineY - rect.top) / rect.height).clamp(0.0, 1.0);
 }
 
 Rect _resolveEntryRect({
@@ -612,6 +630,7 @@ class _AnimatedScheduleEntryLayer extends StatelessWidget {
                   id: index,
                   child: _buildScheduleEntryWidget(
                     now: now,
+                    metrics: targetMetrics,
                     prepared: slots[index].entry,
                     rect: _resolveEntryRect(
                       prepared: slots[index].entry,
