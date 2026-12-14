@@ -222,7 +222,7 @@ void main() {
   );
 
   testWidgets(
-    'one expressive indicator follows a pull through a slow refresh',
+    'one expressive indicator appears when armed and stays through refresh',
     (tester) async {
       final provider = _QueuedBlockingTrackingScheduleProvider(
         const <ScheduleEntry>[],
@@ -251,9 +251,13 @@ void main() {
       await gesture.moveBy(const Offset(0, 30));
       await gesture.moveBy(const Offset(0, 60));
       await tester.pump();
-      expect(loader, findsOneWidget);
+      expect(loader, findsNothing);
       expect(find.byType(RefreshProgressIndicator), findsNothing);
       await gesture.moveBy(const Offset(0, 210));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(loader, findsOneWidget);
+      expect(provider.updatedOrigins, hasLength(1));
       await gesture.up();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -316,8 +320,12 @@ void main() {
     expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
 
     provider.completeNextUpdate();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(viewModel.isUpdating, isFalse);
+    expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

@@ -19,9 +19,9 @@ could hide the duplication during testing.
 Use [Flutter's spinnerless refresh control](https://api.flutter.dev/flutter/material/RefreshIndicator/RefreshIndicator.noSpinner.html)
 for gesture handling and a single contained shape, following Android's
 [Material 3 Expressive pull-to-refresh option](https://developer.android.com/reference/kotlin/androidx/compose/material3/pulltorefresh/PullToRefreshDefaults).
-The outer scroll view drives the shape's scale and position. Only the overlay
-listens to drag progress. Background updates retain their delay and unfetched
-weeks show the same indicator immediately.
+Flutter signals when a pull is armed. The overlay scales in below the weekday
+labels and stays visible through refresh without tracking drag distance.
+Background updates retain their delay and unfetched weeks show the same indicator immediately.
 
 ## Regression check
 
