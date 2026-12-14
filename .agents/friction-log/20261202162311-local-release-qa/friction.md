@@ -1,6 +1,7 @@
 ---
 title: 'Local release QA errors appear in the Sentry production environment'
 severity: 'minor'
+issue: 'FarisZR/DualMate#165'
 ---
 
 ## Expected Behavior

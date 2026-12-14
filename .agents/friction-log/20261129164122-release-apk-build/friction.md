@@ -1,6 +1,7 @@
 ---
 title: 'Release APK build fails after an integration-test profile build'
 severity: 'minor'
+issue: 'FarisZR/DualMate#158'
 ---
 
 ### Expected Behavior
