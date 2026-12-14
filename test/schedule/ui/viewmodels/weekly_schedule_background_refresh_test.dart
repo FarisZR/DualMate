@@ -149,6 +149,89 @@ void main() {
     );
   });
 
+  WeeklyScheduleViewModel createViewModel(
+    ScheduleProvider provider, {
+    bool autoDispose = true,
+  }) {
+    final viewModel = WeeklyScheduleViewModel(
+      provider,
+      FakeScheduleSourceProvider(),
+      nowProvider: () => DateTime(2026, 2, 10),
+    );
+    if (autoDispose) addTearDown(viewModel.dispose);
+    return viewModel;
+  }
+
+  test(
+    'initialize reuses the memory-cached week prepared before startup',
+    () async {
+      final provider = _CountingScheduleProvider(<ScheduleEntry>[
+        _entry(DateTime(2026, 2, 9), 'CACHED'),
+      ]);
+      final viewModel = createViewModel(provider);
+
+      await viewModel.prepareCachedSchedule();
+      expect(provider.cachedScheduleRequests, 1);
+
+      await viewModel.initialize();
+
+      expect(provider.cachedScheduleRequests, 1);
+      expect(viewModel.initializeFailed, isFalse);
+      expect(
+        viewModel.weekSchedule?.entries.map((entry) => entry.title),
+        contains('Course_CACHED'),
+      );
+    },
+  );
+
+  test('prepareCachedSchedule ignores late cache results after disposal or week selection', () async {
+    final disposedProvider = _BlockingCachedScheduleProvider()
+      ..pending = Completer<Schedule>();
+    final disposedModel = createViewModel(disposedProvider, autoDispose: false);
+    final disposedPrepare = disposedModel.prepareCachedSchedule();
+    disposedModel.dispose();
+    disposedProvider.pending!.complete(
+      Schedule.fromList([_entry(DateTime(2026, 2, 9), 'LATE_DISPOSED')]),
+    );
+    await disposedPrepare;
+    expect(disposedModel.weekSchedule, isNull);
+
+    final initialRead = Completer<Schedule>();
+    final selectedProvider = _BlockingCachedScheduleProvider()
+      ..pending = initialRead;
+    final selectedModel = createViewModel(selectedProvider);
+    final prepare = selectedModel.prepareCachedSchedule();
+
+    final nextWeekStart = DateTime(2026, 2, 16);
+    selectedProvider.pending = null;
+    await selectedModel.openWeekContaining(nextWeekStart);
+    initialRead.complete(
+      Schedule.fromList([_entry(DateTime(2026, 2, 9), 'STALE_INITIAL')]),
+    );
+    await prepare;
+
+    expect(selectedModel.currentDateStart, nextWeekStart);
+    expect(
+      selectedModel.weekSchedule?.entries.map((entry) => entry.title),
+      isNot(contains('Course_STALE_INITIAL')),
+    );
+  });
+
+  test(
+    'initialize marks initializeFailed when cached schedule read throws',
+    () async {
+      final provider = _BlockingCachedScheduleProvider()
+        ..pending = Completer<Schedule>();
+      final viewModel = createViewModel(provider);
+
+      final init = viewModel.initialize();
+      provider.pending!.completeError(StateError('cache read failed'));
+      await init;
+
+      expect(viewModel.initializeFailed, isTrue);
+    },
+  );
+
   test(
     'background range refresh keeps the currently visible week anchored',
     () async {
@@ -641,9 +724,16 @@ class _FakeScheduleProvider with StubRenameScheduleProvider {
 }
 
 class _CountingScheduleProvider extends _FakeScheduleProvider {
+  int cachedScheduleRequests = 0;
   int updatedScheduleRequests = 0;
 
   _CountingScheduleProvider(super.entries);
+
+  @override
+  Future<Schedule> getCachedSchedule(DateTime start, DateTime end) {
+    cachedScheduleRequests += 1;
+    return super.getCachedSchedule(start, end);
+  }
 
   @override
   Future<ScheduleQueryResult> getUpdatedSchedule(
