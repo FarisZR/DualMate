@@ -171,63 +171,21 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   }
 
   Future<void> prepareCachedSchedule() async {
-    if (_isDisposed) return;
-    if (_hasUserSelectedWeek) return;
-    final sourceGeneration = _scheduleSourceGeneration;
+    if (_isDisposed || _hasUserSelectedWeek) return;
+    await _loadAndApplyCachedVisibleWeek(_scheduleSourceGeneration);
+  }
+
+  Future<void> _loadAndApplyCachedVisibleWeek(int sourceGeneration) async {
+    if (!_hasUserSelectedWeek) {
+      currentDateStart = toStartOfWeek(now);
+      currentDateEnd = toNextWeek(currentDateStart);
+    }
+    final start = currentDateStart;
+    final end = currentDateEnd;
     final visibleStateRequestId = _visibleStateRequestId;
-    final start = toStartOfWeek(now);
-    final end = toNextWeek(start);
-    currentDateStart = start;
-    currentDateEnd = end;
-
-    final loaded = _loadAndApplyCachedSchedule(
-      start,
-      end,
-      sourceGeneration: sourceGeneration,
-      visibleStateRequestId: visibleStateRequestId,
-    );
-    if (loaded is Future<bool>) {
-      await loaded;
-    }
-  }
-
-  FutureOr<bool> _loadAndApplyCachedSchedule(
-    DateTime start,
-    DateTime end, {
-    required int sourceGeneration,
-    required int visibleStateRequestId,
-  }) {
-    final memorySchedule = getCachedWeek(start, end);
-    if (memorySchedule != null) {
-      return _applyCachedVisibleSchedule(
-        memorySchedule,
-        start,
-        end,
-        sourceGeneration: sourceGeneration,
-        visibleStateRequestId: visibleStateRequestId,
-      );
-    }
-    return scheduleProvider
-        .getCachedSchedule(start, end)
-        .then(
-          (cachedSchedule) => _applyCachedVisibleSchedule(
-            cachedSchedule,
-            start,
-            end,
-            sourceGeneration: sourceGeneration,
-            visibleStateRequestId: visibleStateRequestId,
-          ),
-        );
-  }
-
-  bool _applyCachedVisibleSchedule(
-    Schedule cachedSchedule,
-    DateTime start,
-    DateTime end, {
-    required int sourceGeneration,
-    required int visibleStateRequestId,
-  }) {
-    if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return false;
+    final cachedSchedule =
+        getCachedWeek(start, end) ??
+        await scheduleProvider.getCachedSchedule(start, end);
     _applyVisibleSchedule(
       cachedSchedule,
       start,
@@ -235,7 +193,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       sourceGeneration: sourceGeneration,
       visibleStateRequestId: visibleStateRequestId,
     );
-    return true;
   }
 
   Future<void> initialize() async {
@@ -299,21 +256,9 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       action: (task) async {
         // Initialization is deferred to idle time. If the student already
         // paged to another week, keep that week instead of snapping back.
-        if (!_hasUserSelectedWeek) {
-          currentDateStart = toStartOfWeek(now);
-          currentDateEnd = toNextWeek(currentDateStart);
-        }
-        final start = currentDateStart;
-        final end = currentDateEnd;
-        final visibleStateRequestId = _visibleStateRequestId;
         try {
-          final loaded = _loadAndApplyCachedSchedule(
-            start,
-            end,
-            sourceGeneration: sourceGeneration,
-            visibleStateRequestId: visibleStateRequestId,
-          );
-          if (!(loaded is Future<bool> ? await loaded : loaded)) return;
+          await _loadAndApplyCachedVisibleWeek(sourceGeneration);
+          if (!_isCurrentScheduleSourceGeneration(sourceGeneration)) return;
           unawaited(_reloadPendingRenames());
           _scheduleInitialRefresh();
           ensureUpdateNowTimerRunning();
