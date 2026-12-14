@@ -57,7 +57,9 @@ ScheduleEntry classEntry(DateTime day, String title) => ScheduleEntry(
   type: ScheduleEntryType.Class,
 );
 
-class TestScheduleProvider with StubRenameScheduleProvider implements ScheduleProvider {
+class TestScheduleProvider
+    with StubRenameScheduleProvider
+    implements ScheduleProvider {
   final List<ScheduleEntry> remote;
   bool online = false;
   bool incomplete = false;

@@ -10,39 +10,36 @@ import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test(
-    'semester query pins one scraper when decorator selection changes mid-query',
-    () async {
-      final originalScraper = _RecordingOriginalScraper();
-      late FakeAccountDualisScraperDecorator decorator;
-      final selectedScraper = _SwitchingSelectedScraper(
-        onSemesterModulesLoaded: () {
-          decorator.setLoginCredentials('student@example.com', 'real-password');
-        },
-      );
-      decorator = FakeAccountDualisScraperDecorator(
-        originalScraper,
-        fakeDualisScraper: selectedScraper,
-      );
-      final service = DualisServiceImpl(decorator);
+  test('semester query pins one scraper when decorator selection changes mid-query', () async {
+    final originalScraper = _RecordingOriginalScraper();
+    late FakeAccountDualisScraperDecorator decorator;
+    final selectedScraper = _SwitchingSelectedScraper(
+      onSemesterModulesLoaded: () {
+        decorator.setLoginCredentials('student@example.com', 'real-password');
+      },
+    );
+    decorator = FakeAccountDualisScraperDecorator(
+      originalScraper,
+      fakeDualisScraper: selectedScraper,
+    );
+    final service = DualisServiceImpl(decorator);
 
-      expect(
-        await decorator.login(
-          FakeAccountDualisScraperDecorator.demoUsername,
-          FakeAccountDualisScraperDecorator.demoPassword,
-          CancellationToken(),
-        ),
-        LoginResult.LoggedIn,
-      );
+    expect(
+      await decorator.login(
+        FakeAccountDualisScraperDecorator.demoUsername,
+        FakeAccountDualisScraperDecorator.demoPassword,
+        CancellationToken(),
+      ),
+      LoginResult.LoggedIn,
+    );
 
-      final semesterFuture = service.querySemester('SoSe 2026');
-      final semester = await semesterFuture;
+    final semesterFuture = service.querySemester('SoSe 2026');
+    final semester = await semesterFuture;
 
-      expect(semester.modules, isNotEmpty);
-      expect(selectedScraper.loadModuleExamsCalls, 1);
-      expect(originalScraper.loadModuleExamsCalls, 0);
-    },
-  );
+    expect(semester.modules, isNotEmpty);
+    expect(selectedScraper.loadModuleExamsCalls, 1);
+    expect(originalScraper.loadModuleExamsCalls, 0);
+  });
 }
 
 class _SwitchingSelectedScraper implements DualisScraper {
@@ -66,9 +63,7 @@ class _SwitchingSelectedScraper implements DualisScraper {
     CancellationToken? cancellationToken,
   ]) async {
     loadModuleExamsCalls += 1;
-    return <Exam>[
-      Exam('Klausur', ExamGrade.graded('1.7'), 'SoSe 2026'),
-    ];
+    return <Exam>[Exam('Klausur', ExamGrade.graded('1.7'), 'SoSe 2026')];
   }
 
   @override

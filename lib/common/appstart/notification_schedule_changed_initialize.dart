@@ -13,7 +13,9 @@ class NotificationScheduleChangedInitialize {
   }
 
   Future<void> _scheduleChangedCallback(
-      ScheduleDiff scheduleDiff, ScheduleRefreshOrigin origin) async {
+    ScheduleDiff scheduleDiff,
+    ScheduleRefreshOrigin origin,
+  ) async {
     // Only notify for background periodic refreshes
     if (!origin.mayNotify) return;
 

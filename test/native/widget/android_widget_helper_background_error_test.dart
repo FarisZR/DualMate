@@ -44,25 +44,22 @@ void main() {
     await helper.requestWidgetRefresh();
   });
 
-  test(
-    'canScheduleExactAlarms returns channel result and falls back to false on error',
-    () async {
-      final helper = WidgetHelper(isAndroid: true);
+  test('canScheduleExactAlarms returns channel result and falls back to false on error', () async {
+    final helper = WidgetHelper(isAndroid: true);
 
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(WidgetHelper.platform, (call) async {
-            expect(call.method, 'canScheduleExactAlarms');
-            return true;
-          });
-      expect(await helper.canScheduleExactAlarms(), isTrue);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(WidgetHelper.platform, (call) async {
+          expect(call.method, 'canScheduleExactAlarms');
+          return true;
+        });
+    expect(await helper.canScheduleExactAlarms(), isTrue);
 
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(WidgetHelper.platform, (call) async {
-            throw PlatformException(code: 'unavailable');
-          });
-      expect(await helper.canScheduleExactAlarms(), isFalse);
-    },
-  );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(WidgetHelper.platform, (call) async {
+          throw PlatformException(code: 'unavailable');
+        });
+    expect(await helper.canScheduleExactAlarms(), isFalse);
+  });
 
   test(
     'requestExactAlarmPermission invokes channel and ignores PlatformException',

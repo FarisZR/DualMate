@@ -77,9 +77,9 @@ class DualisScraper {
 
     var semesters = SemestersFromCourseResultPageExtract()
         .extractSemestersFromCourseResults(
-      courseResultsResponse,
-      dualisEndpoint,
-    );
+          courseResultsResponse,
+          dualisEndpoint,
+        );
 
     for (var semester in semesters) {
       _dualisUrls.semesterCourseResultUrls[semester.semesterName] =
@@ -144,8 +144,9 @@ class DualisScraper {
   Future<LoginResult> loginWithPreviousCredentials(
     CancellationToken? cancellationToken,
   ) {
-    return _dualisAuthentication
-        .loginWithPreviousCredentials(cancellationToken ?? CancellationToken());
+    return _dualisAuthentication.loginWithPreviousCredentials(
+      cancellationToken ?? CancellationToken(),
+    );
   }
 
   Future<void> logout(CancellationToken? cancellationToken) {

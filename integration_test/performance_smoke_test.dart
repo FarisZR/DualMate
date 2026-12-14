@@ -12,59 +12,59 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('startup, schedule swipe and canteen navigation stay responsive',
-      (tester) async {
-    SharedPreferences.setMockInitialValues(
-      {
+  testWidgets(
+    'startup, schedule swipe and canteen navigation stay responsive',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
         PreferencesProvider.IsFirstStartKey: false,
         PreferencesProvider.ScheduleSourceType: ScheduleSourceType.Rapla.index,
         PreferencesProvider.RaplaUrlKey: '',
         PreferencesProvider.DontShowRateNowDialog: true,
         PreferencesProvider.DidShowWidgetHelpDialog: true,
-      },
-    );
+      });
 
-    app.main();
-    await tester.pumpAndSettle(const Duration(seconds: 2));
-
-    await _finishOnboardingIfVisible(tester);
-    await tester.pumpAndSettle(const Duration(seconds: 2));
-    await _dismissBlockingDialogs(tester);
-
-    if (find.byType(WeeklySchedulePage).evaluate().isNotEmpty) {
+      app.main();
       await tester.pumpAndSettle(const Duration(seconds: 2));
-      final chevronFinder = find.byIcon(Icons.chevron_right);
-      if (chevronFinder.evaluate().isNotEmpty) {
-        await tester.tap(chevronFinder.first, warnIfMissed: false);
-        await tester.pumpAndSettle(const Duration(milliseconds: 500));
+
+      await _finishOnboardingIfVisible(tester);
+      await tester.pumpAndSettle(const Duration(seconds: 2));
+      await _dismissBlockingDialogs(tester);
+
+      if (find.byType(WeeklySchedulePage).evaluate().isNotEmpty) {
+        await tester.pumpAndSettle(const Duration(seconds: 2));
+        final chevronFinder = find.byIcon(Icons.chevron_right);
+        if (chevronFinder.evaluate().isNotEmpty) {
+          await tester.tap(chevronFinder.first, warnIfMissed: false);
+          await tester.pumpAndSettle(const Duration(milliseconds: 500));
+        }
+
+        final weeklyPageFinder = find.byType(WeeklySchedulePage);
+        if (weeklyPageFinder.evaluate().isNotEmpty) {
+          await tester.fling(weeklyPageFinder, const Offset(-360, 0), 1400);
+          await tester.pumpAndSettle(const Duration(milliseconds: 800));
+          await tester.fling(weeklyPageFinder, const Offset(360, 0), 1400);
+          await tester.pumpAndSettle(const Duration(milliseconds: 800));
+        }
       }
 
-      final weeklyPageFinder = find.byType(WeeklySchedulePage);
-      if (weeklyPageFinder.evaluate().isNotEmpty) {
-        await tester.fling(weeklyPageFinder, const Offset(-360, 0), 1400);
-        await tester.pumpAndSettle(const Duration(milliseconds: 800));
-        await tester.fling(weeklyPageFinder, const Offset(360, 0), 1400);
+      final canteenDestination = find.byKey(
+        const ValueKey<String>('destination_canteen'),
+      );
+      expect(canteenDestination, findsOneWidget);
+      await tester.tap(canteenDestination, warnIfMissed: false);
+      await tester.pumpAndSettle(const Duration(seconds: 2));
+      await _dismissBlockingDialogs(tester);
+
+      final canteenFinder = find.byType(CanteenPage);
+      expect(canteenFinder, findsOneWidget);
+
+      final pageViewFinder = find.byType(PageView);
+      if (pageViewFinder.evaluate().isNotEmpty) {
+        await tester.fling(pageViewFinder.first, const Offset(-320, 0), 1200);
         await tester.pumpAndSettle(const Duration(milliseconds: 800));
       }
-    }
-
-    final canteenDestination = find.byKey(
-      const ValueKey<String>('destination_canteen'),
-    );
-    expect(canteenDestination, findsOneWidget);
-    await tester.tap(canteenDestination, warnIfMissed: false);
-    await tester.pumpAndSettle(const Duration(seconds: 2));
-    await _dismissBlockingDialogs(tester);
-
-    final canteenFinder = find.byType(CanteenPage);
-    expect(canteenFinder, findsOneWidget);
-
-    final pageViewFinder = find.byType(PageView);
-    if (pageViewFinder.evaluate().isNotEmpty) {
-      await tester.fling(pageViewFinder.first, const Offset(-320, 0), 1200);
-      await tester.pumpAndSettle(const Duration(milliseconds: 800));
-    }
-  });
+    },
+  );
 }
 
 Future<void> _finishOnboardingIfVisible(WidgetTester tester) async {
@@ -83,8 +83,6 @@ Future<void> _finishOnboardingIfVisible(WidgetTester tester) async {
     }
   }
 }
-
-
 
 Future<void> _dismissBlockingDialogs(WidgetTester tester) async {
   for (var attempt = 0; attempt < 5; attempt++) {

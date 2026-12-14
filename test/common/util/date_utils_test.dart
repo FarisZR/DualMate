@@ -6,10 +6,13 @@ void main() {
     (DateTime(2026, 3, 29, 12), DateTime(2026, 3, 23, 12)),
     (DateTime(2026, 10, 25, 12), DateTime(2026, 10, 19, 12)),
   ]) {
-    test('toDayOfWeek and addDays preserve wall-clock time across DST: $sunday', () {
-      expect(toDayOfWeek(sunday, DateTime.monday), expectedMonday);
-      expect(addDays(sunday, -6), expectedMonday);
-    });
+    test(
+      'toDayOfWeek and addDays preserve wall-clock time across DST: $sunday',
+      () {
+        expect(toDayOfWeek(sunday, DateTime.monday), expectedMonday);
+        expect(addDays(sunday, -6), expectedMonday);
+      },
+    );
   }
 
   test('calendar arithmetic preserves UTC and subsecond precision', () {

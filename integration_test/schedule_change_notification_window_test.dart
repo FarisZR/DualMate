@@ -40,8 +40,9 @@ void main() {
     expect(notificationApi.messages, isEmpty);
   });
 
-  testWidgets('device runtime keeps day-14 schedule notifications',
-      (tester) async {
+  testWidgets('device runtime keeps day-14 schedule notifications', (
+    tester,
+  ) async {
     final notificationApi = _RecordingNotificationApi();
     final notification = ScheduleChangedNotification(
       notificationApi,

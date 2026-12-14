@@ -381,7 +381,10 @@ class ScheduleProvider {
     };
     var diff = ScheduleDiffCalculator().calculateDiff(
       _scheduleFilter.filterWithConfigurations(previous, oldSources),
-      _scheduleFilter.filterWithConfigurations(updatedSchedule, resolvedCurrent),
+      _scheduleFilter.filterWithConfigurations(
+        updatedSchedule,
+        resolvedCurrent,
+      ),
       renamedTitles: renamedTitles,
     );
 
@@ -438,9 +441,7 @@ class ScheduleProvider {
     _notifyRenames();
   }
 
-  void _notifyRenames([
-    List<AutoAppliedTimetableRename> autoKept = const [],
-  ]) {
+  void _notifyRenames([List<AutoAppliedTimetableRename> autoKept = const []]) {
     for (final cb in List<ScheduleRenamesCallback>.from(_renamesCallbacks)) {
       cb(autoKept);
     }

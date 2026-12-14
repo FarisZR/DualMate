@@ -6,9 +6,10 @@ import 'package:dualmate/common/util/parsing_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> main() async {
-  var moduleDetailsPage = await File(Directory.current.absolute.path +
-          '/test/dualis/service/parsing/html_resources/module_details.html')
-      .readAsString();
+  var moduleDetailsPage = await File(
+    Directory.current.absolute.path +
+        '/test/dualis/service/parsing/html_resources/module_details.html',
+  ).readAsString();
 
   test('ExamsFromModuleDetailsExtract', () async {
     var extract = ExamsFromModuleDetailsExtract();
@@ -38,11 +39,12 @@ Future<void> main() async {
     fail("Exception not thrown!");
   });
 
-  test('ExamsFromModuleDetailsExtract handles missing tbody gracefully',
-      () async {
-    var extract = ExamsFromModuleDetailsExtract();
+  test(
+    'ExamsFromModuleDetailsExtract handles missing tbody gracefully',
+    () async {
+      var extract = ExamsFromModuleDetailsExtract();
 
-    final html = """
+      final html = """
       <html><body>
         <table>
           <tr><td class='level01'>Versuch  1</td></tr>
@@ -57,10 +59,11 @@ Future<void> main() async {
       </body></html>
     """;
 
-    final exams = extract.extractExamsFromModuleDetails(html);
+      final exams = extract.extractExamsFromModuleDetails(html);
 
-    expect(exams.length, 1);
-    expect(exams.first.name, "Exam X");
-    expect(exams.first.semester, "WiSe xx/yy");
-  });
+      expect(exams.length, 1);
+      expect(exams.first.name, "Exam X");
+      expect(exams.first.semester, "WiSe xx/yy");
+    },
+  );
 }

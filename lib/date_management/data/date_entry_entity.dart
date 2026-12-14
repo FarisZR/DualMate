@@ -42,7 +42,7 @@ class DateEntryEntity extends DatabaseEntity {
       "comment": _dateEntry.comment,
       "description": _dateEntry.description,
       "year": _dateEntry.year,
-      "databaseName": _dateEntry.databaseName
+      "databaseName": _dateEntry.databaseName,
     };
   }
 

@@ -5,8 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 typedef FlutterViewProvider = FlutterView Function();
-typedef PreferredOrientationsSetter =
-    Future<void> Function(List<DeviceOrientation> orientations);
+typedef PreferredOrientationsSetter = Future<void> Function(
+  List<DeviceOrientation> orientations,
+);
 
 class PlatformUtil {
   static final AdaptiveOrientationLock _orientationLock =

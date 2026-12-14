@@ -14,15 +14,12 @@ import 'support/blocking_dialogs.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('post-onboarding first navigation stays stable',
-      (tester) async {
-    SharedPreferences.setMockInitialValues(
-      {
-        PreferencesProvider.IsFirstStartKey: true,
-        PreferencesProvider.DontShowRateNowDialog: true,
-        PreferencesProvider.DidShowWidgetHelpDialog: true,
-      },
-    );
+  testWidgets('post-onboarding first navigation stays stable', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      PreferencesProvider.IsFirstStartKey: true,
+      PreferencesProvider.DontShowRateNowDialog: true,
+      PreferencesProvider.DidShowWidgetHelpDialog: true,
+    });
 
     app.main();
     await tester.pumpAndSettle(const Duration(seconds: 2));
@@ -31,16 +28,18 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 2));
     await dismissBlockingDialogs(tester);
 
-    final dualisDestination =
-        find.byKey(const ValueKey<String>('destination_dualis'));
+    final dualisDestination = find.byKey(
+      const ValueKey<String>('destination_dualis'),
+    );
     expect(dualisDestination, findsOneWidget);
     await tester.tap(dualisDestination, warnIfMissed: false);
     await tester.pumpAndSettle(const Duration(seconds: 2));
     await dismissBlockingDialogs(tester);
     expect(find.byType(DualisPage), findsOneWidget);
 
-    final datesDestination =
-        find.byKey(const ValueKey<String>('destination_date_management'));
+    final datesDestination = find.byKey(
+      const ValueKey<String>('destination_date_management'),
+    );
     expect(datesDestination, findsOneWidget);
     await tester.tap(datesDestination, warnIfMissed: false);
     await tester.pumpAndSettle(const Duration(seconds: 2));

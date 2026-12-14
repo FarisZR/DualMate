@@ -7,8 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('exposes Dualis autofill hints for username and password',
-      (tester) async {
+  testWidgets('exposes Dualis autofill hints for username and password', (
+    tester,
+  ) async {
     final usernameController = TextEditingController();
     final passwordController = TextEditingController();
 
@@ -24,7 +25,9 @@ void main() {
 
     expect(find.byType(AutofillGroup), findsOneWidget);
 
-    final fields = tester.widgetList<TextField>(find.byType(TextField)).toList();
+    final fields = tester
+        .widgetList<TextField>(find.byType(TextField))
+        .toList();
     expect(fields.length, 2);
 
     expect(fields[0].autofillHints, contains(AutofillHints.username));
@@ -36,8 +39,9 @@ void main() {
     expect(fields[1].autofillHints, contains('https://dualis.dhbw.de/'));
   });
 
-  testWidgets('keeps submit behavior for focus handoff and password submit',
-      (tester) async {
+  testWidgets('keeps submit behavior for focus handoff and password submit', (
+    tester,
+  ) async {
     final usernameController = TextEditingController();
     final passwordController = TextEditingController();
     var submitted = 0;
@@ -62,8 +66,9 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.next);
     await tester.pump();
 
-    final editableStates =
-        tester.stateList<EditableTextState>(find.byType(EditableText)).toList();
+    final editableStates = tester
+        .stateList<EditableTextState>(find.byType(EditableText))
+        .toList();
     expect(editableStates[1].widget.focusNode.hasFocus, isTrue);
 
     await tester.testTextInput.receiveAction(TextInputAction.done);

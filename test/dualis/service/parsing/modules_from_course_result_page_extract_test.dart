@@ -6,15 +6,18 @@ import 'package:dualmate/common/util/parsing_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> main() async {
-  var courseResultsPage = await File(Directory.current.absolute.path +
-          '/test/dualis/service/parsing/html_resources/course_results.html')
-      .readAsString();
+  var courseResultsPage = await File(
+    Directory.current.absolute.path +
+        '/test/dualis/service/parsing/html_resources/course_results.html',
+  ).readAsString();
 
   test('ModulesFromCourseResultPageExtract', () async {
     var extract = ModulesFromCourseResultPageExtract();
 
     var modules = extract.extractModulesFromCourseResultPage(
-        courseResultsPage, "www.endpoint.com");
+      courseResultsPage,
+      "www.endpoint.com",
+    );
 
     expect(modules.length, 3);
 
@@ -23,20 +26,24 @@ Future<void> main() async {
     expect(modules[1].state, ExamState.Pending);
     expect(modules[1].credits, "8,0");
     expect(modules[1].finalGrade, "4,0");
-    expect(modules[1].detailsUrl,
-        "www.endpoint.com/scripts/mgrqispi.dll?APPNAME=CampusNet&PRGNAME=RESULTDETAILS&ARGUMENTS=-N123456789876543,-N000307,-N121212121212121");
+    expect(
+      modules[1].detailsUrl,
+      "www.endpoint.com/scripts/mgrqispi.dll?APPNAME=CampusNet&PRGNAME=RESULTDETAILS&ARGUMENTS=-N123456789876543,-N000307,-N121212121212121",
+    );
   });
 
-  test('ModulesFromCourseResultPageExtract invalid html throws exception',
-      () async {
-    var extract = ModulesFromCourseResultPageExtract();
+  test(
+    'ModulesFromCourseResultPageExtract invalid html throws exception',
+    () async {
+      var extract = ModulesFromCourseResultPageExtract();
 
-    try {
-      extract.extractModulesFromCourseResultPage("Lorem ipsum", "");
-    } on ParseException {
-      return;
-    }
+      try {
+        extract.extractModulesFromCourseResultPage("Lorem ipsum", "");
+      } on ParseException {
+        return;
+      }
 
-    fail("Exception not thrown!");
-  });
+      fail("Exception not thrown!");
+    },
+  );
 }

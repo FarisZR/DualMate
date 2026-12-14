@@ -61,7 +61,10 @@ class _TimetableRenameReviewSheetState
   }
 
   String _formatTime(BuildContext context, DateTime start) {
-    final dayDelta = start.difference(widget.now ?? DateTime.now()).inDays.abs();
+    final dayDelta = start
+        .difference(widget.now ?? DateTime.now())
+        .inDays
+        .abs();
     final pattern = dayDelta > 6 ? 'E, d MMM, HH:mm' : 'E, HH:mm';
     return DateFormat(pattern, L.of(context).locale.toString()).format(start);
   }
@@ -146,14 +149,17 @@ class _TimetableRenameReviewSheetState
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    for (var i = 0;
-                                        i < widget.renames.length;
-                                        i++) ...[
+                                    for (
+                                      var i = 0;
+                                      i < widget.renames.length;
+                                      i++
+                                    ) ...[
                                       if (i > 0)
                                         Divider(
                                           height: 17,
-                                          color: theme.dividerColor
-                                              .withValues(alpha: 0.4),
+                                          color: theme.dividerColor.withValues(
+                                            alpha: 0.4,
+                                          ),
                                         ),
                                       _buildCandidate(
                                         context,
@@ -202,8 +208,9 @@ class _TimetableRenameReviewSheetState
                   width: 32,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurfaceVariant
-                        .withValues(alpha: 0.4),
+                    color: theme.colorScheme.onSurfaceVariant.withValues(
+                      alpha: 0.4,
+                    ),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -262,12 +269,16 @@ class _TimetableRenameReviewSheetState
           children: [
             TextButton(
               key: ValueKey<String>('timetable_rename_ignore_${rename.key}'),
-              onPressed: busy ? null : () => _handleAction(rename, widget.onDismiss),
+              onPressed: busy
+                  ? null
+                  : () => _handleAction(rename, widget.onDismiss),
               child: Text(l.timetableRenameReviewIgnore),
             ),
             FilledButton(
               key: ValueKey<String>('timetable_rename_show_${rename.key}'),
-              onPressed: busy ? null : () => _handleAction(rename, widget.onAccept),
+              onPressed: busy
+                  ? null
+                  : () => _handleAction(rename, widget.onAccept),
               child: Text(l.timetableRenameReviewShow),
             ),
           ],
@@ -280,22 +291,34 @@ class _TimetableRenameReviewSheetState
     double viewportWidth,
     List<DisplayFeature> displayFeatures,
   ) {
-    final paneOffset = math.max(0.0, MediaQuery.sizeOf(context).width - viewportWidth);
+    final paneOffset = math.max(
+      0.0,
+      MediaQuery.sizeOf(context).width - viewportWidth,
+    );
     for (final f in displayFeatures) {
-      final isVertical = f.bounds.height > f.bounds.width &&
+      final isVertical =
+          f.bounds.height > f.bounds.width &&
           (f.type == DisplayFeatureType.hinge ||
               f.state == DisplayFeatureState.postureHalfOpened);
       final localLeft = f.bounds.left - paneOffset;
       final localRight = f.bounds.right - paneOffset;
-      if (!isVertical || localLeft <= 0 || localRight >= viewportWidth) continue;
+      if (!isVertical || localLeft <= 0 || localRight >= viewportWidth)
+        continue;
       final rightWidth = viewportWidth - localRight;
       final useRight = rightWidth >= localLeft;
       final paneWidth = useRight ? rightWidth : localLeft;
-      final width = math.min(TimetableRenameReviewSheet.maxWideWidth, paneWidth);
+      final width = math.min(
+        TimetableRenameReviewSheet.maxWideWidth,
+        paneWidth,
+      );
       final extra = (paneWidth - width) / 2;
       return useRight
           ? (left: localRight + extra, right: extra, width: width)
-          : (left: extra, right: (viewportWidth - localLeft) + extra, width: width);
+          : (
+              left: extra,
+              right: (viewportWidth - localLeft) + extra,
+              width: width,
+            );
     }
     if (viewportWidth < TimetableRenameReviewSheet.wideBreakpoint) {
       return (left: 0, right: 0, width: viewportWidth);
@@ -304,6 +327,10 @@ class _TimetableRenameReviewSheetState
       TimetableRenameReviewSheet.wideHorizontalMargin,
       (viewportWidth - TimetableRenameReviewSheet.maxWideWidth) / 2,
     );
-    return (left: inset, right: inset, width: math.max(0, viewportWidth - inset * 2));
+    return (
+      left: inset,
+      right: inset,
+      width: math.max(0, viewportWidth - inset * 2),
+    );
   }
 }

@@ -34,30 +34,32 @@ void main() {
     expect(viewModel.isOnboarding, isTrue);
   });
 
-  test('loadFromPreferences marks preferences loaded after async completion',
-      () async {
-    SharedPreferences.setMockInitialValues({
-      PreferencesProvider.IsFirstStartKey: false,
-    });
+  test(
+    'loadFromPreferences marks preferences loaded after async completion',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        PreferencesProvider.IsFirstStartKey: false,
+      });
 
-    final completer = Completer<SharedPreferences>();
-    final viewModel = RootViewModel(
-      PreferencesProvider(
-        PreferencesAccess(instanceLoader: () => completer.future),
-        SecureStorageAccess(),
-      ),
-    );
+      final completer = Completer<SharedPreferences>();
+      final viewModel = RootViewModel(
+        PreferencesProvider(
+          PreferencesAccess(instanceLoader: () => completer.future),
+          SecureStorageAccess(),
+        ),
+      );
 
-    final loadFuture = viewModel.loadFromPreferences();
+      final loadFuture = viewModel.loadFromPreferences();
 
-    expect(viewModel.hasLoadedPreferences, isFalse);
-    expect(viewModel.appTheme, AppTheme.System);
-    expect(viewModel.isOnboarding, isFalse);
+      expect(viewModel.hasLoadedPreferences, isFalse);
+      expect(viewModel.appTheme, AppTheme.System);
+      expect(viewModel.isOnboarding, isFalse);
 
-    completer.complete(await SharedPreferences.getInstance());
-    await loadFuture;
+      completer.complete(await SharedPreferences.getInstance());
+      await loadFuture;
 
-    expect(viewModel.hasLoadedPreferences, isTrue);
-    expect(viewModel.isOnboarding, isFalse);
-  });
+      expect(viewModel.hasLoadedPreferences, isTrue);
+      expect(viewModel.isOnboarding, isFalse);
+    },
+  );
 }

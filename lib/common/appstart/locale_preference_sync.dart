@@ -24,8 +24,8 @@ class LocalePreferenceSync extends WidgetsBindingObserver {
   LocalePreferenceSync({
     required PreferencesProvider preferencesProvider,
     String Function()? currentLocaleName,
-  })  : _preferencesProvider = preferencesProvider,
-        _currentLocaleName = currentLocaleName ?? _platformLocaleName;
+  }) : _preferencesProvider = preferencesProvider,
+       _currentLocaleName = currentLocaleName ?? _platformLocaleName;
 
   final PreferencesProvider _preferencesProvider;
   final String Function() _currentLocaleName;

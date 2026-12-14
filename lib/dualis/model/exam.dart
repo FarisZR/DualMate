@@ -1,10 +1,6 @@
 import 'package:dualmate/dualis/model/exam_grade.dart';
 
-enum ExamState {
-  Passed,
-  Failed,
-  Pending,
-}
+enum ExamState { Passed, Failed, Pending }
 
 class Exam {
   final String name;

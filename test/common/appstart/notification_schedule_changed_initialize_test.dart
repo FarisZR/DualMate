@@ -97,21 +97,17 @@ void main() {
     },
   );
 
-  test(
-    'schedule change notification stays silent for foreground maintenance origin',
-    () async {
-      final (:scheduleProvider, :notificationApi) =
-          _setupRecordingNotification();
+  test('schedule change notification stays silent for foreground maintenance origin', () async {
+    final (:scheduleProvider, :notificationApi) = _setupRecordingNotification();
 
-      await scheduleProvider.emitScheduleChanged(
-        _addedClassDiff(),
-        origin: ScheduleRefreshOrigin.foregroundMaintenance,
-      );
+    await scheduleProvider.emitScheduleChanged(
+      _addedClassDiff(),
+      origin: ScheduleRefreshOrigin.foregroundMaintenance,
+    );
 
-      expect(notificationApi.titles, isEmpty);
-      expect(notificationApi.messages, isEmpty);
-    },
-  );
+    expect(notificationApi.titles, isEmpty);
+    expect(notificationApi.messages, isEmpty);
+  });
 }
 
 ({
@@ -124,10 +120,7 @@ _setupRecordingNotification({bool isAppAttended = false}) {
     notificationApi: notificationApi,
     isAppAttended: isAppAttended,
   );
-  return (
-    scheduleProvider: scheduleProvider,
-    notificationApi: notificationApi,
-  );
+  return (scheduleProvider: scheduleProvider, notificationApi: notificationApi);
 }
 
 _FakeScheduleProvider _registerNotificationDependencies({

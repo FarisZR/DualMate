@@ -6,9 +6,10 @@ import 'package:dualmate/common/util/parsing_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> main() async {
-  var studentResultsPage = await File(Directory.current.absolute.path +
-          '/test/dualis/service/parsing/html_resources/student_results.html')
-      .readAsString();
+  var studentResultsPage = await File(
+    Directory.current.absolute.path +
+        '/test/dualis/service/parsing/html_resources/student_results.html',
+  ).readAsString();
 
   test('AllModulesExtract extract all modules', () async {
     var extract = AllModulesExtract();

@@ -12,8 +12,9 @@ import '../../support/fake_work_scheduler_service.dart';
 void main() {
   test('successful background update requests widget refresh', () async {
     final scheduleProvider = _FakeScheduleProvider();
-    final scheduleSource =
-        FakeScheduleSourceProvider(source: EmptyScheduleSource());
+    final scheduleSource = FakeScheduleSourceProvider(
+      source: EmptyScheduleSource(),
+    );
     final scheduler = FakeWorkSchedulerService();
     final widgetHelper = _FakeWidgetHelper();
 
@@ -36,8 +37,9 @@ void main() {
 
   test('widget refresh failure is non-fatal', () async {
     final scheduleProvider = _FakeScheduleProvider();
-    final scheduleSource =
-        FakeScheduleSourceProvider(source: EmptyScheduleSource());
+    final scheduleSource = FakeScheduleSourceProvider(
+      source: EmptyScheduleSource(),
+    );
     final scheduler = FakeWorkSchedulerService();
     final widgetHelper = _FakeWidgetHelper(throwOnRefresh: true);
 
@@ -60,9 +62,9 @@ void main() {
 
   test('invalid source skips update and widget refresh', () async {
     final scheduleProvider = _FakeScheduleProvider();
-    final scheduleSource =
-        FakeScheduleSourceProvider(
-          source: EmptyScheduleSource(canQuery: false));
+    final scheduleSource = FakeScheduleSourceProvider(
+      source: EmptyScheduleSource(canQuery: false),
+    );
     final scheduler = FakeWorkSchedulerService();
     final widgetHelper = _FakeWidgetHelper();
 
@@ -81,8 +83,9 @@ void main() {
 
   test('schedule update failure does not trigger widget refresh', () async {
     final scheduleProvider = _ThrowingScheduleProvider();
-    final scheduleSource =
-        FakeScheduleSourceProvider(source: EmptyScheduleSource());
+    final scheduleSource = FakeScheduleSourceProvider(
+      source: EmptyScheduleSource(),
+    );
     final scheduler = FakeWorkSchedulerService();
     final widgetHelper = _FakeWidgetHelper();
 

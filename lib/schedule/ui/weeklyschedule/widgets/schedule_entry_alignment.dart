@@ -18,9 +18,7 @@ class ScheduleEntryAlignmentAlgorithm {
     List<ScheduleEntry> entries,
   ) {
     var events = entries
-        .map(
-          (e) => ScheduleEntryAlignmentInformation(e),
-        )
+        .map((e) => ScheduleEntryAlignmentInformation(e))
         .toList();
 
     events.sort((e1, e2) {
@@ -37,8 +35,7 @@ class ScheduleEntryAlignmentAlgorithm {
     DateTime? lastEventEnd;
 
     for (var event in events) {
-      if (lastEventEnd == null ||
-          !event.entry.start.isBefore(lastEventEnd)) {
+      if (lastEventEnd == null || !event.entry.start.isBefore(lastEventEnd)) {
         _packEvents(columns);
         columns.clear();
         lastEventEnd = null;

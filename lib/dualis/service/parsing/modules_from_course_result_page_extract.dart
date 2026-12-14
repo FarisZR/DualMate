@@ -12,11 +12,15 @@ class ModulesFromCourseResultPageExtract {
     String body,
     String endpointUrl,
   ) {
-    return parseOrThrow(() => _extractModulesFromCourseResultPage(body, endpointUrl));
+    return parseOrThrow(
+      () => _extractModulesFromCourseResultPage(body, endpointUrl),
+    );
   }
 
   List<DualisModule> _extractModulesFromCourseResultPage(
-      String body, String endpointUrl) {
+    String body,
+    String endpointUrl,
+  ) {
     var document = parse(body);
 
     var tableBodies = getElementByTagName(document, "tbody");
@@ -37,10 +41,7 @@ class ModulesFromCourseResultPageExtract {
     return modulesOfSemester;
   }
 
-  DualisModule? _extractModuleFromRow(
-    Element row,
-    String endpointUrl,
-  ) {
+  DualisModule? _extractModuleFromRow(Element row, String endpointUrl) {
     if (row.children.length < 6) return null;
 
     var id = row.children[0].innerHtml;

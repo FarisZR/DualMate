@@ -106,10 +106,7 @@ void main() {
       expect(weeklyViewModel.isDisposed, isFalse);
 
       // Schedule view model remains usable after Dualis logout.
-      expect(
-        () => weeklyViewModel.setScheduleVisible(true),
-        returnsNormally,
-      );
+      expect(() => weeklyViewModel.setScheduleVisible(true), returnsNormally);
       await tester.pump();
     },
   );

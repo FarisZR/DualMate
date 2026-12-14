@@ -14,16 +14,19 @@ class CalendarExportPage extends StatefulWidget {
   final bool isCalendarSyncWidget;
   final bool isCalendarSyncEnabled;
 
-  const CalendarExportPage(
-  {Key? key,
-  required this.entriesToExport,
-      this.isCalendarSyncWidget = false,
-      this.isCalendarSyncEnabled = false})
-      : super(key: key);
+  const CalendarExportPage({
+    Key? key,
+    required this.entriesToExport,
+    this.isCalendarSyncWidget = false,
+    this.isCalendarSyncEnabled = false,
+  }) : super(key: key);
 
   @override
   _CalendarExportPageState createState() => _CalendarExportPageState(
-      entriesToExport, isCalendarSyncWidget, isCalendarSyncEnabled);
+    entriesToExport,
+    isCalendarSyncWidget,
+    isCalendarSyncEnabled,
+  );
 }
 
 class _CalendarExportPageState extends State<CalendarExportPage> {
@@ -32,15 +35,21 @@ class _CalendarExportPageState extends State<CalendarExportPage> {
   final bool isCalendarSyncEnabled;
   late CalendarExportViewModel viewModel;
 
-  _CalendarExportPageState(this.entriesToExport, this.isCalendarSyncWidget,
-      this.isCalendarSyncEnabled);
+  _CalendarExportPageState(
+    this.entriesToExport,
+    this.isCalendarSyncWidget,
+    this.isCalendarSyncEnabled,
+  );
 
   @override
   void initState() {
     super.initState();
 
-    viewModel = CalendarExportViewModel(entriesToExport, CalendarAccess(),
-        KiwiContainer().resolve<PreferencesProvider>());
+    viewModel = CalendarExportViewModel(
+      entriesToExport,
+      CalendarAccess(),
+      KiwiContainer().resolve<PreferencesProvider>(),
+    );
     viewModel.setOnPermissionDeniedCallback(() {
       Navigator.of(context).pop();
     });
@@ -57,9 +66,11 @@ class _CalendarExportPageState extends State<CalendarExportPage> {
           actionsIconTheme: Theme.of(context).iconTheme,
           elevation: 0,
           iconTheme: Theme.of(context).iconTheme,
-          title: Text(this.isCalendarSyncWidget
-              ? L.of(context).calendarSyncPageTitle
-              : L.of(context).dateManagementExportToCalendar),
+          title: Text(
+            this.isCalendarSyncWidget
+                ? L.of(context).calendarSyncPageTitle
+                : L.of(context).dateManagementExportToCalendar,
+          ),
           toolbarTextStyle: Theme.of(context).textTheme.bodyMedium,
           titleTextStyle: Theme.of(context).textTheme.titleLarge,
         ),
@@ -69,17 +80,17 @@ class _CalendarExportPageState extends State<CalendarExportPage> {
               padding: const EdgeInsets.all(24),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text(this.isCalendarSyncWidget
-                    ? L.of(context).calendarSyncPageSubtitle
-                    : L.of(context).dateManagementExportToCalendarDescription),
+                child: Text(
+                  this.isCalendarSyncWidget
+                      ? L.of(context).calendarSyncPageSubtitle
+                      : L.of(context).dateManagementExportToCalendarDescription,
+                ),
               ),
             ),
             _buildCalendarList(),
-            const Divider(
-              height: 1,
-            ),
+            const Divider(height: 1),
             _buildStopCalendarSyncBtn(),
-            _buildExportButton()
+            _buildExportButton(),
           ],
         ),
       ),
@@ -89,23 +100,28 @@ class _CalendarExportPageState extends State<CalendarExportPage> {
   Widget _buildCalendarList() {
     return Expanded(
       child: PropertyChangeConsumer<CalendarExportViewModel, String>(
-        builder: (BuildContext context, CalendarExportViewModel? viewModel,
-                Set<String>? properties) {
-          if (viewModel == null) return const SizedBox();
-          return ListView.builder(
-            itemCount: viewModel.calendars.length,
-            itemBuilder: (BuildContext context, int index) {
-              var selectedCalendar = viewModel.selectedCalendar;
-              var isSelected = selectedCalendar != null &&
-                  selectedCalendar.id == viewModel.calendars[index].id;
+        builder:
+            (
+              BuildContext context,
+              CalendarExportViewModel? viewModel,
+              Set<String>? properties,
+            ) {
+              if (viewModel == null) return const SizedBox();
+              return ListView.builder(
+                itemCount: viewModel.calendars.length,
+                itemBuilder: (BuildContext context, int index) {
+                  var selectedCalendar = viewModel.selectedCalendar;
+                  var isSelected =
+                      selectedCalendar != null &&
+                      selectedCalendar.id == viewModel.calendars[index].id;
 
-              return _buildCalendarListEntry(
-                viewModel.calendars[index],
-                isSelected,
+                  return _buildCalendarListEntry(
+                    viewModel.calendars[index],
+                    isSelected,
+                  );
+                },
               );
             },
-          );
-        },
       ),
     );
   }
@@ -127,10 +143,11 @@ class _CalendarExportPageState extends State<CalendarExportPage> {
                 L.of(context).calendarSyncPageEndSync.toUpperCase(),
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    color: this.isCalendarSyncEnabled
-                        ? ColorPalettes.main
-                        : Theme.of(context).disabledColor,
-                    fontSize: 14),
+                  color: this.isCalendarSyncEnabled
+                      ? ColorPalettes.main
+                      : Theme.of(context).disabledColor,
+                  fontSize: 14,
+                ),
               ),
               onTap: () async {
                 KiwiContainer()
@@ -141,18 +158,13 @@ class _CalendarExportPageState extends State<CalendarExportPage> {
               },
             ),
           ),
-          const Divider(
-            height: 1,
-          ),
+          const Divider(height: 1),
         ],
       ),
     );
   }
 
-  Widget _buildCalendarListEntry(
-    Calendar calendar,
-    bool isSelected,
-  ) {
+  Widget _buildCalendarListEntry(Calendar calendar, bool isSelected) {
     return InkWell(
       onTap: () {
         viewModel.toggleSelection(calendar);
@@ -177,11 +189,7 @@ class _CalendarExportPageState extends State<CalendarExportPage> {
               ),
               child: isSelected
                   ? Center(
-                      child: Icon(
-                        Icons.check,
-                        size: 16,
-                        color: Colors.white,
-                      ),
+                      child: Icon(Icons.check, size: 16, color: Colors.white),
                     )
                   : null,
             ),
@@ -197,64 +205,69 @@ class _CalendarExportPageState extends State<CalendarExportPage> {
 
   Widget _buildExportButton() {
     return PropertyChangeConsumer<CalendarExportViewModel, String>(
-      builder: (BuildContext context, CalendarExportViewModel? viewModel,
-              Set<String>? properties) {
-        if (viewModel == null) return const SizedBox();
-        return viewModel.isExporting
-            ? const Padding(
-                padding: EdgeInsets.fromLTRB(8, 8, 8, 15),
-                child: SizedBox(
-                    height: 32,
-                    width: 32,
-                    child: CircularProgressIndicator()),
-              )
-            : Container(
-                decoration: !viewModel.canExport
-                    ? new BoxDecoration(
-                        color: Theme.of(context).colorScheme.surface)
-                    : new BoxDecoration(
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(0, 0, 0, 10),
-                  child: ListTile(
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(4.0)),
+      builder:
+          (
+            BuildContext context,
+            CalendarExportViewModel? viewModel,
+            Set<String>? properties,
+          ) {
+            if (viewModel == null) return const SizedBox();
+            return viewModel.isExporting
+                ? const Padding(
+                    padding: EdgeInsets.fromLTRB(8, 8, 8, 15),
+                    child: SizedBox(
+                      height: 32,
+                      width: 32,
+                      child: CircularProgressIndicator(),
                     ),
-                    title: Text(
-                      this.isCalendarSyncWidget
-                          ? L
-                              .of(context)
-                              .calendarSyncPageBeginSync
-                              .toUpperCase()
-                          : L
-                              .of(context)
-                              .dateManagementExportToCalendarConfirm
-                              .toUpperCase(),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.white,
+                  )
+                : Container(
+                    decoration: !viewModel.canExport
+                        ? new BoxDecoration(
+                            color: Theme.of(context).colorScheme.surface,
+                          )
+                        : new BoxDecoration(
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 0, 0, 10),
+                      child: ListTile(
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(4.0)),
+                        ),
+                        title: Text(
+                          this.isCalendarSyncWidget
+                              ? L
+                                    .of(context)
+                                    .calendarSyncPageBeginSync
+                                    .toUpperCase()
+                              : L
+                                    .of(context)
+                                    .dateManagementExportToCalendarConfirm
+                                    .toUpperCase(),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 14, color: Colors.white),
+                        ),
+                        onTap: viewModel.canExport
+                            ? () async {
+                                if (this.isCalendarSyncWidget) {
+                                  var preferencesProvider = KiwiContainer()
+                                      .resolve<PreferencesProvider>();
+                                  preferencesProvider.setSelectedCalendar(
+                                    viewModel.selectedCalendar,
+                                  );
+                                  preferencesProvider.setIsCalendarSyncEnabled(
+                                    true,
+                                  );
+                                }
+                                await viewModel.export();
+                                Navigator.of(context).pop();
+                              }
+                            : null,
                       ),
                     ),
-                    onTap: viewModel.canExport
-                        ? () async {
-                            if (this.isCalendarSyncWidget) {
-                              var preferencesProvider = KiwiContainer()
-                                  .resolve<PreferencesProvider>();
-                              preferencesProvider.setSelectedCalendar(
-                                  viewModel.selectedCalendar);
-                              preferencesProvider
-                                  .setIsCalendarSyncEnabled(true);
-                            }
-                            await viewModel.export();
-                            Navigator.of(context).pop();
-                          }
-                        : null,
-                  ),
-                ),
-              );
-      },
+                  );
+          },
     );
   }
 }

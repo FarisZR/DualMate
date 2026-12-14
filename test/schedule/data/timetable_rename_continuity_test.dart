@@ -97,7 +97,9 @@ void main() {
     final kotlin = File(
       'android/app/src/main/kotlin/com/fariszr/dualmate/database/ScheduleProvider.kt',
     ).readAsStringSync();
-    final constant = kotlin.split('private const val SCHEDULE_ENTRIES_BETWEEN_SQL =').last;
+    final constant = kotlin
+        .split('private const val SCHEDULE_ENTRIES_BETWEEN_SQL =')
+        .last;
     return RegExp(r'"(?:[^"\\]|\\.)*"')
         .allMatches(constant)
         .map((m) => jsonDecode(m.group(0)!) as String)
@@ -106,11 +108,19 @@ void main() {
 
   setUp(() async {
     sqfliteFfiInit();
-    db = await DatabaseAccess.open(inMemoryDatabasePath, factory: databaseFactoryFfi);
+    db = await DatabaseAccess.open(
+      inMemoryDatabasePath,
+      factory: databaseFactoryFfi,
+    );
     addTearDown(db.close);
     access = DatabaseAccess(database: db);
-    SharedPreferences.setMockInitialValues({PreferencesProvider.PrettifySchedule: false});
-    preferences = PreferencesProvider(PreferencesAccess(), SecureStorageAccess());
+    SharedPreferences.setMockInitialValues({
+      PreferencesProvider.PrettifySchedule: false,
+    });
+    preferences = PreferencesProvider(
+      PreferencesAccess(),
+      SecureStorageAccess(),
+    );
     repository = TimetableRepository(access, preferences);
     await repository.save([
       TimetableConfiguration(
@@ -142,66 +152,83 @@ void main() {
     );
   });
 
-  test('version 9 upgrade adds externalId and PendingTimetableRenames cleanly', () async {
-    final dir = await Directory.systemTemp.createTemp('dualmate-v9-');
-    addTearDown(() => dir.delete(recursive: true));
-    final path = '${dir.path}/Database.db';
-    final v9 = await databaseFactoryFfi.openDatabase(
-      path,
-      options: OpenDatabaseOptions(
-        version: 9,
-        onCreate: (database, version) async {
-          for (final migration in SqlScripts.databaseMigrationScripts.take(version)) {
-            for (final statement in migration) {
-              await database.execute(statement);
+  test(
+    'version 9 upgrade adds externalId and PendingTimetableRenames cleanly',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('dualmate-v9-');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = '${dir.path}/Database.db';
+      final v9 = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 9,
+          onCreate: (database, version) async {
+            for (final migration in SqlScripts.databaseMigrationScripts.take(
+              version,
+            )) {
+              for (final statement in migration) {
+                await database.execute(statement);
+              }
             }
-          }
-        },
-      ),
-    );
-    await v9.insert('TimetableConfigurationState', {'id': 1, 'revision': 1});
-    await v9.insert('TimetableSources', {
-      'id': secondaryId,
-      'label': 'B6',
-      'type': ScheduleSourceType.Rapla.index,
-      'value': 'https://rapla.example/b6',
-      'includeAll': 0,
-      'position': 0,
-    });
-    await v9.insert('ScheduleEntries', {
-      'sourceIdentity': secondaryId,
-      'start': 1000,
-      'end': 2000,
-      'title': 'Klausur Netztechnik',
-      'type': ScheduleEntryType.Exam.index,
-    });
-    await v9.close();
+          },
+        ),
+      );
+      await v9.insert('TimetableConfigurationState', {'id': 1, 'revision': 1});
+      await v9.insert('TimetableSources', {
+        'id': secondaryId,
+        'label': 'B6',
+        'type': ScheduleSourceType.Rapla.index,
+        'value': 'https://rapla.example/b6',
+        'includeAll': 0,
+        'position': 0,
+      });
+      await v9.insert('ScheduleEntries', {
+        'sourceIdentity': secondaryId,
+        'start': 1000,
+        'end': 2000,
+        'title': 'Klausur Netztechnik',
+        'type': ScheduleEntryType.Exam.index,
+      });
+      await v9.close();
 
-    final upgraded = await DatabaseAccess.open(path, factory: databaseFactoryFfi);
-    addTearDown(upgraded.close);
+      final upgraded = await DatabaseAccess.open(
+        path,
+        factory: databaseFactoryFfi,
+      );
+      addTearDown(upgraded.close);
 
-    expect(await upgraded.getVersion(), SqlScripts.databaseMigrationScripts.length);
-    final row = (await upgraded.query('ScheduleEntries')).single;
-    expect(row['title'], 'Klausur Netztechnik');
-    expect(row.containsKey('externalId'), isTrue);
-    expect(await upgraded.query('PendingTimetableRenames'), isEmpty);
-  });
+      expect(
+        await upgraded.getVersion(),
+        SqlScripts.databaseMigrationScripts.length,
+      );
+      final row = (await upgraded.query('ScheduleEntries')).single;
+      expect(row['title'], 'Klausur Netztechnik');
+      expect(row.containsKey('externalId'), isTrue);
+      expect(await upgraded.query('PendingTimetableRenames'), isEmpty);
+    },
+  );
 
   test('high-confidence rename auto-keeps selection, updates widget SQL, avoids false removal diff, and supports Undo', () async {
     final diffs = <ScheduleDiff>[];
     final autoKeptEvents = <List<AutoAppliedTimetableRename>>[];
-    provider.addScheduleEntryChangedCallback((diff, _) async => diffs.add(diff));
+    provider.addScheduleEntryChangedCallback(
+      (diff, _) async => diffs.add(diff),
+    );
     provider.addRenamesCallback((kept) {
       if (kept.isNotEmpty) autoKeptEvents.add(kept);
     });
 
     final first = await sync([entry('Klausur Netztechnik  KA-TINF25B6')]);
-    expect(first.schedule.entries.map((e) => e.title), ['Klausur Netztechnik  KA-TINF25B6']);
+    expect(first.schedule.entries.map((e) => e.title), [
+      'Klausur Netztechnik  KA-TINF25B6',
+    ]);
     diffs.clear();
     autoKeptEvents.clear();
 
     final second = await sync([entry('Klausur Netztechnik')]);
-    expect(second.schedule.entries.map((e) => e.title), ['Klausur Netztechnik']);
+    expect(second.schedule.entries.map((e) => e.title), [
+      'Klausur Netztechnik',
+    ]);
     expect(autoKeptEvents.single.single.newTitle, 'Klausur Netztechnik');
     expect(diffs.single.removedEntries, isEmpty);
     expect(diffs.single.addedEntries, isEmpty);
@@ -215,33 +242,51 @@ void main() {
     expect((await repository.load())[1].exceptions, {'Klausur Netztechnik'});
 
     await provider.revertAutoKeptRenames(autoKeptEvents.single);
-    expect((await provider.getCachedSchedule(weekStart, weekEnd)).entries, isEmpty);
+    expect(
+      (await provider.getCachedSchedule(weekStart, weekEnd)).entries,
+      isEmpty,
+    );
 
     // Replaying the old title and renaming it again stays suppressed.
     autoKeptEvents.clear();
     await sync([entry('Klausur Netztechnik  KA-TINF25B6')]);
     await sync([entry('Klausur Netztechnik')]);
     expect(autoKeptEvents, isEmpty);
-    expect((await provider.getCachedSchedule(weekStart, weekEnd)).entries, isEmpty);
+    expect(
+      (await provider.getCachedSchedule(weekStart, weekEnd)).entries,
+      isEmpty,
+    );
   });
 
-  test('uncertain rename persists across restart and resolves on Show or Ignore', () async {
-    await sync([entry('Klausur Netztechnik  KA-TINF25B6')]);
-    await sync([entry('Prüfung NT')]);
+  test(
+    'uncertain rename persists across restart and resolves on Show or Ignore',
+    () async {
+      await sync([entry('Klausur Netztechnik  KA-TINF25B6')]);
+      await sync([entry('Prüfung NT')]);
 
-    final pending = await TimetableRepository(access, preferences).loadPendingRenames();
-    expect(pending.single.oldTitle, 'Klausur Netztechnik  KA-TINF25B6');
-    expect(pending.single.newTitle, 'Prüfung NT');
+      final pending = await TimetableRepository(
+        access,
+        preferences,
+      ).loadPendingRenames();
+      expect(pending.single.oldTitle, 'Klausur Netztechnik  KA-TINF25B6');
+      expect(pending.single.newTitle, 'Prüfung NT');
 
-    await provider.acceptPendingRename(pending.single);
-    expect(await repository.loadPendingRenames(), isEmpty);
-    expect((await provider.getCachedSchedule(weekStart, weekEnd)).entries.map((e) => e.title), ['Prüfung NT']);
-    final nativeRows = await db.rawQuery(readNativeWidgetSql(), [
-      weekStart.millisecondsSinceEpoch,
-      weekEnd.millisecondsSinceEpoch,
-    ]);
-    expect(nativeRows.map((r) => r['title']), ['Prüfung NT']);
-  });
+      await provider.acceptPendingRename(pending.single);
+      expect(await repository.loadPendingRenames(), isEmpty);
+      expect(
+        (await provider.getCachedSchedule(
+          weekStart,
+          weekEnd,
+        )).entries.map((e) => e.title),
+        ['Prüfung NT'],
+      );
+      final nativeRows = await db.rawQuery(readNativeWidgetSql(), [
+        weekStart.millisecondsSinceEpoch,
+        weekEnd.millisecondsSinceEpoch,
+      ]);
+      expect(nativeRows.map((r) => r['title']), ['Prüfung NT']);
+    },
+  );
 
   test('ignoring an uncertain rename suppresses future re-prompts', () async {
     await sync([entry('Klausur Netztechnik  KA-TINF25B6')]);
@@ -261,18 +306,28 @@ void main() {
     final now = DateTime(2026, 12, 7, 8);
     final reminders = ClassReminderRepository(access);
     await reminders.saveRule(
-      rule('Klausur Netztechnik  KA-TINF25B6', scope: ClassReminderScope.recurring),
+      rule(
+        'Klausur Netztechnik  KA-TINF25B6',
+        scope: ClassReminderScope.recurring,
+      ),
     );
     await sync([entry('Klausur Netztechnik  KA-TINF25B6')]);
     await sync([entry('Klausur Netztechnik')]);
     expect(
-      (await reminders.loadRelevantRules(sourceIdentity: secondaryId, now: now))
-          .map((r) => r.canonicalTitle),
+      (await reminders.loadRelevantRules(
+        sourceIdentity: secondaryId,
+        now: now,
+      )).map((r) => r.canonicalTitle),
       ['Klausur Netztechnik'],
     );
 
     await reminders.saveRule(
-      rule('Klausur Netztechnik', scope: ClassReminderScope.oneTime, occurrenceStart: slotStart, offsetMinutes: 30),
+      rule(
+        'Klausur Netztechnik',
+        scope: ClassReminderScope.oneTime,
+        occurrenceStart: slotStart,
+        offsetMinutes: 30,
+      ),
     );
     await sync([entry('Prüfung NT')]);
     final pending = await provider.loadPendingRenames();
@@ -284,15 +339,24 @@ void main() {
       now: () => now,
     );
     await coordinator.reconcile(
-      schedule: Schedule.fromList([entry('Other Visible Class', type: ScheduleEntryType.Class, room: 'B101')]),
+      schedule: Schedule.fromList([
+        entry(
+          'Other Visible Class',
+          type: ScheduleEntryType.Class,
+          room: 'B101',
+        ),
+      ]),
       start: weekStart,
       end: weekEnd,
       sourceIdentity: secondaryId,
-      protectedCanonicalTitles: {CanonicalClassName.fromTitle(pending.single.oldTitle)},
+      protectedCanonicalTitles: {
+        CanonicalClassName.fromTitle(pending.single.oldTitle),
+      },
     );
-    final oneTime = (await reminders.loadRelevantRules(sourceIdentity: secondaryId, now: now))
-        .where((r) => r.scope == ClassReminderScope.oneTime)
-        .toList();
+    final oneTime = (await reminders.loadRelevantRules(
+      sourceIdentity: secondaryId,
+      now: now,
+    )).where((r) => r.scope == ClassReminderScope.oneTime).toList();
     expect(oneTime.single.canonicalTitle, 'Klausur Netztechnik');
 
     await provider.dismissPendingRename(pending.single);
@@ -316,9 +380,15 @@ void main() {
     final wedStart = DateTime(2026, 12, 9, 9);
     final now = DateTime(2026, 12, 6, 8);
     final reminders = ClassReminderRepository(access);
-    final oldCanonical = CanonicalClassName.fromTitle('Klausur Netztechnik  KA-TINF25B6');
+    final oldCanonical = CanonicalClassName.fromTitle(
+      'Klausur Netztechnik  KA-TINF25B6',
+    );
     await reminders.saveRule(
-      rule('Klausur Netztechnik  KA-TINF25B6', scope: ClassReminderScope.oneTime, occurrenceStart: wedStart),
+      rule(
+        'Klausur Netztechnik  KA-TINF25B6',
+        scope: ClassReminderScope.oneTime,
+        occurrenceStart: wedStart,
+      ),
     );
     await sync([
       entry('Klausur Netztechnik  KA-TINF25B6', start: monStart),
@@ -332,9 +402,10 @@ void main() {
       entry('Klausur Netztechnik  KA-TINF25B6', start: wedStart),
     ]);
     expect(
-      (await reminders.loadRelevantRules(sourceIdentity: secondaryId, now: now))
-          .single
-          .canonicalTitle,
+      (await reminders.loadRelevantRules(
+        sourceIdentity: secondaryId,
+        now: now,
+      )).single.canonicalTitle,
       oldCanonical,
     );
 
@@ -347,17 +418,19 @@ void main() {
     expect(secondAutoKept, isEmpty);
     expect((await repository.load())[1].exceptions, {'Klausur Netztechnik'});
     expect(
-      (await reminders.loadRelevantRules(sourceIdentity: secondaryId, now: now))
-          .single
-          .canonicalTitle,
+      (await reminders.loadRelevantRules(
+        sourceIdentity: secondaryId,
+        now: now,
+      )).single.canonicalTitle,
       'Klausur Netztechnik',
     );
 
     await provider.revertAutoKeptRenames(autoKept);
     expect(
-      (await reminders.loadRelevantRules(sourceIdentity: secondaryId, now: now))
-          .single
-          .canonicalTitle,
+      (await reminders.loadRelevantRules(
+        sourceIdentity: secondaryId,
+        now: now,
+      )).single.canonicalTitle,
       oldCanonical,
     );
   });

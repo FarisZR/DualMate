@@ -1,4 +1,5 @@
 import 'package:mutex/mutex.dart';
+
 import 'cancellation_token.dart';
 
 class CancelableMutex {

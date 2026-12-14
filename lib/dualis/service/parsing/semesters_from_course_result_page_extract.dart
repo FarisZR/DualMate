@@ -8,11 +8,15 @@ class SemestersFromCourseResultPageExtract {
     String body,
     String endpointUrl,
   ) {
-    return parseOrThrow(() => _extractSemestersFromCourseResults(body, endpointUrl));
+    return parseOrThrow(
+      () => _extractSemestersFromCourseResults(body, endpointUrl),
+    );
   }
 
   List<DualisSemester> _extractSemestersFromCourseResults(
-      String body, String endpointUrl) {
+    String body,
+    String endpointUrl,
+  ) {
     var page = parse(body);
 
     var semesterSelector = page.getElementById("semester");

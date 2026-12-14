@@ -31,8 +31,10 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     KiwiContainer().clear();
-    preferencesProvider =
-        PreferencesProvider(PreferencesAccess(), SecureStorageAccess());
+    preferencesProvider = PreferencesProvider(
+      PreferencesAccess(),
+      SecureStorageAccess(),
+    );
     scheduleSourceProvider = _RecordingScheduleSourceProvider();
     scheduleProvider = _RecordingScheduleProvider();
     KiwiContainer().registerInstance<PreferencesProvider>(preferencesProvider);
@@ -57,17 +59,18 @@ void main() {
     KiwiContainer().clear();
   });
 
-  testWidgets('replay onboarding tile is hidden until developer options unlock', (
-    tester,
-  ) async {
-    final rootViewModel = RootViewModel(KiwiContainer().resolve());
-    await rootViewModel.loadFromPreferences();
+  testWidgets(
+    'replay onboarding tile is hidden until developer options unlock',
+    (tester) async {
+      final rootViewModel = RootViewModel(KiwiContainer().resolve());
+      await rootViewModel.loadFromPreferences();
 
-    await tester.pumpWidget(_wrapWithRoutes(rootViewModel));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(_wrapWithRoutes(rootViewModel));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Replay onboarding'), findsNothing);
-  });
+      expect(find.text('Replay onboarding'), findsNothing);
+    },
+  );
 
   testWidgets(
     'replay onboarding clears schedule cache, sets first start and navigates',
@@ -120,9 +123,8 @@ Widget _wrapWithRoutes(RootViewModel rootViewModel) {
       onGenerateRoute: (settings) {
         if (settings.name == 'onboarding') {
           return MaterialPageRoute(
-            builder: (_) => const Scaffold(
-              body: Center(child: Text(_onboardingMarker)),
-            ),
+            builder: (_) =>
+                const Scaffold(body: Center(child: Text(_onboardingMarker))),
           );
         }
         return MaterialPageRoute(builder: (_) => Container());
@@ -154,12 +156,10 @@ class _RecordingScheduleSourceProvider implements ScheduleSourceProvider {
   }
 
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      super.noSuchMethod(invocation);
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _RecordingScheduleProvider implements ScheduleProvider {
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      super.noSuchMethod(invocation);
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

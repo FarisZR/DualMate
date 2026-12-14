@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
+
 import '../../schedule_test_data.dart';
+
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -12,45 +14,42 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test(
-    'equivalent visible schedule results suppress duplicate weekSchedule notifications',
-    () async {
-      final provider = _EquivalentScheduleProvider(<ScheduleEntry>[
-        _entry(DateTime(2026, 2, 9), 'CURRENT_WEEK'),
-      ]);
-      final viewModel = WeeklyScheduleViewModel(
-        provider,
-        FakeScheduleSourceProvider(),
-        nowProvider: () => DateTime(2026, 2, 10, 10),
-      );
-      addTearDown(viewModel.dispose);
+  test('equivalent visible schedule results suppress duplicate weekSchedule notifications', () async {
+    final provider = _EquivalentScheduleProvider(<ScheduleEntry>[
+      _entry(DateTime(2026, 2, 9), 'CURRENT_WEEK'),
+    ]);
+    final viewModel = WeeklyScheduleViewModel(
+      provider,
+      FakeScheduleSourceProvider(),
+      nowProvider: () => DateTime(2026, 2, 10, 10),
+    );
+    addTearDown(viewModel.dispose);
 
-      var notifications = 0;
-      viewModel.addListener((_) => notifications += 1, const ['weekSchedule']);
+    var notifications = 0;
+    viewModel.addListener((_) => notifications += 1, const ['weekSchedule']);
 
-      final weekStart = DateTime(2026, 2, 9);
-      final weekEnd = DateTime(2026, 2, 16);
-      await viewModel.updateSchedule(
-        weekStart,
-        weekEnd,
-        force: true,
-        awaitRefresh: true,
-      );
+    final weekStart = DateTime(2026, 2, 9);
+    final weekEnd = DateTime(2026, 2, 16);
+    await viewModel.updateSchedule(
+      weekStart,
+      weekEnd,
+      force: true,
+      awaitRefresh: true,
+    );
 
-      expect(notifications, 1);
-      expect(viewModel.weekSchedule!.entries.single.title, 'CURRENT_WEEK');
+    expect(notifications, 1);
+    expect(viewModel.weekSchedule!.entries.single.title, 'CURRENT_WEEK');
 
-      await viewModel.updateSchedule(
-        weekStart,
-        weekEnd,
-        force: true,
-        awaitRefresh: true,
-      );
+    await viewModel.updateSchedule(
+      weekStart,
+      weekEnd,
+      force: true,
+      awaitRefresh: true,
+    );
 
-      expect(notifications, 1);
-      expect(viewModel.weekSchedule!.entries.single.title, 'CURRENT_WEEK');
-    },
-  );
+    expect(notifications, 1);
+    expect(viewModel.weekSchedule!.entries.single.title, 'CURRENT_WEEK');
+  });
 
   test(
     'latest valid cache and refresh result wins after paging settles',
@@ -154,9 +153,33 @@ void main() {
     expect(weekScheduleNotifications, 1);
   });
 
-  test(
-    'openWeekContaining skips state mutation when isCurrentRequest reports stale',
-    () async {
+  test('openWeekContaining skips state mutation when isCurrentRequest reports stale', () async {
+    final viewModel = WeeklyScheduleViewModel(
+      _FakeScheduleProvider(<ScheduleEntry>[
+        _entry(DateTime(2026, 2, 9), 'WEEK_A'),
+        _entry(DateTime(2026, 2, 16), 'WEEK_B'),
+      ]),
+      FakeScheduleSourceProvider(),
+      nowProvider: () => DateTime(2026, 2, 10, 10),
+    );
+    addTearDown(viewModel.dispose);
+
+    await viewModel.openWeekContaining(DateTime(2026, 2, 16));
+    expect(viewModel.currentDateStart, DateTime(2026, 2, 16));
+    expect(viewModel.weekSchedule?.entries.single.title, 'WEEK_B');
+
+    // A stale request for week A must not overwrite the newer week B state.
+    await viewModel.openWeekContaining(
+      DateTime(2026, 2, 9),
+      isCurrentRequest: () => false,
+    );
+
+    expect(viewModel.currentDateStart, DateTime(2026, 2, 16));
+    expect(viewModel.weekSchedule?.entries.single.title, 'WEEK_B');
+  });
+
+  test('stale openWeekContaining does not schedule a delayed refresh overwriting the newer week', () {
+    fakeAsync((async) {
       final viewModel = WeeklyScheduleViewModel(
         _FakeScheduleProvider(<ScheduleEntry>[
           _entry(DateTime(2026, 2, 9), 'WEEK_A'),
@@ -165,63 +188,33 @@ void main() {
         FakeScheduleSourceProvider(),
         nowProvider: () => DateTime(2026, 2, 10, 10),
       );
-      addTearDown(viewModel.dispose);
 
-      await viewModel.openWeekContaining(DateTime(2026, 2, 16));
+      // Open week B; it becomes the current (newer) week and schedules its own
+      // debounced visible refresh.
+      unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 16)));
+      async.flushMicrotasks();
       expect(viewModel.currentDateStart, DateTime(2026, 2, 16));
-      expect(viewModel.weekSchedule?.entries.single.title, 'WEEK_B');
 
-      // A stale request for week A must not overwrite the newer week B state.
-      await viewModel.openWeekContaining(
-        DateTime(2026, 2, 9),
-        isCurrentRequest: () => false,
+      // A stale request for week A must neither commit nor schedule a delayed
+      // refresh that overwrites week B (which would also cancel B's refresh).
+      unawaited(
+        viewModel.openWeekContaining(
+          DateTime(2026, 2, 9),
+          isCurrentRequest: () => false,
+        ),
       );
+      async.flushMicrotasks();
+      expect(viewModel.currentDateStart, DateTime(2026, 2, 16));
+
+      // Elapsing past the visible-refresh debounce window must not let the
+      // stale week A overwrite the newer week B.
+      async.elapse(const Duration(seconds: 3));
+      async.flushMicrotasks();
 
       expect(viewModel.currentDateStart, DateTime(2026, 2, 16));
-      expect(viewModel.weekSchedule?.entries.single.title, 'WEEK_B');
-    },
-  );
-
-  test(
-    'stale openWeekContaining does not schedule a delayed refresh overwriting the newer week',
-    () {
-      fakeAsync((async) {
-        final viewModel = WeeklyScheduleViewModel(
-          _FakeScheduleProvider(<ScheduleEntry>[
-            _entry(DateTime(2026, 2, 9), 'WEEK_A'),
-            _entry(DateTime(2026, 2, 16), 'WEEK_B'),
-          ]),
-          FakeScheduleSourceProvider(),
-          nowProvider: () => DateTime(2026, 2, 10, 10),
-        );
-
-        // Open week B; it becomes the current (newer) week and schedules its own
-        // debounced visible refresh.
-        unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 16)));
-        async.flushMicrotasks();
-        expect(viewModel.currentDateStart, DateTime(2026, 2, 16));
-
-        // A stale request for week A must neither commit nor schedule a delayed
-        // refresh that overwrites week B (which would also cancel B's refresh).
-        unawaited(
-          viewModel.openWeekContaining(
-            DateTime(2026, 2, 9),
-            isCurrentRequest: () => false,
-          ),
-        );
-        async.flushMicrotasks();
-        expect(viewModel.currentDateStart, DateTime(2026, 2, 16));
-
-        // Elapsing past the visible-refresh debounce window must not let the
-        // stale week A overwrite the newer week B.
-        async.elapse(const Duration(seconds: 3));
-        async.flushMicrotasks();
-
-        expect(viewModel.currentDateStart, DateTime(2026, 2, 16));
-        viewModel.dispose();
-      });
-    },
-  );
+      viewModel.dispose();
+    });
+  });
 
   test('openWeekContaining completes when cached week read fails', () async {
     final viewModel = WeeklyScheduleViewModel(
@@ -237,32 +230,29 @@ void main() {
     );
   });
 
-  test(
-    'opening a never-fetched empty week schedules forced refresh before visible debounce',
-    () {
-      fakeAsync((async) {
-        final provider = _FakeScheduleProvider(const <ScheduleEntry>[]);
-        final viewModel = WeeklyScheduleViewModel(
-          provider,
-          FakeScheduleSourceProvider(),
-          nowProvider: () => DateTime(2026, 2, 10, 10),
-        );
+  test('opening a never-fetched empty week schedules forced refresh before visible debounce', () {
+    fakeAsync((async) {
+      final provider = _FakeScheduleProvider(const <ScheduleEntry>[]);
+      final viewModel = WeeklyScheduleViewModel(
+        provider,
+        FakeScheduleSourceProvider(),
+        nowProvider: () => DateTime(2026, 2, 10, 10),
+      );
 
-        unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 16)));
-        async.flushMicrotasks();
+      unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 16)));
+      async.flushMicrotasks();
 
-        expect(viewModel.currentDateStart, DateTime(2026, 2, 16));
-        expect(viewModel.visibleWeekNeedsInitialFetch, isTrue);
-        expect(provider.updatedScheduleRequests, 0);
+      expect(viewModel.currentDateStart, DateTime(2026, 2, 16));
+      expect(viewModel.visibleWeekNeedsInitialFetch, isTrue);
+      expect(provider.updatedScheduleRequests, 0);
 
-        async.elapse(const Duration(milliseconds: 120));
-        async.flushMicrotasks();
+      async.elapse(const Duration(milliseconds: 120));
+      async.flushMicrotasks();
 
-        expect(provider.updatedScheduleRequests, 1);
-        viewModel.dispose();
-      });
-    },
-  );
+      expect(provider.updatedScheduleRequests, 1);
+      viewModel.dispose();
+    });
+  });
 
   test('stale open-week requests do not schedule initial refreshes', () {
     fakeAsync((async) {
@@ -318,70 +308,64 @@ void main() {
     });
   });
 
-  test(
-    'switching back to a recently fetched empty week does not refetch immediately',
-    () {
-      fakeAsync((async) {
-        final provider = _FakeScheduleProvider(const <ScheduleEntry>[]);
-        final viewModel = WeeklyScheduleViewModel(
-          provider,
-          FakeScheduleSourceProvider(),
-          nowProvider: () => DateTime(2026, 2, 10, 10),
-        );
+  test('switching back to a recently fetched empty week does not refetch immediately', () {
+    fakeAsync((async) {
+      final provider = _FakeScheduleProvider(const <ScheduleEntry>[]);
+      final viewModel = WeeklyScheduleViewModel(
+        provider,
+        FakeScheduleSourceProvider(),
+        nowProvider: () => DateTime(2026, 2, 10, 10),
+      );
 
-        unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 9)));
-        async.flushMicrotasks();
-        async.elapse(const Duration(milliseconds: 120));
-        async.flushMicrotasks();
-        expect(provider.updatedScheduleRequests, 1);
+      unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 9)));
+      async.flushMicrotasks();
+      async.elapse(const Duration(milliseconds: 120));
+      async.flushMicrotasks();
+      expect(provider.updatedScheduleRequests, 1);
 
-        unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 16)));
-        async.flushMicrotasks();
-        async.elapse(const Duration(milliseconds: 120));
-        async.flushMicrotasks();
-        expect(provider.updatedScheduleRequests, 2);
+      unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 16)));
+      async.flushMicrotasks();
+      async.elapse(const Duration(milliseconds: 120));
+      async.flushMicrotasks();
+      expect(provider.updatedScheduleRequests, 2);
 
-        unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 9)));
-        async.flushMicrotasks();
-        async.elapse(const Duration(milliseconds: 120));
-        async.flushMicrotasks();
-        expect(provider.updatedScheduleRequests, 2);
+      unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 9)));
+      async.flushMicrotasks();
+      async.elapse(const Duration(milliseconds: 120));
+      async.flushMicrotasks();
+      expect(provider.updatedScheduleRequests, 2);
 
-        viewModel.dispose();
-      });
-    },
-  );
+      viewModel.dispose();
+    });
+  });
 
-  test(
-    'failed initial refresh keeps empty week eligible for another initial fetch',
-    () {
-      fakeAsync((async) {
-        final provider = _FailingFirstUpdateScheduleProvider();
-        final viewModel = WeeklyScheduleViewModel(
-          provider,
-          FakeScheduleSourceProvider(),
-          nowProvider: () => DateTime(2026, 2, 10, 10),
-        );
+  test('failed initial refresh keeps empty week eligible for another initial fetch', () {
+    fakeAsync((async) {
+      final provider = _FailingFirstUpdateScheduleProvider();
+      final viewModel = WeeklyScheduleViewModel(
+        provider,
+        FakeScheduleSourceProvider(),
+        nowProvider: () => DateTime(2026, 2, 10, 10),
+      );
 
-        unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 16)));
-        async.flushMicrotasks();
-        async.elapse(const Duration(milliseconds: 120));
-        async.flushMicrotasks();
+      unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 16)));
+      async.flushMicrotasks();
+      async.elapse(const Duration(milliseconds: 120));
+      async.flushMicrotasks();
 
-        expect(provider.updatedScheduleRequests, 1);
-        expect(viewModel.visibleWeekNeedsInitialFetch, isTrue);
+      expect(provider.updatedScheduleRequests, 1);
+      expect(viewModel.visibleWeekNeedsInitialFetch, isTrue);
 
-        unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 16)));
-        async.flushMicrotasks();
-        async.elapse(const Duration(milliseconds: 120));
-        async.flushMicrotasks();
+      unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 16)));
+      async.flushMicrotasks();
+      async.elapse(const Duration(milliseconds: 120));
+      async.flushMicrotasks();
 
-        expect(provider.updatedScheduleRequests, 2);
-        expect(viewModel.visibleWeekNeedsInitialFetch, isFalse);
-        viewModel.dispose();
-      });
-    },
-  );
+      expect(provider.updatedScheduleRequests, 2);
+      expect(viewModel.visibleWeekNeedsInitialFetch, isFalse);
+      viewModel.dispose();
+    });
+  });
 
   test(
     'stale metadata checks do not cancel newer visible initial refresh timers',

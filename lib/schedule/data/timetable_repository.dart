@@ -146,7 +146,9 @@ class TimetableRepository {
       return (
         window: (
           schedule: previousSchedule,
-          coverage: coverage.map(ScheduleQueryInformationEntity.decode).toList(),
+          coverage: coverage
+              .map(ScheduleQueryInformationEntity.decode)
+              .toList(),
           previousSources: previousSources,
           currentSources: currentSources,
           reconciliation: reconciliation,
@@ -448,7 +450,8 @@ class TimetableRepository {
         where: 'id=?',
         whereArgs: [id],
         limit: 1,
-      )).firstOrNull?['includeAll'] == 0;
+      )).firstOrNull?['includeAll'] ==
+      0;
 
   Future<void> _applySelectionRenameTx(
     DatabaseExecutor tx, {
@@ -519,14 +522,17 @@ class TimetableRepository {
       final scope = ClassReminderScope.values[row['scope'] as int];
       final occurrenceStartMs = row['occurrenceStart'] as int?;
       if (scope == ClassReminderScope.oneTime && !removeOldRule) {
-        final stillUsesOld = occurrenceStartMs != null &&
+        final stillUsesOld =
+            occurrenceStartMs != null &&
             (await tx.query(
               ScheduleEntryEntity.tableName(),
               columns: ['title'],
               where: 'sourceIdentity=? AND start=?',
               whereArgs: [sourceIdentity, occurrenceStartMs],
             )).any(
-              (e) => CanonicalClassName.fromTitle(e['title'] as String) == oldCanonical,
+              (e) =>
+                  CanonicalClassName.fromTitle(e['title'] as String) ==
+                  oldCanonical,
             );
         if (stillUsesOld) continue;
       }

@@ -81,11 +81,7 @@ void main() {
   testWidgets('shows weekly current-time indicator when now is in range', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _buildApp(
-        now: DateTime(2026, 2, 11, 12, 15),
-      ),
-    );
+    await tester.pumpWidget(_buildApp(now: DateTime(2026, 2, 11, 12, 15)));
 
     expect(find.byType(ScheduleCurrentTimeIndicator), findsOneWidget);
   });
@@ -93,11 +89,7 @@ void main() {
   testWidgets('hides weekly current-time indicator before visible hours', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _buildApp(
-        now: DateTime(2026, 2, 11, 6, 55),
-      ),
-    );
+    await tester.pumpWidget(_buildApp(now: DateTime(2026, 2, 11, 6, 55)));
 
     expect(find.byType(ScheduleCurrentTimeIndicator), findsNothing);
   });
@@ -105,11 +97,7 @@ void main() {
   testWidgets('shows weekly current-time indicator at visible start hour', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _buildApp(
-        now: DateTime(2026, 2, 11, 7, 0),
-      ),
-    );
+    await tester.pumpWidget(_buildApp(now: DateTime(2026, 2, 11, 7, 0)));
 
     expect(find.byType(ScheduleCurrentTimeIndicator), findsOneWidget);
   });
@@ -117,11 +105,7 @@ void main() {
   testWidgets('hides weekly current-time indicator after visible hours', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _buildApp(
-        now: DateTime(2026, 2, 11, 19, 0),
-      ),
-    );
+    await tester.pumpWidget(_buildApp(now: DateTime(2026, 2, 11, 19, 0)));
 
     expect(find.byType(ScheduleCurrentTimeIndicator), findsNothing);
   });
@@ -129,11 +113,7 @@ void main() {
   testWidgets('hides weekly current-time indicator when today is not visible', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _buildApp(
-        now: DateTime(2026, 3, 1, 12, 0),
-      ),
-    );
+    await tester.pumpWidget(_buildApp(now: DateTime(2026, 3, 1, 12, 0)));
 
     expect(find.byType(ScheduleCurrentTimeIndicator), findsNothing);
   });

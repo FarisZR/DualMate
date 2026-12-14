@@ -7,12 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('registers approved light and dark agenda tokens', () {
-    final light = ColorPalettes.buildTheme(
-      AppTheme.Light,
-    ).extension<DatesAgendaTheme>()!;
-    final dark = ColorPalettes.buildTheme(
-      AppTheme.Dark,
-    ).extension<DatesAgendaTheme>()!;
+    final light = ColorPalettes.buildTheme(AppTheme.Light)
+        .extension<DatesAgendaTheme>()!;
+    final dark = ColorPalettes.buildTheme(AppTheme.Dark)
+        .extension<DatesAgendaTheme>()!;
 
     expect(light.examContainer, const Color(0xFFFBE9E9));
     expect(light.examForeground, const Color(0xFF3B0A0A));

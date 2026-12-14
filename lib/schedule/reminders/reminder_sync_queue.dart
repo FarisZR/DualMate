@@ -23,8 +23,9 @@ class ReminderSyncRequest {
   }) : enqueuedAt = enqueuedAt ?? DateTime.now();
 }
 
-typedef ReminderReconcileCallback =
-    Future<void> Function(ReminderSyncRequest request);
+typedef ReminderReconcileCallback = Future<void> Function(
+  ReminderSyncRequest request,
+);
 
 class ReminderSyncQueue {
   final ReminderReconcileCallback _reconcile;

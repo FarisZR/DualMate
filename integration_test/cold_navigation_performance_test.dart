@@ -1749,7 +1749,8 @@ Future<_ScenarioEvidence> _switchDualisTab(WidgetTester tester) async {
   );
   await _pumpUntil(
     tester,
-    condition: () => _currentPagePosition(tester, pager) == 1 &&
+    condition: () =>
+        _currentPagePosition(tester, pager) == 1 &&
         find.byType(ExamResultsPage).evaluate().isNotEmpty,
     description: 'Dualis exam results page to finish sliding into view',
   );

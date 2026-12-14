@@ -5,15 +5,12 @@ import 'package:dualmate/schedule/service/rapla/rapla_parsing_utils.dart';
 import 'package:html/dom.dart';
 
 class RaplaMonthlyResponseParser {
-  static ScheduleQueryResult parseMonthlyTable(
-    Element monthTable,
-  ) {
+  static ScheduleQueryResult parseMonthlyTable(Element monthTable) {
     var title = monthTable.parent?.getElementsByClassName("title") ?? [];
     if (title.isEmpty) {
-      return ScheduleQueryResult(
-        Schedule.fromList([]),
-        [ParseError.missingRange("Missing month title", StackTrace.current)],
-      );
+      return ScheduleQueryResult(Schedule.fromList([]), [
+        ParseError.missingRange("Missing month title", StackTrace.current),
+      ]);
     }
 
     var monthAndYear = title[0].text;
@@ -22,10 +19,9 @@ class RaplaMonthlyResponseParser {
     var month = _monthStringToDateTime(monthAndYear);
 
     if (year == null || month == null) {
-      return ScheduleQueryResult(
-        Schedule.fromList([]),
-        [ParseError.missingRange("Invalid month/year", StackTrace.current)],
-      );
+      return ScheduleQueryResult(Schedule.fromList([]), [
+        ParseError.missingRange("Invalid month/year", StackTrace.current),
+      ]);
     }
 
     var dayCells = monthTable.getElementsByClassName("month_cell");

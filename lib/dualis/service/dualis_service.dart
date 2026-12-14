@@ -14,26 +14,20 @@ abstract class DualisService {
     CancellationToken? cancellationToken,
   ]);
 
-  Future<StudyGrades> queryStudyGrades([
-    CancellationToken? cancellationToken,
-  ]);
+  Future<StudyGrades> queryStudyGrades([CancellationToken? cancellationToken]);
 
   Future<List<String>> querySemesterNames([
     CancellationToken? cancellationToken,
   ]);
 
-  Future<List<Module>> queryAllModules([
-    CancellationToken? cancellationToken,
-  ]);
+  Future<List<Module>> queryAllModules([CancellationToken? cancellationToken]);
 
   Future<Semester> querySemester(
     String name, [
     CancellationToken? cancellationToken,
   ]);
 
-  Future<void> logout([
-    CancellationToken? cancellationToken,
-  ]);
+  Future<void> logout([CancellationToken? cancellationToken]);
 
   void clearCache();
 }
@@ -53,9 +47,7 @@ class DualisServiceImpl extends DualisService {
   }
 
   @override
-  Future<StudyGrades> queryStudyGrades([
-    CancellationToken? cancellationToken,
-  ]) {
+  Future<StudyGrades> queryStudyGrades([CancellationToken? cancellationToken]) {
     return captureDualisScraperForOperation(_dualisScraper)
         .loadStudyGrades(cancellationToken);
   }
@@ -101,23 +93,23 @@ class DualisServiceImpl extends DualisService {
 
     final modules = <Module>[];
     for (final module in semesterModules) {
-      modules.add(Module(
-        await scraper.loadModuleExams(module.detailsUrl, cancellationToken),
-        module.id,
-        module.name,
-        module.credits,
-        module.finalGrade,
-        module.state,
-      ));
+      modules.add(
+        Module(
+          await scraper.loadModuleExams(module.detailsUrl, cancellationToken),
+          module.id,
+          module.name,
+          module.credits,
+          module.finalGrade,
+          module.state,
+        ),
+      );
     }
 
     return Semester(name, modules);
   }
 
   @override
-  Future<void> logout([
-    CancellationToken? cancellationToken,
-  ]) {
+  Future<void> logout([CancellationToken? cancellationToken]) {
     return _dualisScraper.logout(cancellationToken);
   }
 

@@ -238,10 +238,7 @@ void main() {
           data: const MediaQueryData(textScaler: TextScaler.linear(2)),
           child: SizedBox(
             width: contentWidth,
-            child: ImportantEventAgendaRow(
-              data: row,
-              layoutSpec: layoutSpec,
-            ),
+            child: ImportantEventAgendaRow(data: row, layoutSpec: layoutSpec),
           ),
         ),
       ),
