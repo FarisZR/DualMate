@@ -476,36 +476,7 @@ Future<void> _runDiagnosticScenarios(
   _ScenarioRecorder recorder,
   ColdNavigationFixture fixture,
 ) async {
-  await recorder.measure(
-    'schedule_cold_placeholder_to_populated',
-    animated: false,
-    action: () async {
-      unawaited(app.main());
-      await _waitFor(
-        tester,
-        find.byKey(const ValueKey<String>('main_page_initial_placeholder')),
-        description: 'cold startup placeholder',
-      );
-      await _waitForLoadedSchedule(tester);
-      return const _ScenarioEvidence(
-        finalStateReached: true,
-        intermediateFramesRendered: true,
-        finalStateDescription:
-            'schedule entries rendered after startup placeholder',
-      );
-    },
-  );
-
-  await _waitForWeeklyScheduleInitialization(tester);
-  await recorder.measure(
-    'schedule_cold_first_populated_swipe',
-    action: () => _flingScheduleWeek(
-      tester,
-      forward: true,
-      description: 'cold first swipe',
-      expectedWeekStart: fixture.tallWeekStart,
-    ),
-  );
+  await _runScheduleColdStart(tester, recorder, fixture);
 
   await _settleFrameSchedulerIdle(tester);
   await recorder.measure(

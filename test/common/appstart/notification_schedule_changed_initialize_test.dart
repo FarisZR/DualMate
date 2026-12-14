@@ -18,191 +18,49 @@ void main() {
     KiwiContainer().clear();
   });
 
-  test('schedule change notification does not require localization in Kiwi',
-      () async {
-    final scheduleProvider = _FakeScheduleProvider();
-    final preferencesProvider = _FakePreferencesProvider();
-    final notificationApi = _RecordingNotificationApi();
-    final container = KiwiContainer();
+  test(
+    'schedule change notification does not require localization in Kiwi',
+    () async {
+      final (:scheduleProvider, :notificationApi) =
+          _setupRecordingNotification();
 
-    container.registerInstance<ScheduleProvider>(scheduleProvider);
-    container.registerInstance<PreferencesProvider>(preferencesProvider);
-    container.registerInstance<NotificationApi>(notificationApi);
+      await scheduleProvider.emitScheduleChanged(_addedClassDiff());
 
-    NotificationScheduleChangedInitialize().setupNotification();
+      expect(notificationApi.titles, isNotEmpty);
+      expect(notificationApi.messages.single, contains('Mathematics'));
+    },
+  );
 
-    final start = DateTime.now().add(const Duration(days: 1));
-    await scheduleProvider.emitScheduleChanged(
-      ScheduleDiff(
-        addedEntries: [
-          ScheduleEntry(
-            start: start,
-            end: start.add(const Duration(hours: 1)),
-            title: 'Mathematics',
-            details: 'Lecture',
-            professor: 'Prof',
-            room: 'R1',
-            type: ScheduleEntryType.Class,
-          ),
-        ],
-        removedEntries: const [],
-        updatedEntries: const [],
-      ),
-    );
+  test(
+    'schedule change notification waits for notification dispatch',
+    () async {
+      final notificationApi = _BlockingNotificationApi();
+      final scheduleProvider = _registerNotificationDependencies(
+        notificationApi: notificationApi,
+      );
 
-    expect(notificationApi.titles, isNotEmpty);
-    expect(notificationApi.messages.single, contains('Mathematics'));
-  });
+      var callbackCompleted = false;
+      final callbackFuture = scheduleProvider
+          .emitScheduleChanged(_addedClassDiff())
+          .then((_) => callbackCompleted = true);
 
-  test('schedule change notification waits for notification dispatch',
-      () async {
-    final scheduleProvider = _FakeScheduleProvider();
-    final preferencesProvider = _FakePreferencesProvider();
-    final notificationApi = _BlockingNotificationApi();
-    final container = KiwiContainer();
+      await Future<void>.delayed(Duration.zero);
 
-    container.registerInstance<ScheduleProvider>(scheduleProvider);
-    container.registerInstance<PreferencesProvider>(preferencesProvider);
-    container.registerInstance<NotificationApi>(notificationApi);
+      expect(notificationApi.callCount, 1);
+      expect(callbackCompleted, isFalse);
 
-    NotificationScheduleChangedInitialize().setupNotification();
+      notificationApi.completePendingNotification();
+      await callbackFuture;
 
-    var callbackCompleted = false;
-    final start = DateTime.now().add(const Duration(days: 1));
-    final callbackFuture = scheduleProvider
-        .emitScheduleChanged(
-          ScheduleDiff(
-            addedEntries: [
-              ScheduleEntry(
-                start: start,
-                end: start.add(const Duration(hours: 1)),
-                title: 'Mathematics',
-                details: 'Lecture',
-                professor: 'Prof',
-                room: 'R1',
-                type: ScheduleEntryType.Class,
-              ),
-            ],
-            removedEntries: const [],
-            updatedEntries: const [],
-          ),
-        )
-        .then((_) => callbackCompleted = true);
-
-    await Future<void>.delayed(Duration.zero);
-
-    expect(notificationApi.callCount, 1);
-    expect(callbackCompleted, isFalse);
-
-    notificationApi.completePendingNotification();
-    await callbackFuture;
-
-    expect(callbackCompleted, isTrue);
-  });
+      expect(callbackCompleted, isTrue);
+    },
+  );
 
   test('schedule change notification suppresses far-future entries', () async {
-    final scheduleProvider = _FakeScheduleProvider();
-    final preferencesProvider = _FakePreferencesProvider();
-    final notificationApi = _RecordingNotificationApi();
-    final container = KiwiContainer();
+    final (:scheduleProvider, :notificationApi) = _setupRecordingNotification();
 
-    container.registerInstance<ScheduleProvider>(scheduleProvider);
-    container.registerInstance<PreferencesProvider>(preferencesProvider);
-    container.registerInstance<NotificationApi>(notificationApi);
-
-    NotificationScheduleChangedInitialize().setupNotification();
-
-    final start = DateTime.now().add(const Duration(days: 30));
     await scheduleProvider.emitScheduleChanged(
-      ScheduleDiff(
-        addedEntries: [
-          ScheduleEntry(
-            start: start,
-            end: start.add(const Duration(hours: 1)),
-            title: 'Mathematics',
-            details: 'Lecture',
-            professor: 'Prof',
-            room: 'R1',
-            type: ScheduleEntryType.Class,
-          ),
-        ],
-        removedEntries: const [],
-        updatedEntries: const [],
-      ),
-    );
-
-    expect(notificationApi.titles, isEmpty);
-    expect(notificationApi.messages, isEmpty);
-  });
-
-  test('schedule change notification stays silent while app is attended',
-      () async {
-    final scheduleProvider = _FakeScheduleProvider();
-    final preferencesProvider = _FakePreferencesProvider();
-    preferencesProvider.isAppAttended = true;
-    final notificationApi = _RecordingNotificationApi();
-    final container = KiwiContainer();
-
-    container.registerInstance<ScheduleProvider>(scheduleProvider);
-    container.registerInstance<PreferencesProvider>(preferencesProvider);
-    container.registerInstance<NotificationApi>(notificationApi);
-
-    NotificationScheduleChangedInitialize().setupNotification();
-
-    final start = DateTime.now().add(const Duration(days: 1));
-    await scheduleProvider.emitScheduleChanged(
-      ScheduleDiff(
-        addedEntries: [
-          ScheduleEntry(
-            start: start,
-            end: start.add(const Duration(hours: 1)),
-            title: 'Mathematics',
-            details: 'Lecture',
-            professor: 'Prof',
-            room: 'R1',
-            type: ScheduleEntryType.Class,
-          ),
-        ],
-        removedEntries: const [],
-        updatedEntries: const [],
-      ),
-    );
-
-    expect(notificationApi.titles, isEmpty);
-    expect(notificationApi.messages, isEmpty);
-  });
-
-  test('schedule change notification stays silent for user browsing origin',
-      () async {
-    final scheduleProvider = _FakeScheduleProvider();
-    final preferencesProvider = _FakePreferencesProvider();
-    final notificationApi = _RecordingNotificationApi();
-    final container = KiwiContainer();
-
-    container.registerInstance<ScheduleProvider>(scheduleProvider);
-    container.registerInstance<PreferencesProvider>(preferencesProvider);
-    container.registerInstance<NotificationApi>(notificationApi);
-
-    NotificationScheduleChangedInitialize().setupNotification();
-
-    final start = DateTime.now().add(const Duration(days: 1));
-    await scheduleProvider.emitScheduleChanged(
-      ScheduleDiff(
-        addedEntries: [
-          ScheduleEntry(
-            start: start,
-            end: start.add(const Duration(hours: 1)),
-            title: 'Mathematics',
-            details: 'Lecture',
-            professor: 'Prof',
-            room: 'R1',
-            type: ScheduleEntryType.Class,
-          ),
-        ],
-        removedEntries: const [],
-        updatedEntries: const [],
-      ),
-      origin: ScheduleRefreshOrigin.userBrowsing,
+      _addedClassDiff(offsetFromNow: const Duration(days: 30)),
     );
 
     expect(notificationApi.titles, isEmpty);
@@ -210,42 +68,105 @@ void main() {
   });
 
   test(
-      'schedule change notification stays silent for foreground maintenance origin',
-      () async {
-    final scheduleProvider = _FakeScheduleProvider();
-    final preferencesProvider = _FakePreferencesProvider();
-    final notificationApi = _RecordingNotificationApi();
-    final container = KiwiContainer();
+    'schedule change notification stays silent while app is attended',
+    () async {
+      final (:scheduleProvider, :notificationApi) = _setupRecordingNotification(
+        isAppAttended: true,
+      );
 
-    container.registerInstance<ScheduleProvider>(scheduleProvider);
-    container.registerInstance<PreferencesProvider>(preferencesProvider);
-    container.registerInstance<NotificationApi>(notificationApi);
+      await scheduleProvider.emitScheduleChanged(_addedClassDiff());
 
-    NotificationScheduleChangedInitialize().setupNotification();
+      expect(notificationApi.titles, isEmpty);
+      expect(notificationApi.messages, isEmpty);
+    },
+  );
 
-    final start = DateTime.now().add(const Duration(days: 1));
-    await scheduleProvider.emitScheduleChanged(
-      ScheduleDiff(
-        addedEntries: [
-          ScheduleEntry(
-            start: start,
-            end: start.add(const Duration(hours: 1)),
-            title: 'Mathematics',
-            details: 'Lecture',
-            professor: 'Prof',
-            room: 'R1',
-            type: ScheduleEntryType.Class,
-          ),
-        ],
-        removedEntries: const [],
-        updatedEntries: const [],
+  test(
+    'schedule change notification stays silent for user browsing origin',
+    () async {
+      final (:scheduleProvider, :notificationApi) =
+          _setupRecordingNotification();
+
+      await scheduleProvider.emitScheduleChanged(
+        _addedClassDiff(),
+        origin: ScheduleRefreshOrigin.userBrowsing,
+      );
+
+      expect(notificationApi.titles, isEmpty);
+      expect(notificationApi.messages, isEmpty);
+    },
+  );
+
+  test(
+    'schedule change notification stays silent for foreground maintenance origin',
+    () async {
+      final (:scheduleProvider, :notificationApi) =
+          _setupRecordingNotification();
+
+      await scheduleProvider.emitScheduleChanged(
+        _addedClassDiff(),
+        origin: ScheduleRefreshOrigin.foregroundMaintenance,
+      );
+
+      expect(notificationApi.titles, isEmpty);
+      expect(notificationApi.messages, isEmpty);
+    },
+  );
+}
+
+({
+  _FakeScheduleProvider scheduleProvider,
+  _RecordingNotificationApi notificationApi,
+})
+_setupRecordingNotification({bool isAppAttended = false}) {
+  final notificationApi = _RecordingNotificationApi();
+  final scheduleProvider = _registerNotificationDependencies(
+    notificationApi: notificationApi,
+    isAppAttended: isAppAttended,
+  );
+  return (
+    scheduleProvider: scheduleProvider,
+    notificationApi: notificationApi,
+  );
+}
+
+_FakeScheduleProvider _registerNotificationDependencies({
+  required NotificationApi notificationApi,
+  bool isAppAttended = false,
+}) {
+  final scheduleProvider = _FakeScheduleProvider();
+  final preferencesProvider = _FakePreferencesProvider()
+    ..isAppAttended = isAppAttended;
+  final container = KiwiContainer();
+
+  container.registerInstance<ScheduleProvider>(scheduleProvider);
+  container.registerInstance<PreferencesProvider>(preferencesProvider);
+  container.registerInstance<NotificationApi>(notificationApi);
+
+  NotificationScheduleChangedInitialize().setupNotification();
+  return scheduleProvider;
+}
+
+ScheduleDiff _addedClassDiff({
+  Duration offsetFromNow = const Duration(days: 1),
+  String title = 'Mathematics',
+}) {
+  final start = DateTime.now().add(offsetFromNow);
+  return ScheduleDiff(
+    addedEntries: [
+      ScheduleEntry(
+        start: start,
+        end: start.add(const Duration(hours: 1)),
+        title: title,
+        details: 'Lecture',
+        professor: 'Prof',
+        room: 'R1',
+        type: ScheduleEntryType.Class,
       ),
-      origin: ScheduleRefreshOrigin.foregroundMaintenance,
-    );
-
-    expect(notificationApi.titles, isEmpty);
-    expect(notificationApi.messages, isEmpty);
-  });
+    ],
+    removedEntries: const [],
+    updatedEntries: const [],
+  );
 }
 
 class _FakeScheduleProvider implements ScheduleProvider {
