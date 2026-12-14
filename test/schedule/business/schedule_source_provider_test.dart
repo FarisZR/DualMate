@@ -75,6 +75,21 @@ void main() {
     expect(setupSuccess, isFalse);
   });
 
+  test('two iCal timetables stay distinct', () async {
+    final first = _configuration(
+      ScheduleSourceType.Ical,
+      'https://a.test/a.ics',
+    );
+    final second = _configuration(
+      ScheduleSourceType.Ical,
+      'https://b.test/b.ics',
+    );
+    final provider = _provider(_Timetables([first, second]));
+
+    expect(await provider.setupScheduleSource(), isTrue);
+    expect(provider.activeSourceIdentities, [first.id, second.id]);
+  });
+
   test(
     'source callbacks during Save keep the active performance fixture',
     () async {
@@ -306,7 +321,7 @@ ScheduleSourceProvider _provider(_Timetables configs) =>
     ScheduleSourceProvider(_FakePreferencesProvider(), true, configs);
 TimetableConfiguration _configuration(ScheduleSourceType type, String value) =>
     TimetableConfiguration(
-      id: type.name,
+      id: ScheduleSourceIdentity.create(type, value),
       label: type.name,
       type: type,
       value: value,
