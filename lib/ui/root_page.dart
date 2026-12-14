@@ -82,7 +82,7 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
     'com.fariszr.dualmate/navigation',
   );
   static const _themeChannel = MethodChannel('com.fariszr.dualmate/theme');
-  SystemColorPalette? _systemColors;
+  SystemColorSchemes? _systemColors;
   String? _pendingRoute;
   PerformanceTelemetryTask? _startupTask;
   bool _perfOverlayLoaded = false;
@@ -155,7 +155,7 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
 
   Future<void> _refreshSystemColors() async {
     try {
-      final colors = SystemColorPalette.fromPlatform(
+      final colors = systemColorSchemes(
         await _themeChannel.invokeMethod<Object?>('getSystemColors'),
       );
       if (mounted && colors != _systemColors)

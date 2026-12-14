@@ -46,7 +46,7 @@ class ColorPalettes {
   /// get a palette generated from DualMate red.
   static ThemeData buildTheme(
     AppTheme theme, {
-    SystemColorPalette? systemColors,
+    SystemColorSchemes? systemColors,
   }) {
     final brightness = switch (theme) {
       AppTheme.System => PlatformUtil.platformBrightness(),
@@ -55,7 +55,7 @@ class ColorPalettes {
     };
     final isDark = brightness == Brightness.dark;
     final colors =
-        systemColors?.toColorScheme(brightness) ??
+        (isDark ? systemColors?.dark : systemColors?.light) ??
         ColorScheme.fromSeed(seedColor: main, brightness: brightness);
     final divider = colors.outlineVariant;
     return ThemeData(

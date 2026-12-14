@@ -19,31 +19,18 @@ approximated.
 
 # Solution
 
-DualMate now uses the colors Android already generated, without deriving new
-ones:
+The existing theme channel calls `SystemColors.read` on Android 12 and newer.
+It reads the five system palettes in Material tone order. On Android 14+
+it also reads the light and dark roles, including fixed colors, using the
+same names as Material's `DynamicColor.name`.
 
-- `MainActivity` answers `getSystemColors` on the `com.fariszr.dualmate/theme`
-  channel through `SystemColors.readFromSystem` (`theme/SystemColors.kt`).
-  - Android 12+: the five tonal palettes `system_accent1..3` and
-    `system_neutral1..2`, ordered by Material tone 0, 10, ..., 95, 99, 100.
-  - Android 14+: also the finished light and dark Material 3 roles
-    (`system_primary_light`, `system_surface_container_dark`,
-    `system_primary_fixed`, ...). They already reflect the chosen style and
-    contrast setting.
-- `SystemColorPalette` (`lib/common/ui/system_color_palette.dart`) parses that
-  result and builds the `ColorScheme`. Android 14+ roles are used exactly.
-  Roles Android does not expose (inverse surface/primary, shadow, scrim) and
-  all roles on Android 12–13 come from the system palettes with the standard
-  Material 3 role tones.
-- `ColorPalettes.buildTheme(..., systemColors:)` uses that scheme. Android 11
-  and older still get the DualMate red seed.
-- The palette compares by value, so the refresh on every app resume does not
-  rebuild `MaterialApp` unless the system colors actually changed.
+`systemColorSchemes` uses each supplied role directly. For missing roles and
+Android 12–13, Material resolves tones from the five palettes. Android 11
+and older keep DualMate red. Flutter compares the light and dark schemes
+by value, so unchanged colors on resume skip the app rebuild.
 
 # Tests
 
-- `test/common/ui/system_color_palette_test.dart`: parsing, monochrome stays
-  gray in both brightnesses, Android 12–13 tone mapping, exact Android 14+
-  roles, value equality, and `buildTheme` wiring.
-- `android/app/src/test/java/com/fariszr/dualmate/theme/SystemColorsTest.kt`:
-  palette tone order and light/dark role split.
+- `system_color_palette_test.dart` covers neutral and colorful themes,
+  Android 14 overrides, unchanged colors on resume and unavailable palettes.
+- `SystemColorsTest.kt` checks resource order and light, dark and fixed roles.

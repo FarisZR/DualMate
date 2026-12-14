@@ -37,7 +37,7 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "getSystemColors" -> result.success(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        SystemColors.readFromSystem(this)
+                        SystemColors.read(Build.VERSION.SDK_INT, ::getColor)
                     } else null
                 )
                 else -> result.notImplemented()
