@@ -1,4 +1,8 @@
-typedef TimetableRenameKey = (String sourceIdentity, String oldTitle, String newTitle);
+typedef TimetableRenameKey = (
+  String sourceIdentity,
+  String oldTitle,
+  String newTitle,
+);
 
 class PendingTimetableRename {
   static const int statusPending = 0;

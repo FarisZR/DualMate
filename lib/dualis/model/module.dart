@@ -8,12 +8,5 @@ class Module {
   final String grade;
   final ExamState state;
 
-  Module(
-    this.exams,
-    this.id,
-    this.name,
-    this.credits,
-    this.grade,
-    this.state,
-  );
+  Module(this.exams, this.id, this.name, this.credits, this.grade, this.state);
 }

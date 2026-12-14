@@ -31,7 +31,9 @@ class ScheduleRenameReconciler {
     Set<TimetableRenameKey> dismissedKeys = const {},
     DateTime? now,
   }) {
-    if (sources.isEmpty || previous.entries.isEmpty || updated.entries.isEmpty) {
+    if (sources.isEmpty ||
+        previous.entries.isEmpty ||
+        updated.entries.isEmpty) {
       return const ScheduleRenameReconciliationResult();
     }
     final timestamp = now ?? DateTime.now();
@@ -67,7 +69,12 @@ class ScheduleRenameReconciler {
     final grouped = <String, List<ScheduleEntry>>{};
     for (final e in entries) {
       if (ScheduleMarkerEvent.isMarkerEntry(e)) continue;
-      grouped.putIfAbsent(e.sourceIdentity.isEmpty ? primaryId : e.sourceIdentity, () => []).add(e);
+      grouped
+          .putIfAbsent(
+            e.sourceIdentity.isEmpty ? primaryId : e.sourceIdentity,
+            () => [],
+          )
+          .add(e);
     }
     return grouped;
   }
@@ -92,9 +99,23 @@ typedef _TitleInfo = ({
 
 class _SourceReconciler {
   static const _stopWords = {
-    'klausur', 'pruefung', 'prüfung', 'vorlesung', 'uebung', 'übung',
-    'tutorium', 'praktikum', 'seminar', 'online', 'labor', 'termin',
-    'veranstaltung', 'exam', 'lecture', 'class', 'test',
+    'klausur',
+    'pruefung',
+    'prüfung',
+    'vorlesung',
+    'uebung',
+    'übung',
+    'tutorium',
+    'praktikum',
+    'seminar',
+    'online',
+    'labor',
+    'termin',
+    'veranstaltung',
+    'exam',
+    'lecture',
+    'class',
+    'test',
   };
   static final _tokenPattern = RegExp(r'[a-z0-9äöüß]+', caseSensitive: false);
   static final _codeSplitPattern = RegExp(r'[\s,;/]+');
@@ -114,12 +135,16 @@ class _SourceReconciler {
     this.uncertain,
   );
 
-  void reconcile(List<ScheduleEntry> prevEntries, List<ScheduleEntry> nextEntries) {
+  void reconcile(
+    List<ScheduleEntry> prevEntries,
+    List<ScheduleEntry> nextEntries,
+  ) {
     final remainingNext = List<ScheduleEntry>.from(nextEntries);
     final remainingPrev = _pairBySlot(
       prevEntries,
       remainingNext,
-      canPair: (a, b) => (a.externalId?.isNotEmpty ?? false) && a.externalId == b.externalId,
+      canPair: (a, b) =>
+          (a.externalId?.isNotEmpty ?? false) && a.externalId == b.externalId,
       onPair: (a, b) => _recordAuto(a.title, b.title),
     );
     final prevByTitle = _groupByTitle(remainingPrev);
@@ -132,7 +157,10 @@ class _SourceReconciler {
     ];
     final appearedNew = [
       for (final entry in nextByTitle.entries)
-        ..._pairBySlot(entry.value, List.of(prevByTitle[entry.key] ?? const [])),
+        ..._pairBySlot(
+          entry.value,
+          List.of(prevByTitle[entry.key] ?? const []),
+        ),
     ];
     if (vanishedOld.isEmpty || appearedNew.isEmpty) return;
 
@@ -217,7 +245,11 @@ class _SourceReconciler {
         final oldEntry = vanishedOld[i];
         final newEntry = appearedNew[j];
         if (oldEntry.title == newEntry.title ||
-            dismissedKeys.contains((source.id, oldEntry.title, newEntry.title))) {
+            dismissedKeys.contains((
+              source.id,
+              oldEntry.title,
+              newEntry.title,
+            ))) {
           continue;
         }
         final match = _scorePair(i, j, oldEntry, newEntry);
@@ -236,7 +268,8 @@ class _SourceReconciler {
     final usedOld = <int>{};
     final usedNew = <int>{};
     for (final m in candidates) {
-      if (usedOld.contains(m.oldIndex) || usedNew.contains(m.newIndex)) continue;
+      if (usedOld.contains(m.oldIndex) || usedNew.contains(m.newIndex))
+        continue;
       usedOld.add(m.oldIndex);
       usedNew.add(m.newIndex);
       if (m.isHighConfidence) {
@@ -245,7 +278,8 @@ class _SourceReconciler {
         final key = (source.id, m.oldEntry.title, m.newEntry.title);
         if (autoApplied.containsKey(key)) continue;
         final existing = uncertain[key];
-        if (existing == null || m.newEntry.start.isBefore(existing.candidateStart)) {
+        if (existing == null ||
+            m.newEntry.start.isBefore(existing.candidateStart)) {
           uncertain[key] = PendingTimetableRename(
             sourceIdentity: source.id,
             oldTitle: m.oldEntry.title,
@@ -265,7 +299,8 @@ class _SourceReconciler {
     ScheduleEntry oldEntry,
     ScheduleEntry newEntry,
   ) {
-    if (_hasConflictingUid(oldEntry, newEntry) || !_isCompatibleType(oldEntry, newEntry)) {
+    if (_hasConflictingUid(oldEntry, newEntry) ||
+        !_isCompatibleType(oldEntry, newEntry)) {
       return null;
     }
     final infoOld = _titleInfo(oldEntry.title);
@@ -276,13 +311,20 @@ class _SourceReconciler {
       return null;
     }
 
-    final sameCanonical = infoOld.baseLower.isNotEmpty && infoOld.baseLower == infoNew.baseLower;
+    final sameCanonical =
+        infoOld.baseLower.isNotEmpty && infoOld.baseLower == infoNew.baseLower;
     final exactSlot = _isExactSlot(oldEntry, newEntry);
     final sameSlot = exactSlot || _stronglyOverlapsSameDay(oldEntry, newEntry);
     final titleSimilar = sameCanonical || _areTitlesSimilar(infoOld, infoNew);
-    final canPrompt = !source.includeAll && !source.exceptions.contains(newEntry.title);
+    final canPrompt =
+        !source.includeAll && !source.exceptions.contains(newEntry.title);
 
-    final (baseScore, isHighConfidence) = switch ((sameCanonical, sameSlot, titleSimilar, canPrompt)) {
+    final (baseScore, isHighConfidence) = switch ((
+      sameCanonical,
+      sameSlot,
+      titleSimilar,
+      canPrompt,
+    )) {
       (true, _, _, _) => (95, true),
       (false, true, true, _) => (85, true),
       (false, true, false, true) => (60, false),
@@ -294,7 +336,10 @@ class _SourceReconciler {
     final bonus =
         (exactSlot ? 4 : 0) +
         (oldEntry.room.isNotEmpty && oldEntry.room == newEntry.room ? 2 : 0) +
-        (oldEntry.professor.isNotEmpty && oldEntry.professor == newEntry.professor ? 2 : 0);
+        (oldEntry.professor.isNotEmpty &&
+                oldEntry.professor == newEntry.professor
+            ? 2
+            : 0);
     return (
       oldIndex: oldIndex,
       newIndex: newIndex,
@@ -302,7 +347,10 @@ class _SourceReconciler {
       newEntry: newEntry,
       score: baseScore + bonus,
       isHighConfidence: isHighConfidence,
-      distanceMinutes: oldEntry.start.difference(newEntry.start).abs().inMinutes,
+      distanceMinutes: oldEntry.start
+          .difference(newEntry.start)
+          .abs()
+          .inMinutes,
     );
   }
 
@@ -315,7 +363,9 @@ class _SourceReconciler {
       a.start.isAtSameMomentAs(b.start) && a.end.isAtSameMomentAs(b.end);
 
   bool _isCompatibleType(ScheduleEntry a, ScheduleEntry b) {
-    if (a.type == b.type || a.type == ScheduleEntryType.Unknown || b.type == ScheduleEntryType.Unknown) {
+    if (a.type == b.type ||
+        a.type == ScheduleEntryType.Unknown ||
+        b.type == ScheduleEntryType.Unknown) {
       return true;
     }
     const lecture = {ScheduleEntryType.Class, ScheduleEntryType.Online};
@@ -324,7 +374,8 @@ class _SourceReconciler {
 
   _TitleInfo _titleInfo(String title) => _titleInfoCache.putIfAbsent(title, () {
     final canonical = CanonicalClassName.fromTitle(title);
-    final baseLower = CanonicalClassName.removeCourseCodeSuffix(canonical).toLowerCase();
+    final baseLower = CanonicalClassName.removeCourseCodeSuffix(canonical)
+        .toLowerCase();
     final tokens = _tokenPattern
         .allMatches(baseLower)
         .map((m) => m.group(0)!)
@@ -357,15 +408,21 @@ class _SourceReconciler {
     if (a.tokenSet.isEmpty || b.tokenSet.isEmpty) return false;
     final shared = a.tokenSet.intersection(b.tokenSet).length;
     if (shared > 0) {
-      if ((2 * shared) / (a.tokenSet.length + b.tokenSet.length) >= 0.5) return true;
+      if ((2 * shared) / (a.tokenSet.length + b.tokenSet.length) >= 0.5)
+        return true;
       if (shared == min(a.tokenSet.length, b.tokenSet.length)) {
-        final shorter = a.tokenSet.length <= b.tokenSet.length ? a.normalized : b.normalized;
+        final shorter = a.tokenSet.length <= b.tokenSet.length
+            ? a.normalized
+            : b.normalized;
         if (shorter.length >= 4) return true;
       }
     }
     return a.normalized.length >= 4 &&
         b.normalized.length >= 4 &&
-        1 - (_levenshtein(a.normalized, b.normalized) / max(a.normalized.length, b.normalized.length)) >= 0.78;
+        1 -
+                (_levenshtein(a.normalized, b.normalized) /
+                    max(a.normalized.length, b.normalized.length)) >=
+            0.78;
   }
 
   int _levenshtein(String s, String t) {
@@ -375,7 +432,10 @@ class _SourceReconciler {
     for (var i = 0; i < s.length; i++) {
       curr[0] = i + 1;
       for (var j = 0; j < t.length; j++) {
-        curr[j + 1] = min(min(curr[j] + 1, prev[j + 1] + 1), prev[j] + (s.codeUnitAt(i) == t.codeUnitAt(j) ? 0 : 1));
+        curr[j + 1] = min(
+          min(curr[j] + 1, prev[j + 1] + 1),
+          prev[j] + (s.codeUnitAt(i) == t.codeUnitAt(j) ? 0 : 1),
+        );
       }
       (prev, curr) = (curr, prev);
     }

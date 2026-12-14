@@ -65,8 +65,10 @@ void main() {
       room: first.room,
       type: first.type.index,
     );
-    final fallbackMatch =
-        resolveScheduleEntry([first, second], fallbackPayload);
+    final fallbackMatch = resolveScheduleEntry([
+      first,
+      second,
+    ], fallbackPayload);
     expect(fallbackMatch, first);
   });
 

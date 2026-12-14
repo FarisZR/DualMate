@@ -13,25 +13,25 @@ import 'support/blocking_dialogs.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('section switch opens the requested page immediately',
-      (tester) async {
-    SharedPreferences.setMockInitialValues(
-      {
-        PreferencesProvider.IsFirstStartKey: false,
-        PreferencesProvider.ScheduleSourceType: ScheduleSourceType.None.index,
-        PreferencesProvider.RaplaUrlKey: '',
-        PreferencesProvider.UseDhMineForDates: false,
-        PreferencesProvider.DontShowRateNowDialog: true,
-        PreferencesProvider.DidShowWidgetHelpDialog: true,
-      },
-    );
+  testWidgets('section switch opens the requested page immediately', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      PreferencesProvider.IsFirstStartKey: false,
+      PreferencesProvider.ScheduleSourceType: ScheduleSourceType.None.index,
+      PreferencesProvider.RaplaUrlKey: '',
+      PreferencesProvider.UseDhMineForDates: false,
+      PreferencesProvider.DontShowRateNowDialog: true,
+      PreferencesProvider.DidShowWidgetHelpDialog: true,
+    });
 
     app.main();
     await tester.pumpAndSettle(const Duration(seconds: 2));
     await dismissBlockingDialogs(tester);
 
-    final dualisDestination =
-        find.byKey(const ValueKey<String>('destination_dualis'));
+    final dualisDestination = find.byKey(
+      const ValueKey<String>('destination_dualis'),
+    );
     expect(dualisDestination, findsOneWidget);
 
     await tester.tap(dualisDestination, warnIfMissed: false);
@@ -42,8 +42,9 @@ void main() {
     await dismissBlockingDialogs(tester);
     expect(find.byType(DualisPage), findsOneWidget);
 
-    final datesDestination =
-        find.byKey(const ValueKey<String>('destination_date_management'));
+    final datesDestination = find.byKey(
+      const ValueKey<String>('destination_date_management'),
+    );
     expect(datesDestination, findsOneWidget);
 
     await tester.tap(datesDestination, warnIfMissed: false);

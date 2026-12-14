@@ -16,20 +16,17 @@ import 'package:flutter_test/flutter_test.dart';
 import '../schedule_test_data.dart';
 
 void main() {
-  test(
-    'createSource returns InvalidScheduleSource for None even with a valid iCal URL',
-    () async {
-      final provider = _provider(_Timetables(const []));
-      final source = await provider.createSource(
-        _configuration(
-          ScheduleSourceType.None,
-          'https://example.com/calendar.ics',
-        ),
-      );
-      expect(source, isA<InvalidScheduleSource>());
-      expect(source.canQuery(), isFalse);
-    },
-  );
+  test('createSource returns InvalidScheduleSource for None even with a valid iCal URL', () async {
+    final provider = _provider(_Timetables(const []));
+    final source = await provider.createSource(
+      _configuration(
+        ScheduleSourceType.None,
+        'https://example.com/calendar.ics',
+      ),
+    );
+    expect(source, isA<InvalidScheduleSource>());
+    expect(source.canQuery(), isFalse);
+  });
 
   test(
     'removing the final timetable stays invalid after the save notification',

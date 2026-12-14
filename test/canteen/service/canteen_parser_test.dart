@@ -5,9 +5,10 @@ import 'package:dualmate/canteen/service/canteen_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> main() async {
-  var html = await File(Directory.current.absolute.path +
-          '/test/canteen/service/html_resources/mensa_response.html')
-      .readAsString();
+  var html = await File(
+    Directory.current.absolute.path +
+        '/test/canteen/service/html_resources/mensa_response.html',
+  ).readAsString();
 
   test('Canteen parser reads daily menus', () {
     var parser = CanteenParser();

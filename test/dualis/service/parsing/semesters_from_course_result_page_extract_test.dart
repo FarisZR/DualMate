@@ -5,9 +5,10 @@ import 'package:dualmate/dualis/service/parsing/semesters_from_course_result_pag
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> main() async {
-  var courseResultsPage = await File(Directory.current.absolute.path +
-          '/test/dualis/service/parsing/html_resources/course_results.html')
-      .readAsString();
+  var courseResultsPage = await File(
+    Directory.current.absolute.path +
+        '/test/dualis/service/parsing/html_resources/course_results.html',
+  ).readAsString();
 
   test('SemestersFromCourseResultPageExtract', () async {
     var extract = SemestersFromCourseResultPageExtract();
@@ -20,24 +21,30 @@ Future<void> main() async {
     expect(semesters.length, 2);
 
     expect(semesters[0].semesterName, "SoSe yyyy");
-    expect(semesters[0].semesterCourseResultsUrl,
-        "www.endpoint.com/scripts/mgrqispi.dll?APPNAME=CampusNet&PRGNAME=COURSERESULTS&ARGUMENTS=-N123456789876543,-N000307,-N000000012345000");
+    expect(
+      semesters[0].semesterCourseResultsUrl,
+      "www.endpoint.com/scripts/mgrqispi.dll?APPNAME=CampusNet&PRGNAME=COURSERESULTS&ARGUMENTS=-N123456789876543,-N000307,-N000000012345000",
+    );
 
     expect(semesters[1].semesterName, "WiSe xx/yy");
-    expect(semesters[1].semesterCourseResultsUrl,
-        "www.endpoint.com/scripts/mgrqispi.dll?APPNAME=CampusNet&PRGNAME=COURSERESULTS&ARGUMENTS=-N123456789876543,-N000307,-N000000015048000");
+    expect(
+      semesters[1].semesterCourseResultsUrl,
+      "www.endpoint.com/scripts/mgrqispi.dll?APPNAME=CampusNet&PRGNAME=COURSERESULTS&ARGUMENTS=-N123456789876543,-N000307,-N000000015048000",
+    );
   });
 
-  test('SemestersFromCourseResultPageExtract invalid html throws exception',
-      () async {
-    var extract = SemestersFromCourseResultPageExtract();
+  test(
+    'SemestersFromCourseResultPageExtract invalid html throws exception',
+    () async {
+      var extract = SemestersFromCourseResultPageExtract();
 
-    try {
-      extract.extractSemestersFromCourseResults("Lorem ipsum", "");
-    } on ParseException {
-      return;
-    }
+      try {
+        extract.extractSemestersFromCourseResults("Lorem ipsum", "");
+      } on ParseException {
+        return;
+      }
 
-    fail("Exception not thrown!");
-  });
+      fail("Exception not thrown!");
+    },
+  );
 }

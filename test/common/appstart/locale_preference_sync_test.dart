@@ -59,6 +59,7 @@ class _RecordingPreferencesProvider implements PreferencesProvider {
   }
 
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnsupportedError('Unexpected PreferencesProvider call: $invocation');
+  dynamic noSuchMethod(Invocation invocation) => throw UnsupportedError(
+    'Unexpected PreferencesProvider call: $invocation',
+  );
 }

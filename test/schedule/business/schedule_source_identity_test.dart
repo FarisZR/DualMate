@@ -67,18 +67,15 @@ void main() {
     );
   });
 
-  test(
-    'Rapla identity with repeated key is the same regardless of value order',
-    () {
-      const orderA =
-          'https://rapla.dhbw-karlsruhe.de/rapla?page=calendar&user=eisenbiegler&file=TINF25B4&file=TINF25B5';
-      const orderB =
-          'https://rapla.dhbw-karlsruhe.de/rapla?page=calendar&user=eisenbiegler&file=TINF25B5&file=TINF25B4';
+  test('Rapla identity with repeated key is the same regardless of value order', () {
+    const orderA =
+        'https://rapla.dhbw-karlsruhe.de/rapla?page=calendar&user=eisenbiegler&file=TINF25B4&file=TINF25B5';
+    const orderB =
+        'https://rapla.dhbw-karlsruhe.de/rapla?page=calendar&user=eisenbiegler&file=TINF25B5&file=TINF25B4';
 
-      expect(
-        ScheduleSourceIdentity.create(ScheduleSourceType.Rapla, orderA),
-        ScheduleSourceIdentity.create(ScheduleSourceType.Rapla, orderB),
-      );
-    },
-  );
+    expect(
+      ScheduleSourceIdentity.create(ScheduleSourceType.Rapla, orderA),
+      ScheduleSourceIdentity.create(ScheduleSourceType.Rapla, orderB),
+    );
+  });
 }

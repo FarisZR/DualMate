@@ -4,8 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('buildRequestUri defaults to https and preserves parameters', () {
     var source = RaplaScheduleSource(
-      raplaUrl:
-          'rapla.example.com/rapla?page=1&user=alice&file=plan&token=xyz',
+      raplaUrl: 'rapla.example.com/rapla?page=1&user=alice&file=plan&token=xyz',
     );
 
     var uri = source.buildRequestUri(DateTime(2026, 1, 22));

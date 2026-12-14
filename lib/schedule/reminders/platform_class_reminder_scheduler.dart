@@ -23,7 +23,8 @@ class PlatformClassReminderScheduler implements ClassReminderScheduler {
 
   @override
   Future<void> schedule(ClassReminderNotificationRequest request) async {
-    final languageCode = await _languageCode() ??
+    final languageCode =
+        await _languageCode() ??
         PlatformDispatcher.instance.locale.languageCode;
     final isGerman = languageCode.split(RegExp('[-_]')).first == 'de';
     final offsetText = switch (request.offset.inMinutes) {

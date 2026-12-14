@@ -74,9 +74,7 @@ class CacheDualisServiceDecorator extends DualisService {
   }
 
   @override
-  Future<void> logout([
-    CancellationToken? cancellationToken,
-  ]) async {
+  Future<void> logout([CancellationToken? cancellationToken]) async {
     await _service.logout(cancellationToken);
     clearCache();
   }

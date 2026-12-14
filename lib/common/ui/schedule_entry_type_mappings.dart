@@ -13,9 +13,6 @@ final Map<ScheduleEntryType, ColorDelegate> scheduleEntryTypeColorMapping = {
   ScheduleEntryType.Unknown: colorScheduleEntryUnknown,
 };
 
-Color scheduleEntryTypeToColor(
-  BuildContext context,
-  ScheduleEntryType type,
-) {
+Color scheduleEntryTypeToColor(BuildContext context, ScheduleEntryType type) {
   return scheduleEntryTypeColorMapping[type]!(context);
 }

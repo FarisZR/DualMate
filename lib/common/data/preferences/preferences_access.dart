@@ -5,7 +5,7 @@ class PreferencesAccess {
   Future<SharedPreferences>? _instanceFuture;
 
   PreferencesAccess({Future<SharedPreferences> Function()? instanceLoader})
-      : _instanceLoader = instanceLoader ?? SharedPreferences.getInstance;
+    : _instanceLoader = instanceLoader ?? SharedPreferences.getInstance;
 
   Future<SharedPreferences> _preferences() {
     final existing = _instanceFuture;

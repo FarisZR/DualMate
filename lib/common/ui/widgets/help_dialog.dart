@@ -6,10 +6,7 @@ import 'package:flutter/material.dart';
 ///
 abstract class HelpDialog {
   Future show(BuildContext context) async {
-    await showDialog(
-      context: context,
-      builder: dialogBuilder,
-    );
+    await showDialog(context: context, builder: dialogBuilder);
   }
 
   Widget dialogBuilder(BuildContext context) {
@@ -19,7 +16,8 @@ abstract class HelpDialog {
       title: Text(title(context)),
       content: Text(
         content(context),
-        style: Theme.of(context).textTheme.bodyMedium ??
+        style:
+            Theme.of(context).textTheme.bodyMedium ??
             Theme.of(context).textTheme.bodySmall,
       ),
       actions: [

@@ -63,53 +63,56 @@ class _DualisPageState extends State<DualisPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    StudyGradesViewModel viewModel =
-        Provider.of<StudyGradesViewModel>(context, listen: false);
+    StudyGradesViewModel viewModel = Provider.of<StudyGradesViewModel>(
+      context,
+      listen: false,
+    );
 
     return PropertyChangeProvider<StudyGradesViewModel, String>(
       value: viewModel,
       child: PropertyChangeConsumer<StudyGradesViewModel, String>(
         properties: const ["loginState"],
-        builder: (
-          BuildContext context,
-          StudyGradesViewModel? model,
-          Set<String>? properties,
-        ) {
-          final current = model ?? viewModel;
-          final child = switch (current.loginState) {
-            LoginState.LoggedIn => PagerWidget(
-                key: const ValueKey<String>('dualis_logged_in_pager'),
-                pagesId: "dualis_pager",
-                pages: <PageDefinition>[
-                  PageDefinition(
-                    text: L.of(context).pageDualisOverview,
-                    icon: Icons.insights_outlined,
-                    selectedIcon: Icons.insights_rounded,
-                    builder: (BuildContext context) => StudyOverviewPage(),
-                  ),
-                  PageDefinition(
-                    text: L.of(context).pageDualisExams,
-                    icon: Icons.fact_check_outlined,
-                    selectedIcon: Icons.fact_check_rounded,
-                    builder: (BuildContext context) => ExamResultsPage(),
-                  ),
-                ],
-              ),
-            LoginState.Initializing || LoginState.RestoringSession =>
-              const Center(
-                key: ValueKey<String>('dualis_restoring_page'),
-                child: ExpressiveLoadingIndicator(),
-              ),
-            _ => const DualisLoginPage(
-                key: ValueKey<String>('dualis_login_page'),
-              ),
-          };
+        builder:
+            (
+              BuildContext context,
+              StudyGradesViewModel? model,
+              Set<String>? properties,
+            ) {
+              final current = model ?? viewModel;
+              final child = switch (current.loginState) {
+                LoginState.LoggedIn => PagerWidget(
+                  key: const ValueKey<String>('dualis_logged_in_pager'),
+                  pagesId: "dualis_pager",
+                  pages: <PageDefinition>[
+                    PageDefinition(
+                      text: L.of(context).pageDualisOverview,
+                      icon: Icons.insights_outlined,
+                      selectedIcon: Icons.insights_rounded,
+                      builder: (BuildContext context) => StudyOverviewPage(),
+                    ),
+                    PageDefinition(
+                      text: L.of(context).pageDualisExams,
+                      icon: Icons.fact_check_outlined,
+                      selectedIcon: Icons.fact_check_rounded,
+                      builder: (BuildContext context) => ExamResultsPage(),
+                    ),
+                  ],
+                ),
+                LoginState.Initializing ||
+                LoginState.RestoringSession => const Center(
+                  key: ValueKey<String>('dualis_restoring_page'),
+                  child: ExpressiveLoadingIndicator(),
+                ),
+                _ => const DualisLoginPage(
+                  key: ValueKey<String>('dualis_login_page'),
+                ),
+              };
 
-          return AnimatedSwitcher(
-            duration: contentTransitionDuration(context),
-            child: child,
-          );
-        },
+              return AnimatedSwitcher(
+                duration: contentTransitionDuration(context),
+                child: child,
+              );
+            },
       ),
     );
   }

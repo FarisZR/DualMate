@@ -62,13 +62,10 @@ class ScheduleChangedNotification {
     }
 
     for (var entry in scheduleDiff.updatedEntries) {
-      var message = interpolate(
-        localization.notificationScheduleChangedClass,
-        [
-          entry.entry.title,
-          DateFormat.yMd().format(entry.entry.start),
-        ],
-      );
+      var message = interpolate(localization.notificationScheduleChangedClass, [
+        entry.entry.title,
+        DateFormat.yMd().format(entry.entry.start),
+      ]);
 
       await notificationApi.showNotification(
         localization.notificationScheduleChangedClassTitle,
@@ -91,7 +88,7 @@ class ScheduleChangedNotification {
         [
           entry.title,
           DateFormat.yMd().format(entry.start),
-          DateFormat.Hm().format(entry.start)
+          DateFormat.Hm().format(entry.start),
         ],
       );
 
@@ -116,7 +113,7 @@ class ScheduleChangedNotification {
         [
           entry.title,
           DateFormat.yMd().format(entry.start),
-          DateFormat.Hm().format(entry.start)
+          DateFormat.Hm().format(entry.start),
         ],
       );
 
@@ -141,19 +138,22 @@ class ScheduleChangedNotification {
         return L(const Locale('en'));
       }
 
-      final scriptCode =
-          segments.length > 1 && segments[1].length == 4 ? segments[1] : null;
+      final scriptCode = segments.length > 1 && segments[1].length == 4
+          ? segments[1]
+          : null;
       final countryCode = segments.length > 2
           ? segments[2]
           : (segments.length > 1 && segments[1].length != 4
-              ? segments[1]
-              : null);
+                ? segments[1]
+                : null);
 
-      return L(Locale.fromSubtags(
-        languageCode: primaryLanguage,
-        scriptCode: scriptCode,
-        countryCode: countryCode,
-      ));
+      return L(
+        Locale.fromSubtags(
+          languageCode: primaryLanguage,
+          scriptCode: scriptCode,
+          countryCode: countryCode,
+        ),
+      );
     } catch (error, trace) {
       developer.log(
         'Failed to load schedule notification localization',

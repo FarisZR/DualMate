@@ -33,8 +33,7 @@ class MonthlyScheduleExtract {
   }
 
   ScheduleEntry? _extractEntry(Element appointment) {
-    var date = appointment.parent
-        ?.parent
+    var date = appointment.parent?.parent
         ?.querySelector(".tbsubhead a")
         ?.attributes["title"];
 

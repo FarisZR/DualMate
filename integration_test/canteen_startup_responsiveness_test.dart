@@ -12,17 +12,16 @@ import 'support/blocking_dialogs.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('cold startup allows immediate canteen interactions',
-      (tester) async {
-    SharedPreferences.setMockInitialValues(
-      {
-        PreferencesProvider.IsFirstStartKey: false,
-        PreferencesProvider.ScheduleSourceType: ScheduleSourceType.Rapla.index,
-        PreferencesProvider.RaplaUrlKey: '',
-        PreferencesProvider.DontShowRateNowDialog: true,
-        PreferencesProvider.DidShowWidgetHelpDialog: true,
-      },
-    );
+  testWidgets('cold startup allows immediate canteen interactions', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      PreferencesProvider.IsFirstStartKey: false,
+      PreferencesProvider.ScheduleSourceType: ScheduleSourceType.Rapla.index,
+      PreferencesProvider.RaplaUrlKey: '',
+      PreferencesProvider.DontShowRateNowDialog: true,
+      PreferencesProvider.DidShowWidgetHelpDialog: true,
+    });
 
     app.main();
     await tester.pumpAndSettle(const Duration(seconds: 2));

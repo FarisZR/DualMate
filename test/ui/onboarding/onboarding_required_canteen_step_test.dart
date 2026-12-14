@@ -22,14 +22,18 @@ void main() {
   });
 
   test('required canteen step cannot be skipped when invalid', () async {
-    final preferencesProvider =
-        PreferencesProvider(PreferencesAccess(), SecureStorageAccess());
+    final preferencesProvider = PreferencesProvider(
+      PreferencesAccess(),
+      SecureStorageAccess(),
+    );
     final container = KiwiContainer();
     container.registerInstance<PreferencesProvider>(preferencesProvider);
     container.registerInstance<CanteenLocationService>(
       TestCanteenLocationService(),
     );
-    container.registerInstance<ScheduleSourceProvider>(_FakeScheduleSourceProvider());
+    container.registerInstance<ScheduleSourceProvider>(
+      _FakeScheduleSourceProvider(),
+    );
     container.registerInstance<DualisService>(_FakeDualisService());
 
     final viewModel = OnboardingViewModel(

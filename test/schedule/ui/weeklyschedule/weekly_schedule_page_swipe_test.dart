@@ -1,7 +1,9 @@
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
+
 import '../../schedule_test_data.dart';
+
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -248,47 +250,48 @@ void main() {
     viewModel.dispose();
   });
 
-  testWidgets('forward and backward swipes commit week changes through pager flow', (
-    tester,
-  ) async {
-    final viewModel = _buildViewModel(
-      now: DateTime(2026, 2, 10, 10),
-      entries: <ScheduleEntry>[
-        _entry(DateTime(2026, 2, 9), 'CURRENT_WEEK'),
-        _entry(DateTime(2026, 2, 16), 'NEXT_WEEK'),
-      ],
-    );
-    await viewModel.updateSchedule(
-      DateTime(2026, 2, 9),
-      DateTime(2026, 2, 16),
-      force: true,
-    );
+  testWidgets(
+    'forward and backward swipes commit week changes through pager flow',
+    (tester) async {
+      final viewModel = _buildViewModel(
+        now: DateTime(2026, 2, 10, 10),
+        entries: <ScheduleEntry>[
+          _entry(DateTime(2026, 2, 9), 'CURRENT_WEEK'),
+          _entry(DateTime(2026, 2, 16), 'NEXT_WEEK'),
+        ],
+      );
+      await viewModel.updateSchedule(
+        DateTime(2026, 2, 9),
+        DateTime(2026, 2, 16),
+        force: true,
+      );
 
-    await tester.pumpWidget(_wrapWithApp(viewModel));
-    await tester.pump();
+      await tester.pumpWidget(_wrapWithApp(viewModel));
+      await tester.pump();
 
-    final pagerFinder = find.byKey(
-      const ValueKey<String>('weekly_schedule_page_view'),
-    );
+      final pagerFinder = find.byKey(
+        const ValueKey<String>('weekly_schedule_page_view'),
+      );
 
-    await tester.fling(pagerFinder, const Offset(-420, 0), 1400);
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(milliseconds: 80));
+      await tester.fling(pagerFinder, const Offset(-420, 0), 1400);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 80));
 
-    expect(viewModel.currentDateStart, DateTime(2026, 2, 16));
-    expect(find.text('NEXT_WEEK'), findsOneWidget);
+      expect(viewModel.currentDateStart, DateTime(2026, 2, 16));
+      expect(find.text('NEXT_WEEK'), findsOneWidget);
 
-    await tester.fling(pagerFinder, const Offset(420, 0), 1400);
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(milliseconds: 80));
+      await tester.fling(pagerFinder, const Offset(420, 0), 1400);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 80));
 
-    expect(viewModel.currentDateStart, DateTime(2026, 2, 9));
-    expect(find.text('CURRENT_WEEK'), findsOneWidget);
+      expect(viewModel.currentDateStart, DateTime(2026, 2, 9));
+      expect(find.text('CURRENT_WEEK'), findsOneWidget);
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-    viewModel.dispose();
-  });
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      viewModel.dispose();
+    },
+  );
 
   testWidgets(
     'current week button stays hidden on current week and appears away',

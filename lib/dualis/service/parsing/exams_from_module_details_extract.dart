@@ -40,11 +40,13 @@ class ExamsFromModuleDetailsExtract {
       var tbdata = row.getElementsByClassName("tbdata");
       if (tbdata.length < 4) continue;
 
-      exams.add(Exam(
-        trimAndEscapeString(tbdata[1].innerHtml),
-        ExamGrade.fromString(trimAndEscapeString(tbdata[3].innerHtml)),
-        trimAndEscapeString(tbdata[0].innerHtml),
-      ));
+      exams.add(
+        Exam(
+          trimAndEscapeString(tbdata[1].innerHtml),
+          ExamGrade.fromString(trimAndEscapeString(tbdata[3].innerHtml)),
+          trimAndEscapeString(tbdata[0].innerHtml),
+        ),
+      );
     }
 
     return exams;

@@ -4,9 +4,10 @@ import 'package:dualmate/dualis/service/parsing/monthly_schedule_extract.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> main() async {
-  var monthlySchedulePage = await File(Directory.current.absolute.path +
-          '/test/dualis/service/parsing/html_resources/monthly_schedule.html')
-      .readAsString();
+  var monthlySchedulePage = await File(
+    Directory.current.absolute.path +
+        '/test/dualis/service/parsing/html_resources/monthly_schedule.html',
+  ).readAsString();
 
   test('MonthlyScheduleExtract extract all appointments', () async {
     var extract = MonthlyScheduleExtract();

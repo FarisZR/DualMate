@@ -53,9 +53,8 @@ class DualisLoginViewModel extends OnboardingStepViewModel {
     await preferencesProvider.setStoreDualisCredentials(true);
 
     // finishOnboarding() sets up Dualis from these credentials right after.
-    await preferencesProvider.storeDualisCredentials(Credentials(
-      username,
-      password,
-    ));
+    await preferencesProvider.storeDualisCredentials(
+      Credentials(username, password),
+    );
   }
 }

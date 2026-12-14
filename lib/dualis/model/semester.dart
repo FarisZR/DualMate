@@ -4,8 +4,5 @@ class Semester {
   final String name;
   final List<Module> modules;
 
-  Semester(
-    this.name,
-    this.modules,
-  );
+  Semester(this.name, this.modules);
 }

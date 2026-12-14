@@ -72,7 +72,10 @@ void syncScheduleSideEffects({
   final container = KiwiContainer();
   if (widgets && container.isRegistered<WidgetHelper>()) {
     unawaited(
-      _sync('widgets', () => container.resolve<WidgetHelper>().requestWidgetRefresh()),
+      _sync(
+        'widgets',
+        () => container.resolve<WidgetHelper>().requestWidgetRefresh(),
+      ),
     );
   }
   if (!reminders) return;
@@ -108,15 +111,18 @@ Future<bool> _setEntryHidden(
       stackTrace: trace,
     );
     if (!hidden && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(L.of(context).timetableSaveError)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(L.of(context).timetableSaveError)));
     }
   }
   if (!changed) {
     // Undo took ownership of the deferred reminder reconciliation.
     if (!hidden) {
-      syncScheduleSideEffects(reminderController: reminderController, widgets: false);
+      syncScheduleSideEffects(
+        reminderController: reminderController,
+        widgets: false,
+      );
     }
     return false;
   }
@@ -128,7 +134,10 @@ Future<bool> _setEntryHidden(
   if (hidden && context.mounted) {
     final controller = showScheduleUndoSnackBar(
       context,
-      L.of(context).scheduleEntryDetailClassHidden.replaceAll('{className}', entry.title),
+      L
+          .of(context)
+          .scheduleEntryDetailClassHidden
+          .replaceAll('{className}', entry.title),
       () => unawaited(
         _setEntryHidden(
           context,

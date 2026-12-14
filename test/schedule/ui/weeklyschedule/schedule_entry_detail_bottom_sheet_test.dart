@@ -308,10 +308,7 @@ void main() {
 
       final buttonFinder = find.byKey(const ValueKey('hide-class-button'));
       expect(buttonFinder, findsOneWidget);
-      expect(
-        tester.widget<IconButton>(buttonFinder).tooltip,
-        'Hide class',
-      );
+      expect(tester.widget<IconButton>(buttonFinder).tooltip, 'Hide class');
 
       await tester.tap(buttonFinder);
       await tester.pump();
@@ -376,36 +373,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'does not pop the underlying route if dismissed while hiding',
-    (tester) async {
-      final completer = Completer<bool>();
-      await tester.pumpWidget(
-        _buildApp(
-          entry: _entry(title: 'Math'),
-          onHideClass: () => completer.future,
-        ),
-      );
-      await _showSheet(tester);
-      await tester.pumpAndSettle();
+  testWidgets('does not pop the underlying route if dismissed while hiding', (
+    tester,
+  ) async {
+    final completer = Completer<bool>();
+    await tester.pumpWidget(
+      _buildApp(
+        entry: _entry(title: 'Math'),
+        onHideClass: () => completer.future,
+      ),
+    );
+    await _showSheet(tester);
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('hide-class-button')));
-      await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('hide-class-button')));
+    await tester.pump();
 
-      // Dismiss the sheet while the hide callback is still in flight.
-      Navigator.of(
-        tester.element(find.byType(ScheduleEntryDetailBottomSheet)),
-      ).pop();
-      await tester.pump(const Duration(milliseconds: 50));
+    // Dismiss the sheet while the hide callback is still in flight.
+    Navigator.of(tester.element(find.byType(ScheduleEntryDetailBottomSheet)))
+        .pop();
+    await tester.pump(const Duration(milliseconds: 50));
 
-      completer.complete(true);
-      await tester.pumpAndSettle();
+    completer.complete(true);
+    await tester.pumpAndSettle();
 
-      expect(find.byType(ScheduleEntryDetailBottomSheet), findsNothing);
-      expect(find.text('show'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    expect(find.byType(ScheduleEntryDetailBottomSheet), findsNothing);
+    expect(find.text('show'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final theme in [AppTheme.Light, AppTheme.Dark]) {
     for (final language in ['en', 'de']) {
@@ -420,8 +415,7 @@ void main() {
         await tester.pumpWidget(
           _buildApp(
             entry: _entry(
-              title:
-                  'Klausur Signale und Systeme  KA-TINF25B1, KA-TINF25B2, KA-TINF25B4, KA-TINF25B5, KA-TINF25B6, KA-TINF25B3',
+              title: 'Klausur Signale und Systeme  KA-TINF25B1, KA-TINF25B2, KA-TINF25B4, KA-TINF25B5, KA-TINF25B6, KA-TINF25B3',
               details: 'Bring your student ID.',
             ),
             theme: ColorPalettes.buildTheme(theme),
@@ -490,9 +484,8 @@ Widget _buildApp({
     ],
     supportedLocales: const [Locale('en'), Locale('de')],
     builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(
-        context,
-      ).copyWith(textScaler: TextScaler.linear(textScale)),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
       child: child!,
     ),
     home: Scaffold(

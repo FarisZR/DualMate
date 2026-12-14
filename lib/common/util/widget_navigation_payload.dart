@@ -129,7 +129,8 @@ ScheduleEntry? resolveScheduleEntry(
     if (match.isNotEmpty) return match.first;
   }
 
-  bool hasFallbackData = payload.start != null ||
+  bool hasFallbackData =
+      payload.start != null ||
       payload.end != null ||
       payload.title != null ||
       payload.details != null ||

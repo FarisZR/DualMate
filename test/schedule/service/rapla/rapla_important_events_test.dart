@@ -5,9 +5,9 @@ import 'package:dualmate/schedule/service/rapla/rapla_response_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> main() async {
-  var importantEventsPage = await File(Directory.current.absolute.path +
-          '/test/schedule/service/rapla/html_resources/rapla_important_events_week.html')
-      .readAsString();
+  var importantEventsPage = await File(
+    Directory.current.absolute.path + '/test/schedule/service/rapla/html_resources/rapla_important_events_week.html',
+  ).readAsString();
 
   test('Rapla parses important events by color', () async {
     var parser = RaplaResponseParser();

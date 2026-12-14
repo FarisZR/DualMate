@@ -1,11 +1,14 @@
 import 'package:dualmate/common/util/service_request_failed.dart';
+
 import 'dart:async';
 
 import 'package:dualmate/common/logging/crash_reporting.dart'
     as crash_reporting;
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
+
 import '../../schedule_test_data.dart';
+
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -69,10 +72,9 @@ void main() {
         if (paging) model.beginVisiblePaging();
 
         var weekScheduleNotifications = 0;
-        model.addListener(
-          (_) => weekScheduleNotifications += 1,
-          const ['weekSchedule'],
-        );
+        model.addListener((_) => weekScheduleNotifications += 1, const [
+          'weekSchedule',
+        ]);
 
         sources.emitSourceChanged(valid: false);
 
@@ -107,10 +109,9 @@ void main() {
       await provider.waitForRequestCount(1);
 
       var weekScheduleNotifications = 0;
-      model.addListener(
-        (_) => weekScheduleNotifications += 1,
-        const ['weekSchedule'],
-      );
+      model.addListener((_) => weekScheduleNotifications += 1, const [
+        'weekSchedule',
+      ]);
 
       sources.emitSourceChanged(valid: false);
       provider.completeNext(

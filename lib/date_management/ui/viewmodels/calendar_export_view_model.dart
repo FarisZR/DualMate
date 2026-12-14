@@ -24,7 +24,11 @@ class CalendarExportViewModel extends BaseViewModel {
   bool _isExporting = false;
   bool get isExporting => _isExporting;
 
-  CalendarExportViewModel(this._entriesToExport, this.calendarAccess, this.preferencesProvider) {
+  CalendarExportViewModel(
+    this._entriesToExport,
+    this.calendarAccess,
+    this.preferencesProvider,
+  ) {
     loadCalendars();
   }
 
@@ -68,14 +72,11 @@ class CalendarExportViewModel extends BaseViewModel {
     _isExporting = true;
     notifyListeners("isExporting");
 
-    await calendarAccess.addOrUpdateDates(
-      _entriesToExport,
-      _selectedCalendar!,
-    );
+    await calendarAccess.addOrUpdateDates(_entriesToExport, _selectedCalendar!);
 
     _isExporting = false;
     notifyListeners("isExporting");
-    }
+  }
 
   void setOnPermissionDeniedCallback(OnPermissionDenied function) {
     _onPermissionDenied = function;

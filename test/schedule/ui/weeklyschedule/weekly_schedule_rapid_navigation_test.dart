@@ -232,7 +232,9 @@ Future<void> _pumpFrames(WidgetTester tester, Duration total) async {
   }
 }
 
-class _DelayedScheduleProvider with StubRenameScheduleProvider implements ScheduleProvider {
+class _DelayedScheduleProvider
+    with StubRenameScheduleProvider
+    implements ScheduleProvider {
   final List<ScheduleEntry> _entries;
   final Duration _delay;
 

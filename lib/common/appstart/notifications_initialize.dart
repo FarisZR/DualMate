@@ -5,8 +5,9 @@ import 'package:kiwi/kiwi.dart';
 
 /// Notifications only work reliably on Android; other platforms get a no-op API.
 class NotificationsInitialize {
-  Future<void> setupNotifications(
-      {bool requestRuntimePermission = true}) async {
+  Future<void> setupNotifications({
+    bool requestRuntimePermission = true,
+  }) async {
     if (Platform.isAndroid) {
       var notificationApi = NotificationApi();
 

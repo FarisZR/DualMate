@@ -9,7 +9,8 @@ class WidgetHelper {
 
   final bool _isAndroid;
 
-  WidgetHelper({bool? isAndroid}) : _isAndroid = isAndroid ?? Platform.isAndroid;
+  WidgetHelper({bool? isAndroid})
+    : _isAndroid = isAndroid ?? Platform.isAndroid;
 
   Future<void> requestWidgetRefresh() async {
     if (!_isAndroid) return;

@@ -1,25 +1,14 @@
-enum ExamGradeState {
-  NotGraded,
-  Graded,
-  Passed,
-  Failed,
-}
+enum ExamGradeState { NotGraded, Graded, Passed, Failed }
 
 class ExamGrade {
   ExamGradeState state;
   String gradeValue;
 
-  ExamGrade.failed()
-      : state = ExamGradeState.Failed,
-        gradeValue = "";
+  ExamGrade.failed() : state = ExamGradeState.Failed, gradeValue = "";
 
-  ExamGrade.notGraded()
-      : state = ExamGradeState.NotGraded,
-        gradeValue = "";
+  ExamGrade.notGraded() : state = ExamGradeState.NotGraded, gradeValue = "";
 
-  ExamGrade.passed()
-      : state = ExamGradeState.Passed,
-        gradeValue = "";
+  ExamGrade.passed() : state = ExamGradeState.Passed, gradeValue = "";
 
   ExamGrade.graded(this.gradeValue) : state = ExamGradeState.Graded;
 

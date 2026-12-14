@@ -1,6 +1,1 @@
-
-enum AppTheme {
-  Dark,
-  Light,
-  System
-}
+enum AppTheme { Dark, Light, System }

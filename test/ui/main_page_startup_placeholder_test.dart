@@ -1,7 +1,9 @@
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
+
 import '../schedule/schedule_test_data.dart';
+
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/ui/schedule_navigation_entry.dart';
 import 'package:dualmate/schedule/ui/schedule_page.dart';

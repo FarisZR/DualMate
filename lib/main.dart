@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'common/util/platform_util.dart';
+
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 /// Registers the upstream DHBWStudentInformationApp license (AGPL v3) so that it

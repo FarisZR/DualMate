@@ -10,19 +10,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('cold startup allows immediate dates navigation and scroll',
-      (tester) async {
-    SharedPreferences.setMockInitialValues(
-      {
-        PreferencesProvider.IsFirstStartKey: false,
-        PreferencesProvider.ScheduleSourceType: ScheduleSourceType.None.index,
-        PreferencesProvider.RaplaUrlKey:
-            'https://rapla.dhbw-stuttgart.de/rapla?key=abc',
-        PreferencesProvider.UseDhMineForDates: false,
-        PreferencesProvider.DontShowRateNowDialog: true,
-        PreferencesProvider.DidShowWidgetHelpDialog: true,
-      },
-    );
+  testWidgets('cold startup allows immediate dates navigation and scroll', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      PreferencesProvider.IsFirstStartKey: false,
+      PreferencesProvider.ScheduleSourceType: ScheduleSourceType.None.index,
+      PreferencesProvider.RaplaUrlKey:
+          'https://rapla.dhbw-stuttgart.de/rapla?key=abc',
+      PreferencesProvider.UseDhMineForDates: false,
+      PreferencesProvider.DontShowRateNowDialog: true,
+      PreferencesProvider.DidShowWidgetHelpDialog: true,
+    });
 
     app.main();
     await _pumpAndSettleWithTimeout(
@@ -79,8 +78,6 @@ Future<void> _dismissBlockingDialogs(WidgetTester tester) async {
     await _pumpAndSettleWithTimeout(tester);
   }
 }
-
-
 
 Future<void> _pumpAndSettleWithTimeout(
   WidgetTester tester, {

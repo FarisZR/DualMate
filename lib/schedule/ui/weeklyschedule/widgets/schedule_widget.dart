@@ -356,8 +356,9 @@ class ScheduleWidget extends StatelessWidget {
                           color: isToday
                               ? colors.primary
                               : colors.onSurfaceVariant,
-                          fontWeight:
-                              isToday ? FontWeight.w600 : FontWeight.w500,
+                          fontWeight: isToday
+                              ? FontWeight.w600
+                              : FontWeight.w500,
                         ),
                   ),
                   const SizedBox(height: 3),
@@ -487,7 +488,8 @@ double _elapsedFraction(
   if (!entry.start.isBefore(now)) return 0;
 
   // Match the minute line, accounting for the gaps between adjacent cards.
-  final lineY = metrics.hourHeight * (now.hour - metrics.startHour) +
+  final lineY =
+      metrics.hourHeight * (now.hour - metrics.startHour) +
       metrics.minuteHeight * now.minute;
   return ((lineY - rect.top) / rect.height).clamp(0.0, 1.0);
 }

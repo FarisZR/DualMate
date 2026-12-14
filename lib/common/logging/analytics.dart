@@ -4,8 +4,10 @@ import 'package:dualmate/common/logging/app_diagnostics.dart';
 import 'package:flutter/widgets.dart';
 
 class Analytics {
-  Future<void> logEvent(
-      {required String name, Map<String, Object>? parameters}) {
+  Future<void> logEvent({
+    required String name,
+    Map<String, Object>? parameters,
+  }) {
     return AppDiagnostics.instance.recordInfo(
       'analytics.event',
       name,
@@ -55,7 +57,7 @@ class _PerfAwareNavigatorObserver extends NavigatorObserver {
       AppDiagnostics.instance.recordNavigation(
         previousRoute != null
             ? (previousRoute.settings.name ??
-                previousRoute.runtimeType.toString())
+                  previousRoute.runtimeType.toString())
             : 'unknown',
         data: {
           'type': 'didPop',

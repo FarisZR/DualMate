@@ -5,12 +5,7 @@ import 'package:dualmate/date_management/model/date_entry.dart';
 import 'package:flutter/services.dart';
 import 'package:timezone/timezone.dart' as tz;
 
-
-
-enum CalendarPermission {
-  PermissionGranted,
-  PermissionDenied,
-}
+enum CalendarPermission { PermissionGranted, PermissionDenied }
 
 ///
 /// Provides easy access to basic calendar functions. Allows to query the device
@@ -18,7 +13,6 @@ enum CalendarPermission {
 ///
 class CalendarAccess {
   final DeviceCalendarPlugin _deviceCalendarPlugin = DeviceCalendarPlugin();
-
 
   Future<CalendarPermission> requestCalendarPermission() async {
     try {
@@ -57,16 +51,21 @@ class CalendarAccess {
   ) async {
     if (dateEntries.isEmpty) return;
 
-    var existingEvents =
-        await _getExistingEventsFromCalendar(dateEntries, calendar);
+    var existingEvents = await _getExistingEventsFromCalendar(
+      dateEntries,
+      calendar,
+    );
 
     for (var entry in dateEntries) {
       await _addOrUpdateEntry(existingEvents, entry, calendar);
     }
   }
 
-    Future _addOrUpdateEntry(
-      List<Event> existingEvents, DateEntry entry, Calendar calendar) async {
+  Future _addOrUpdateEntry(
+    List<Event> existingEvents,
+    DateEntry entry,
+    Calendar calendar,
+  ) async {
     // Find the id in the existing events in order that the "update" part of
     // createOrUpdateEvent(...) works
     var id = _getIdOfExistingEvent(existingEvents, entry);
@@ -82,25 +81,28 @@ class CalendarAccess {
       end = entry.end;
     }
 
-
-    return await _deviceCalendarPlugin.createOrUpdateEvent(Event(
-      calendar.id,
-      location: entry.room,
-      title: entry.description,
-      description: "${entry.comment}",
-      eventId: id,
-      allDay: isAllDay,
-      start: tz.TZDateTime.from(start, tz.getLocation('Europe/Berlin')),
-      end: tz.TZDateTime.from(end, tz.getLocation('Europe/Berlin')),
-    ));
+    return await _deviceCalendarPlugin.createOrUpdateEvent(
+      Event(
+        calendar.id,
+        location: entry.room,
+        title: entry.description,
+        description: "${entry.comment}",
+        eventId: id,
+        allDay: isAllDay,
+        start: tz.TZDateTime.from(start, tz.getLocation('Europe/Berlin')),
+        end: tz.TZDateTime.from(end, tz.getLocation('Europe/Berlin')),
+      ),
+    );
   }
 
   String? _getIdOfExistingEvent(List<Event> existingEvents, DateEntry entry) {
     var existingEvent = existingEvents
-        .where((element) =>
-            element.start != null &&
-            element.title == entry.description &&
-            element.start!.toUtc().isAtSameMomentAs(entry.start.toUtc()))
+        .where(
+          (element) =>
+              element.start != null &&
+              element.title == entry.description &&
+              element.start!.toUtc().isAtSameMomentAs(entry.start.toUtc()),
+        )
         .toList();
 
     if (existingEvent.isNotEmpty) {
@@ -110,7 +112,9 @@ class CalendarAccess {
   }
 
   Future<List<Event>> _getExistingEventsFromCalendar(
-      List<DateEntry> dateEntries, Calendar calendar) async {
+    List<DateEntry> dateEntries,
+    Calendar calendar,
+  ) async {
     var firstEntry = _findFirstEntry(dateEntries);
     var lastEntry = _findLastEntry(dateEntries);
 
@@ -119,11 +123,9 @@ class CalendarAccess {
     }
 
     var existingEventsResult = await _deviceCalendarPlugin.retrieveEvents(
-        calendar.id,
-        RetrieveEventsParams(
-          startDate: firstEntry.start,
-          endDate: lastEntry.end,
-        ));
+      calendar.id,
+      RetrieveEventsParams(startDate: firstEntry.start, endDate: lastEntry.end),
+    );
 
     var existingEvents = <Event>[];
 

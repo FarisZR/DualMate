@@ -59,9 +59,7 @@ class StudyGradesFromStudentResultsPageExtract {
     if (rows.length < 2) throw ElementNotFoundParseException("gpa container");
 
     var totalGpaRowCells = rows[0].getElementsByTagName("th");
-    var totalGpa = trimAndEscapeString(
-      totalGpaRowCells[1].innerHtml,
-    );
+    var totalGpa = trimAndEscapeString(totalGpaRowCells[1].innerHtml);
 
     var mainCoursesGpaRowCells = rows[1].getElementsByTagName("th");
     var mainModulesGpa = trimAndEscapeString(
@@ -69,10 +67,9 @@ class StudyGradesFromStudentResultsPageExtract {
     );
 
     _Gpa gpa = _Gpa();
-    gpa.totalGpa =
-      double.tryParse(totalGpa.replaceAll(",", ".")) ?? 0.0;
+    gpa.totalGpa = double.tryParse(totalGpa.replaceAll(",", ".")) ?? 0.0;
     gpa.mainModulesGpa =
-      double.tryParse(mainModulesGpa.replaceAll(",", ".")) ?? 0.0;
+        double.tryParse(mainModulesGpa.replaceAll(",", ".")) ?? 0.0;
 
     return gpa;
   }

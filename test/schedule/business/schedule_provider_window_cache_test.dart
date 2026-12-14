@@ -37,9 +37,14 @@ class _CountingScheduleEntryRepository implements ScheduleEntryRepository {
 
   @override
   Future<Schedule> queryScheduleBetweenDates(
-      DateTime start, DateTime end) async {
-    _queryCounts.update(_key(start, end), (value) => value + 1,
-        ifAbsent: () => 1);
+    DateTime start,
+    DateTime end,
+  ) async {
+    _queryCounts.update(
+      _key(start, end),
+      (value) => value + 1,
+      ifAbsent: () => 1,
+    );
     return Schedule();
   }
 
@@ -52,7 +57,8 @@ class _CountingScheduleEntryRepository implements ScheduleEntryRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) {
     throw UnsupportedError(
-        'Unexpected ScheduleEntryRepository call: $invocation');
+      'Unexpected ScheduleEntryRepository call: $invocation',
+    );
   }
 }
 
