@@ -1,9 +1,13 @@
 import 'dart:async';
 
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
+
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/schedule/business/schedule_provider.dart';
+
 import '../../schedule_test_data.dart';
+
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_query_result.dart';
@@ -216,7 +220,57 @@ void main() {
     },
   );
 
-  testWidgets('shows delayed loading line while refresh is running', (
+  testWidgets(
+    'one expressive indicator follows a pull through a slow refresh',
+    (tester) async {
+      final provider = _QueuedBlockingTrackingScheduleProvider(
+        const <ScheduleEntry>[],
+      );
+      final viewModel = WeeklyScheduleViewModel(
+        provider,
+        FakeScheduleSourceProvider(),
+        nowProvider: () => DateTime(2026, 2, 10, 11),
+      );
+      await viewModel.updateSchedule(
+        DateTime(2026, 2, 9),
+        DateTime(2026, 2, 16),
+        force: true,
+      );
+      provider.completeNextUpdate();
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.pumpWidget(_wrapWithApp(viewModel));
+      final loader = find.byType(ExpressiveLoadingIndicator);
+      final scroll = find.byType(SingleChildScrollView);
+      await tester.drag(scroll, const Offset(0, 60));
+      await tester.pumpAndSettle();
+      expect(loader, findsNothing);
+      expect(provider.updatedOrigins, hasLength(1));
+
+      final gesture = await tester.startGesture(tester.getCenter(scroll));
+      await gesture.moveBy(const Offset(0, 30));
+      await gesture.moveBy(const Offset(0, 60));
+      await tester.pump();
+      expect(loader, findsOneWidget);
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+      await gesture.moveBy(const Offset(0, 210));
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(viewModel.isUpdating, isTrue);
+      expect(provider.updatedOrigins, hasLength(2));
+      expect(loader, findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+      provider.completeNextUpdate();
+      await tester.pumpAndSettle();
+      expect(loader, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      viewModel.dispose();
+    },
+  );
+
+  testWidgets('shows delayed expressive indicator while refresh is running', (
     tester,
   ) async {
     final provider = _QueuedBlockingTrackingScheduleProvider(
@@ -247,17 +301,11 @@ void main() {
     await tester.pumpWidget(_wrapWithApp(viewModel));
     await tester.pump();
 
-    expect(
-      find.byKey(const ValueKey<String>('weekly_schedule_loading_line')),
-      findsNothing,
-    );
+    expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
 
     await tester.pump(const Duration(milliseconds: 260));
 
-    expect(
-      find.byKey(const ValueKey<String>('weekly_schedule_loading_line')),
-      findsOneWidget,
-    );
+    expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
 
     provider.completeNextUpdate();
     await tester.pump(const Duration(milliseconds: 300));
@@ -297,19 +345,13 @@ void main() {
       unawaited(viewModel.openWeekContaining(DateTime(2026, 2, 17)));
       await tester.pump(const Duration(milliseconds: 40));
 
-      expect(
-        find.byKey(const ValueKey<String>('weekly_schedule_loading_line')),
-        findsNothing,
-      );
+      expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
       expect(provider.updatedOrigins.length, 1);
 
       await tester.pump(const Duration(milliseconds: 120));
       await tester.pump(const Duration(milliseconds: 40));
 
-      expect(
-        find.byKey(const ValueKey<String>('weekly_schedule_loading_line')),
-        findsOneWidget,
-      );
+      expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
       expect(provider.updatedOrigins.length, 2);
 
       provider.completeNextUpdate();

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:developer' as developer;
 
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:dualmate/common/ui/widgets/error_display.dart';
 import 'package:dualmate/common/util/date_utils.dart';
@@ -43,6 +44,8 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   static final Map<String, _WeeklyHeaderDateFormatters>
   _headerFormattersByLocale = <String, _WeeklyHeaderDateFormatters>{};
 
+  final _pullProgress = ValueNotifier<double>(0);
+  double _pullDistance = 0;
   late final PageController _weekPageController;
   late WeeklyScheduleViewModel viewModel;
   ClassReminderController? _reminderController;
@@ -95,6 +98,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
         }
       });
     }
+    _pullProgress.dispose();
     _weekPageController.dispose();
     super.dispose();
   }
@@ -317,6 +321,45 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     }
   }
 
+  Widget _buildRefreshIndicator({required Widget child}) {
+    return RefreshIndicator.noSpinner(
+      onRefresh: viewModel.refreshVisibleWeek,
+      onStatusChange: (status) {
+        switch (status) {
+          case RefreshIndicatorStatus.drag:
+          case RefreshIndicatorStatus.canceled:
+          case RefreshIndicatorStatus.done:
+          case null:
+            _pullDistance = 0;
+            _pullProgress.value = 0;
+          case RefreshIndicatorStatus.snap:
+          case RefreshIndicatorStatus.refresh:
+            _pullProgress.value = 1;
+          case RefreshIndicatorStatus.armed:
+            break;
+        }
+      },
+      // Flutter owns arming and cancellation. Mirror only the outer Android
+      // scroll view's overscroll to move the shape with the user's finger.
+      child: NotificationListener<OverscrollNotification>(
+        onNotification: (event) {
+          if (event.depth == 0 &&
+              event.dragDetails != null &&
+              event.metrics.axis == Axis.vertical) {
+            _pullDistance -= event.overscroll;
+            _pullProgress.value = clampDouble(
+              _pullDistance / (event.metrics.viewportDimension * 0.25),
+              0,
+              1,
+            );
+          }
+          return false;
+        },
+        child: child,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     viewModel = Provider.of<WeeklyScheduleViewModel>(context, listen: false);
@@ -325,8 +368,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       value: viewModel,
       child: ColoredBox(
         color: Theme.of(context).colorScheme.surfaceContainerLow,
-        child: RefreshIndicator(
-          onRefresh: () => viewModel.refreshVisibleWeek(),
+        child: _buildRefreshIndicator(
           child: LayoutBuilder(
             builder: (context, constraints) {
               return SingleChildScrollView(
@@ -396,6 +438,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                                 _consumeModel(
                                   const ['isUpdating', 'weekSchedule'],
                                   (context, model) => _TopLoadingIndicator(
+                                    pullProgress: _pullProgress,
                                     isUpdating: model.isUpdating,
                                     showWithoutDelay:
                                         model.visibleWeekNeedsInitialFetch,
@@ -1064,10 +1107,12 @@ class _TopLoadingIndicator extends StatefulWidget {
   static const Duration _showDelay = Duration(milliseconds: 220);
   static const Duration _minimumVisibleDuration = Duration(milliseconds: 180);
 
+  final ValueListenable<double> pullProgress;
   final bool isUpdating;
   final bool showWithoutDelay;
 
   const _TopLoadingIndicator({
+    required this.pullProgress,
     required this.isUpdating,
     required this.showWithoutDelay,
   });
@@ -1169,16 +1214,34 @@ class _TopLoadingIndicatorState extends State<_TopLoadingIndicator> {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 160),
-      switchInCurve: Curves.easeOut,
-      switchOutCurve: Curves.easeIn,
-      child: _showIndicator
-          ? const SizedBox(
-              key: ValueKey<String>('weekly_schedule_loading_line'),
-              child: LinearProgressIndicator(),
-            )
-          : const SizedBox.shrink(),
+    return Align(
+      alignment: Alignment.topCenter,
+      child: IgnorePointer(
+        child: ValueListenableBuilder<double>(
+          valueListenable: widget.pullProgress,
+          builder: (context, pull, _) {
+            final progress = _showIndicator ? 1.0 : pull;
+            return TweenAnimationBuilder<double>(
+              tween: Tween(end: progress),
+              duration:
+                  progress == 0 && !MediaQuery.disableAnimationsOf(context)
+                  ? const Duration(milliseconds: 150)
+                  : Duration.zero,
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) {
+                if (value == 0) return const SizedBox.shrink();
+                return Transform.translate(
+                  offset: Offset(0, 32 * value - 24),
+                  child: Transform.scale(
+                    scale: value,
+                    child: const ExpressiveLoadingIndicator(),
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ),
     );
   }
 }

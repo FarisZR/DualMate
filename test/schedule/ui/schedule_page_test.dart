@@ -210,10 +210,6 @@ void main() {
 
     expect(find.byType(WeeklySchedulePage), findsOneWidget);
     expect(find.text('No connection!'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey<String>('weekly_schedule_loading_line')),
-      findsNothing,
-    );
 
     await _disposeHarness(tester, scheduleViewModel);
   });
