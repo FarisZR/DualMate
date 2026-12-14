@@ -1,4 +1,5 @@
 import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
+import 'package:dualmate/common/ui/system_color_palette.dart';
 import 'package:dualmate/common/util/platform_util.dart';
 import 'package:dualmate/date_management/ui/theme/dates_agenda_theme.dart';
 import 'package:flutter/material.dart';
@@ -40,17 +41,22 @@ Color colorCurrentTimeIndicator(BuildContext context) =>
 class ColorPalettes {
   ColorPalettes._();
 
-  static ThemeData buildTheme(AppTheme theme, {Color? systemAccent}) {
+  /// Builds the app theme. On Android 12 and newer [systemColors] holds the
+  /// phone's own dynamic color palette, which is used as is; other devices
+  /// get a palette generated from DualMate red.
+  static ThemeData buildTheme(
+    AppTheme theme, {
+    SystemColorSchemes? systemColors,
+  }) {
     final brightness = switch (theme) {
       AppTheme.System => PlatformUtil.platformBrightness(),
       AppTheme.Light => Brightness.light,
       AppTheme.Dark => Brightness.dark,
     };
     final isDark = brightness == Brightness.dark;
-    final colors = ColorScheme.fromSeed(
-      seedColor: systemAccent ?? main,
-      brightness: brightness,
-    );
+    final colors =
+        (isDark ? systemColors?.dark : systemColors?.light) ??
+        ColorScheme.fromSeed(seedColor: main, brightness: brightness);
     final divider = colors.outlineVariant;
     return ThemeData(
       useMaterial3: true,

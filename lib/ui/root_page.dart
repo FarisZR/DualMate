@@ -12,6 +12,7 @@ import 'package:dualmate/common/logging/sentry_scrubber.dart';
 import 'package:dualmate/common/appstart/interaction_idle_coordinator.dart';
 import 'package:dualmate/common/ui/colors.dart';
 import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
+import 'package:dualmate/common/ui/system_color_palette.dart';
 import 'package:dualmate/common/ui/viewmodels/root_view_model.dart';
 import 'package:dualmate/common/appstart/app_initializer.dart';
 import 'package:dualmate/common/background/background_work_scheduler.dart';
@@ -81,7 +82,7 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
     'com.fariszr.dualmate/navigation',
   );
   static const _themeChannel = MethodChannel('com.fariszr.dualmate/theme');
-  Color? _systemAccent;
+  SystemColorSchemes? _systemColors;
   String? _pendingRoute;
   PerformanceTelemetryTask? _startupTask;
   bool _perfOverlayLoaded = false;
@@ -94,7 +95,7 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
     );
     WidgetsBinding.instance.addObserver(this);
     _navigationChannel.setMethodCallHandler(_handleNavigationCall);
-    unawaited(_refreshSystemAccent());
+    unawaited(_refreshSystemColors());
     _fetchLaunchRoute();
     _fetchLaunchPayload();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -125,7 +126,7 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     unawaited(_setAppAttended(_isAttendedState(state)));
     if (state == AppLifecycleState.resumed) {
-      unawaited(_refreshSystemAccent());
+      unawaited(_refreshSystemColors());
       _fetchLaunchRoute();
       _fetchLaunchPayload();
       final container = KiwiContainer();
@@ -152,16 +153,17 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
     _rootViewModel?.refreshSystemTheme();
   }
 
-  Future<void> _refreshSystemAccent() async {
+  Future<void> _refreshSystemColors() async {
     try {
-      final argb = await _themeChannel.invokeMethod<int>('getSystemAccent');
-      final accent = argb == null ? null : Color(argb);
-      if (mounted && accent != _systemAccent)
-        setState(() => _systemAccent = accent);
+      final colors = systemColorSchemes(
+        await _themeChannel.invokeMethod<Object?>('getSystemColors'),
+      );
+      if (mounted && colors != _systemColors)
+        setState(() => _systemColors = colors);
     } on MissingPluginException {
       // No Android host in widget tests.
     } on PlatformException {
-      // Keep the existing palette if a device cannot supply an accent.
+      // Keep the existing palette if a device cannot supply its colors.
     }
   }
 
@@ -458,7 +460,7 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
                 builder: (context, perfEnabled, _) => MaterialApp(
                   theme: ColorPalettes.buildTheme(
                     model.appTheme,
-                    systemAccent: _systemAccent,
+                    systemColors: _systemColors,
                   ),
                   showPerformanceOverlay: perfEnabled,
                   initialRoute: model.isOnboarding ? "onboarding" : "main",
@@ -500,7 +502,10 @@ class _RootPageState extends State<RootPage> with WidgetsBindingObserver {
     return MaterialApp(
       localizationsDelegates: _delegates,
       supportedLocales: _locales,
-      theme: ColorPalettes.buildTheme(AppTheme.System, systemAccent: _systemAccent),
+      theme: ColorPalettes.buildTheme(
+        AppTheme.System,
+        systemColors: _systemColors,
+      ),
       home: const Material(child: Center(child: ExpressiveLoadingIndicator())),
     );
   }

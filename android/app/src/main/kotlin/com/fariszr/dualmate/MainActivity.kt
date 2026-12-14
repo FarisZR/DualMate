@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import androidx.core.view.WindowCompat
+import com.fariszr.dualmate.theme.SystemColors
 import com.fariszr.dualmate.widget.WidgetNavigationExtras
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -34,9 +35,9 @@ class MainActivity : FlutterActivity() {
             "com.fariszr.dualmate/theme"
         ).setMethodCallHandler { call, result ->
             when (call.method) {
-                "getSystemAccent" -> result.success(
+                "getSystemColors" -> result.success(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        getColor(android.R.color.system_accent1_600)
+                        SystemColors.read(Build.VERSION.SDK_INT, ::getColor)
                     } else null
                 )
                 else -> result.notImplemented()

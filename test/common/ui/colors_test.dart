@@ -5,13 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test(
-    'system accent customizes both modes with harmonized Material 3 surfaces',
+    'system colors customize both modes with harmonized Material 3 surfaces',
     () {
+      const systemColors = (
+        light: ColorScheme.light(),
+        dark: ColorScheme.dark(),
+      );
       for (final mode in [AppTheme.Light, AppTheme.Dark]) {
         final standard = ColorPalettes.buildTheme(mode);
         final custom = ColorPalettes.buildTheme(
           mode,
-          systemAccent: const Color(0xff14629f),
+          systemColors: systemColors,
         );
         expect(custom.colorScheme.primary, isNot(standard.colorScheme.primary));
         expect(custom.scaffoldBackgroundColor, custom.colorScheme.surface);
