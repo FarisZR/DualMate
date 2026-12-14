@@ -7,6 +7,39 @@ void main() {
   const longTitle =
       'Intercultural Communication Group 2 with long additional details';
 
+  testWidgets('finished events keep readable titles across the palette', (
+    tester,
+  ) async {
+    for (final brightness in Brightness.values) {
+      for (final type in ScheduleEntryType.values) {
+        await tester.pumpWidget(
+          _buildEntryHost(
+            width: 70,
+            height: 100,
+            title: type.name,
+            type: type,
+            brightness: brightness,
+            isPast: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final ink = tester.widget<Ink>(find.byType(Ink));
+        final fill = (ink.decoration! as BoxDecoration).color!;
+        final title = tester.widget<Text>(find.text(type.name));
+        final foreground = title.style!.color!.computeLuminance();
+        final background = fill.computeLuminance();
+        final contrast = foreground > background
+            ? (foreground + 0.05) / (background + 0.05)
+            : (background + 0.05) / (foreground + 0.05);
+        expect(
+          contrast,
+          greaterThanOrEqualTo(4.5),
+          reason: '$type, $brightness',
+        );
+      }
+    }
+  });
+
   testWidgets('compact cards use readable text and tighter padding', (
     tester,
   ) async {
@@ -56,6 +89,9 @@ Widget _buildEntryHost({
   required double width,
   required double height,
   required String title,
+  ScheduleEntryType type = ScheduleEntryType.Class,
+  Brightness brightness = Brightness.light,
+  bool isPast = false,
 }) {
   final entry = ScheduleEntry(
     start: DateTime(2026, 2, 10, 9),
@@ -64,10 +100,11 @@ Widget _buildEntryHost({
     details: 'Details',
     professor: 'Professor',
     room: 'R1',
-    type: ScheduleEntryType.Class,
+    type: type,
   );
 
   return MaterialApp(
+    theme: ThemeData(brightness: brightness),
     home: Scaffold(
       body: Center(
         child: SizedBox(
@@ -75,6 +112,7 @@ Widget _buildEntryHost({
           height: height,
           child: ScheduleEntryWidget(
             scheduleEntry: entry,
+            isPast: isPast,
             onScheduleEntryTap: (_) {},
           ),
         ),

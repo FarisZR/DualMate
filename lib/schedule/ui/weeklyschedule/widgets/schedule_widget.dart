@@ -119,6 +119,7 @@ class ScheduleWidget extends StatelessWidget {
         _buildEntryLayer(
           dayLabelsHeight,
           _AnimatedScheduleEntryLayer(
+            now: now,
             renderData: renderData,
             layoutProfile: layoutProfile,
             viewport: viewport,
@@ -429,6 +430,7 @@ class ScheduleWidget extends StatelessWidget {
           Positioned.fromRect(
             rect: rect,
             child: _buildScheduleEntryWidget(
+              now: now,
               prepared: prepared,
               rect: rect,
               onScheduleEntryTap: onScheduleEntryTap,
@@ -452,6 +454,7 @@ Widget _withReminderListener(
 }
 
 Widget _buildScheduleEntryWidget({
+  required DateTime now,
   required PreparedScheduleEntry prepared,
   required Rect rect,
   required ScheduleEntryTapCallback onScheduleEntryTap,
@@ -461,6 +464,7 @@ Widget _buildScheduleEntryWidget({
   final reminderRule = reminderController?.ruleFor(entry);
   return ScheduleEntryWidget(
     scheduleEntry: entry,
+    isPast: !entry.end.isAfter(now),
     onScheduleEntryTap: onScheduleEntryTap,
     renderedWidth: rect.width,
     renderedHeight: rect.height,
@@ -549,6 +553,7 @@ class _ViewportMetrics {
 }
 
 class _AnimatedScheduleEntryLayer extends StatelessWidget {
+  final DateTime now;
   final ScheduleRenderData renderData;
   final ScheduleGridLayout layoutProfile;
   final ValueListenable<ScheduleViewport> viewport;
@@ -557,6 +562,7 @@ class _AnimatedScheduleEntryLayer extends StatelessWidget {
   final ClassReminderController? reminderController;
 
   const _AnimatedScheduleEntryLayer({
+    required this.now,
     required this.renderData,
     required this.layoutProfile,
     required this.viewport,
@@ -605,6 +611,7 @@ class _AnimatedScheduleEntryLayer extends StatelessWidget {
                 LayoutId(
                   id: index,
                   child: _buildScheduleEntryWidget(
+                    now: now,
                     prepared: slots[index].entry,
                     rect: _resolveEntryRect(
                       prepared: slots[index].entry,

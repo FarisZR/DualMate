@@ -13,6 +13,7 @@ class ScheduleEntryWidget extends StatelessWidget {
   final ScheduleEntryTapCallback onScheduleEntryTap;
   final double? renderedWidth;
   final double? renderedHeight;
+  final bool isPast;
   final bool? reminderActive;
   final bool reminderPaused;
 
@@ -22,14 +23,19 @@ class ScheduleEntryWidget extends StatelessWidget {
     required this.onScheduleEntryTap,
     this.renderedWidth,
     this.renderedHeight,
+    this.isPast = false,
     this.reminderActive,
     this.reminderPaused = false,
   }) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
-    Color color = scheduleEntryTypeToColor(context, scheduleEntry.type);
-    var textColor = color.computeLuminance() > 0.45
+    final baseColor = scheduleEntryTypeToColor(context, scheduleEntry.type);
+    final color = isPast
+        ? Color.alphaBlend(const Color(0x33000000), baseColor)
+        : baseColor;
+    // For dimmed fills choose whichever of black and white has higher contrast.
+    final textColor = color.computeLuminance() > (isPast ? 0.179 : 0.45)
         ? Colors.black
         : Colors.white;
     final width = renderedWidth;

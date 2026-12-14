@@ -2,12 +2,66 @@ import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/schedule/model/schedule.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_current_time_indicator.dart';
+import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_render_data.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final animated in [false, true]) {
+    for (final brightness in Brightness.values) {
+      testWidgets(
+        'only finished classes dim ($brightness, animated=$animated)',
+        (tester) async {
+          final viewport = animated
+              ? ValueNotifier(const ScheduleViewport(startHour: 7, endHour: 19))
+              : null;
+          if (viewport != null) addTearDown(viewport.dispose);
+          final end = DateTime(2026, 2, 11, 12);
+          const hour = Duration(hours: 1);
+          final schedule = Schedule.fromList([
+            _entry(end.subtract(hour), end, 'Morning'),
+            _entry(end, end.add(hour), 'Noon'),
+            _entry(end.add(hour), end.add(hour * 2), 'Later'),
+          ]);
+          ScheduleEntry? tapped;
+          Future<void> show(DateTime now) => tester.pumpWidget(
+            _buildApp(
+              now: now,
+              schedule: schedule,
+              brightness: brightness,
+              viewport: viewport,
+              onTap: (entry) => tapped = entry,
+            ),
+          );
+          Color fill(String title) {
+            final ink = tester.widget<Ink>(
+              find.ancestor(of: find.text(title), matching: find.byType(Ink)),
+            );
+            return (ink.decoration! as BoxDecoration).color!;
+          }
+
+          await show(end.subtract(const Duration(minutes: 1)));
+          final normal = fill('Morning');
+          await show(end);
+          expect(
+            fill('Morning').computeLuminance(),
+            lessThan(normal.computeLuminance()),
+          );
+          expect(fill('Noon'), normal);
+          expect(fill('Later'), normal);
+          await tester.tap(find.text('Morning'));
+          expect(tapped?.title, 'Morning');
+
+          await show(end.add(const Duration(days: 7)));
+          expect(fill('Later'), fill('Morning'));
+          expect(fill('Later'), isNot(normal));
+        },
+      );
+    }
+  }
+
   testWidgets('shows weekly current-time indicator when now is in range', (
     tester,
   ) async {
@@ -100,9 +154,12 @@ void main() {
 Widget _buildApp({
   required DateTime now,
   Schedule? schedule,
+  Brightness brightness = Brightness.light,
+  ValueNotifier<ScheduleViewport>? viewport,
   void Function(ScheduleEntry)? onTap,
 }) {
   return MaterialApp(
+    theme: ThemeData(brightness: brightness),
     localizationsDelegates: const [
       LocalizationDelegate(),
       GlobalMaterialLocalizations.delegate,
@@ -121,6 +178,7 @@ Widget _buildApp({
             displayEnd: DateTime(2026, 2, 13),
             onScheduleEntryTap: onTap ?? (_) {},
             now: now,
+            viewportListenable: viewport,
             displayStartHour: 7.0,
             displayEndHour: 19.0,
           ),
