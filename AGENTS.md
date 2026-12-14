@@ -37,6 +37,7 @@ this app is designed for android, you should stick to material 3 / material you 
 ### Testing Guidance
 
 - Test tree mirrors feature structure in `test/`.
+- Run one cold navigation suite per device at a time, including across worktrees. Each run force-stops the benchmark app.
 - Run targeted tests for touched areas, then broader suites.
 - High-signal suites recently expanded:
   - `test/schedule/ui/viewmodels/*`

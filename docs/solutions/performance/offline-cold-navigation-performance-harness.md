@@ -136,6 +136,9 @@ animation scales at normal speed, then run:
 PERF_RUNS=3 scripts/run_cold_navigation_perf_suite.sh
 ```
 
+Run one suite at a time on each device. A second run from another worktree
+can stop the first run's app. Use `ANDROID_SERIAL` to select a different device.
+
 The script uses `adb` to select the physical phone, checks all three Android
 animation scales are `1.0`, force-stops the perf app before every launch, and
 runs the Flutter integration test in profile mode with `--no-dds`.
