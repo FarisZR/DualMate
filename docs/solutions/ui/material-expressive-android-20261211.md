@@ -16,9 +16,10 @@ hidden until the selection changed.
 
 # Solution
 
-- Generate light and dark color roles from the system accent on Android 12
-  and newer (`com.fariszr.dualmate/theme` channel), falling back to DualMate
-  red on older versions. Use harmonized Material 3 surface containers, theme
+- Use the phone's own light and dark color roles on Android 12 and newer
+  (`com.fariszr.dualmate/theme` channel, see
+  [following the system palette](follow-system-dynamic-colors-20261214.md)),
+  falling back to DualMate red on older versions. Use harmonized Material 3 surface containers, theme
   `outlineVariant` dividers, native `AppBar` scroll-under fills, and the
   modern progress indicator theme while keeping timetable event colors fixed
   for contrast.

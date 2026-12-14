@@ -1,17 +1,28 @@
 import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
 import 'package:dualmate/common/ui/colors.dart';
+import 'package:dualmate/common/ui/system_color_palette.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_color_utilities/material_color_utilities.dart';
 
 void main() {
   test(
-    'system accent customizes both modes with harmonized Material 3 surfaces',
+    'system colors customize both modes with harmonized Material 3 surfaces',
     () {
+      final systemColors = SystemColorPalette.fromPlatform({
+        'palettes': {
+          for (final name in SystemColorPalette.paletteNames)
+            name: [
+              for (final tone in TonalPalette.commonTones)
+                Hct.from(250, 36, tone.toDouble()).toInt(),
+            ],
+        },
+      });
       for (final mode in [AppTheme.Light, AppTheme.Dark]) {
         final standard = ColorPalettes.buildTheme(mode);
         final custom = ColorPalettes.buildTheme(
           mode,
-          systemAccent: const Color(0xff14629f),
+          systemColors: systemColors,
         );
         expect(custom.colorScheme.primary, isNot(standard.colorScheme.primary));
         expect(custom.scaffoldBackgroundColor, custom.colorScheme.surface);
