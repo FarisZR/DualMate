@@ -77,6 +77,8 @@ Use `exports/redesign/{de,en}/` for the December 2026 redesign. Each language ha
 
 The phone sources are full Android display captures with offline sample data. Capture the system status bar and gesture navigation together with the app, since Flutter widget captures omit both. The exporter fits the entire display inside the bezel using its original aspect ratio. Large-screen captures use Flutter viewports sized for each layout. The captures use DualMate’s built-in light palette with the red seed color. The sample timetable shows the week of 11 January 2027, including a lab, a tutorial, an online session and an exam. Course names, grades and menus are sample records and retain their source language.
 
+The phone slide order, labels, headlines and notes come from `slidesByDevice.android` in `app-store-screenshots.json`. The widget slide uses the pinned widget previews. The closing overview includes the detail and exam captures.
+
 The editor does not have a foldable deck. The separate exporter reads the project theme and expects a folder of app captures named `<locale>-<viewport>-<screen>.png`. Viewports are `phone`, `mini`, `tablet`, `square`, `wide` and `cover`. The page list in the exporter specifies the screen names and foldable viewport per slide.
 
 With no argument, the exporter rebuilds only the phone deck, website screenshots and social previews from the tracked phone captures in `assets/redesign/`. The uncaptioned tablet and foldable exports are themselves the full-resolution screens. For a fresh capture set, supply the directory explicitly.

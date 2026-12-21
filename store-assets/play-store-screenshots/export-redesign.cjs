@@ -2,32 +2,26 @@
 const sharp = require("../../website/node_modules/sharp");
 const fs = require("node:fs");
 const out = "store-assets/play-store-screenshots/exports/redesign";
-const theme = require("./app-store-screenshots.json").customThemes.dualmate;
+const project = require("./app-store-screenshots.json");
+const theme = project.customThemes.dualmate;
 const pages = [
-  [
-    "schedule",
-    "Deine Woche.|Auf einen Blick.",
-    "Your week.|At a glance.",
-    "square",
-  ],
-  [
-    "customize",
-    "Deine Kurse.|Dein Plan.",
-    "Your courses.|Your timetable.",
-    "wide",
-  ],
-  [
-    "dualis",
-    "Deine Noten.|Direkt aus Dualis.",
-    "Your grades.|From Dualis.",
-    "cover",
-  ],
-  ["canteen", "Was gibt’s|in der Mensa?", "What’s|for lunch?", "wide"],
-  ["reminder", "Rechtzeitig|erinnert.", "A reminder|before class.", "square"],
-  ["date_management", "Klausuren|im Blick.", "Keep track|of exams.", "cover"],
-  ["details", "Welcher Raum?|Welche Zeit?", "Which room?|What time?", "square"],
-  ["exams", "Prüfungen|im Detail.", "Exam results|in detail.", "wide"],
+  ["schedule", "square"],
+  ["customize", "wide"],
+  ["dualis", "cover"],
+  ["canteen", "wide"],
+  ["reminder", "square"],
+  ["date_management", "cover"],
+  ["details", "square"],
+  ["exams", "wide"],
 ];
+const phoneCaptures = {
+  schedule: "schedule",
+  customization: "customize",
+  reminders: "reminder",
+  dualis: "dualis",
+  canteen: "canteen",
+  dates: "date_management",
+};
 const svg = (w, h, body) =>
   Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`,
@@ -41,7 +35,7 @@ const fontfile = path.resolve(
 async function lettering(line, size, color, weight = 760) {
   return sharp({
     text: {
-      text: `<span foreground="${color}" letter_spacing="${-Math.round(size * 27)}">${line}</span>`,
+      text: `<span foreground="${color}" letter_spacing="${-Math.round(size * 27)}">${line.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</span>`,
       font: `Nunito Bold ${size} @wght=${weight}`,
       fontfile,
       rgba: true,
@@ -92,19 +86,46 @@ async function device(input, width, height) {
     .toBuffer({ resolveWithObject: true });
 }
 
-async function phone(input, title) {
-  const [a, b] = title.split("|");
-  const frame = await device(input, 668, 1420);
-  const x = Math.round((1080 - frame.info.width) / 2),
-    y = 382;
+function centered({ data, info }, top) {
+  return { input: data, left: Math.round((1080 - info.width) / 2), top };
+}
+
+async function fitted(text, size, color, weight, width = 926) {
+  const result = await lettering(text, size, color, weight);
+  if (result.info.width <= width) return result;
+  return lettering(
+    text,
+    Math.floor((size * width) / result.info.width),
+    color,
+    weight,
+  );
+}
+
+async function caption(slide, locale) {
+  const label = await lettering(slide.label[locale], 31, theme.accent, 780);
+  const [a, b] = slide.headline[locale].split("\n");
   const lines = async (size) =>
     Promise.all([
-      lettering(a, size, "#272429"),
-      lettering(b, size, theme.accent, 800),
+      lettering(a.trim(), size, "#272429"),
+      lettering(b.trim(), size, theme.accent, 800),
     ]);
-  let type = await lines(108);
+  let type = await lines(104);
   const longest = Math.max(...type.map((t) => t.info.width));
-  if (longest > 926) type = await lines(Math.floor((108 * 926) / longest));
+  if (longest > 926) type = await lines(Math.floor((104 * 926) / longest));
+  const top = Math.round(
+    (382 - label.info.height - type[0].info.height - type[1].info.height - 46) /
+      2,
+  );
+  return [
+    centered(label, top),
+    centered(type[0], top + label.info.height + 28),
+    centered(type[1], top + label.info.height + 46 + type[0].info.height),
+  ];
+}
+
+async function phone(slide, locale, capture) {
+  const id = slide.id.replace("dualmate-", "");
+  const layers = await caption(slide, locale);
   const bg = svg(
     1080,
     1920,
@@ -118,32 +139,61 @@ async function phone(input, title) {
       <ellipse cx="540" cy="1150" rx="1002" ry="472" opacity=".55"/>
     </g>`,
   );
-  const shadow = await sharp(
-    svg(
-      1080,
-      1920,
-      `<rect x="${x + 8}" y="${y + 32}" width="${frame.info.width - 16}" height="${frame.info.height}" rx="84" fill="#42292b" opacity=".25"/>`,
-    ),
-  )
-    .blur(34)
-    .png()
-    .toBuffer();
-  const top = Math.round(
-    (y - type[0].info.height - type[1].info.height - 26) / 2,
-  );
-  return sharp(
-    await sharp(bg)
-      .composite([
-        { input: shadow, left: 0, top: 0 },
-        { input: frame.data, left: x, top: y },
-        ...type.map(({ data, info }, i) => ({
-          input: data,
-          left: Math.round((1080 - info.width) / 2),
-          top: top + (i ? type[0].info.height + 26 : 0),
-        })),
-      ])
+  if (id === "widgets") {
+    for (const [index, element] of slide.imageElements.entries()) {
+      const card = await sharp(path.join(__dirname, "assets", element.src))
+        .resize(866)
+        .png()
+        .toBuffer({ resolveWithObject: true });
+      const top = 404 + index * 712;
+      layers.push(centered(card, top));
+      const note = slide.textElements[index].text[locale];
+      layers.push(
+        centered(
+          await fitted(note, 31, "#615956", 700, 900),
+          top + card.info.height + 32,
+        ),
+      );
+    }
+  } else if (id === "all-in-one") {
+    const [grid, note] = slide.textElements;
+    const features = grid.text[locale].split(/\n+/).map((item) => item.trim());
+    for (const [i, page] of ["details", "exams"].entries()) {
+      const frame = await device(capture(page), 418, 918);
+      layers.push({ input: frame.data, left: 82 + i * 484, top: 394 });
+    }
+    for (const [i, row] of [
+      features.slice(0, 3),
+      features.slice(3),
+    ].entries()) {
+      layers.push(
+        centered(
+          await fitted(row.join("   ·   "), 50, "#272429", 750),
+          1430 + i * 86,
+        ),
+      );
+    }
+    layers.push(
+      centered(await fitted(note.text[locale], 37, "#615956", 600), 1710),
+    );
+  } else {
+    const frame = await device(capture(phoneCaptures[id]), 668, 1420);
+    const y = 382;
+    const x = Math.round((1080 - frame.info.width) / 2);
+    const shadow = await sharp(
+      svg(
+        1080,
+        1920,
+        `<rect x="${x + 8}" y="${y + 32}" width="${frame.info.width - 16}" height="${frame.info.height}" rx="84" fill="#42292b" opacity=".25"/>`,
+      ),
+    )
+      .blur(34)
       .png()
-      .toBuffer(),
+      .toBuffer();
+    layers.push({ input: shadow, left: 0, top: 0 }, centered(frame, y));
+  }
+  return sharp(
+    await sharp(bg).composite(layers).png().toBuffer(),
   ).removeAlpha();
 }
 async function social(locale) {
@@ -195,51 +245,43 @@ async function social(locale) {
 }
 
 (async () => {
-  for (const l of ["de", "en"])
-    for (const [i, [p, de, en, fold]] of pages.entries()) {
-      for (const [device, size] of Object.entries({
-        phone: "phone",
+  for (const locale of project.locales) {
+    const source = process.argv[2] ?? path.join(__dirname, "assets/redesign");
+    const capture = (page, size = "phone") =>
+      path.join(source, `${locale}-${size}-${page}.png`);
+    const folder = path.join(out, locale, "phone");
+    fs.mkdirSync(folder, { recursive: true });
+    for (const [index, slide] of project.slidesByDevice.android.entries()) {
+      const image = await phone(slide, locale, capture);
+      const name = slide.id.replace("dualmate-", "");
+      await image.png().toFile(path.join(folder, `0${index + 1}-${name}.png`));
+    }
+    const web = path.join("website/public/app", locale);
+    fs.mkdirSync(web, { recursive: true });
+    for (const [index, [page, fold]] of pages.entries()) {
+      if (page !== "details") {
+        const slug =
+          { date_management: "dates", reminder: "reminders" }[page] ?? page;
+        await sharp(capture(page))
+          .resize(540)
+          .webp({ quality: 92 })
+          .toFile(path.join(web, slug + ".webp"));
+      }
+      if (!process.argv[2]) continue;
+      for (const [group, size] of Object.entries({
         "tablet-7": "mini",
         "tablet-10": "tablet",
         foldable: fold,
       })) {
-        if (!process.argv[2] && device !== "phone") continue;
-        const folder = out + "/" + l + "/" + device;
-        fs.mkdirSync(folder, { recursive: true });
-        const file = `${l}-${size}-${p}.png`,
-          input = path.join(
-            process.argv[2] ?? __dirname + "/assets/redesign",
-            file,
-          );
-        const img =
-          device === "phone"
-            ? await phone(input, l === "de" ? de : en)
-            : sharp(input).removeAlpha();
-        await img
+        const dest = path.join(out, locale, group);
+        fs.mkdirSync(dest, { recursive: true });
+        const suffix = group === "foldable" ? "-" + size : "";
+        await sharp(capture(page, size))
+          .removeAlpha()
           .png()
-          .toFile(
-            folder +
-              "/0" +
-              (i + 1) +
-              "-" +
-              p +
-              (device === "foldable" ? "-" + size : "") +
-              ".png",
-          );
-        if (device === "phone" && p !== "details") {
-          const web = "website/public/app/" + l;
-          fs.mkdirSync(web, { recursive: true });
-          await sharp(input)
-            .resize(540)
-            .webp({ quality: 92 })
-            .toFile(
-              web +
-                "/" +
-                ({ date_management: "dates", reminder: "reminders" }[p] || p) +
-                ".webp",
-            );
-        }
+          .toFile(path.join(dest, `0${index + 1}-${page}${suffix}.png`));
       }
     }
-  for (const locale of ["de", "en"]) await social(locale);
+    await social(locale);
+  }
 })();

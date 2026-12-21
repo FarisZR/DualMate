@@ -17,6 +17,21 @@ for (const [device, sizes] of Object.entries(formats)) {
       import.meta.url,
     );
     const files = (await readdir(dir)).sort();
+    if (device === "phone") {
+      const project = JSON.parse(
+        await readFile(
+          new URL("./app-store-screenshots.json", import.meta.url),
+          "utf8",
+        ),
+      );
+      const slides = project.slidesByDevice.android;
+      assert.deepEqual(
+        files,
+        slides.map(
+          ({ id }, index) => `0${index + 1}-${id.replace("dualmate-", "")}.png`,
+        ),
+      );
+    }
     assert.ok(files.length >= 4 && files.length <= 8);
     order ??= files;
     assert.deepEqual(files, order);
