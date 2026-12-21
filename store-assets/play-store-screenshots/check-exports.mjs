@@ -3,7 +3,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const formats = {
-  phone: ["1236x2676"],
+  phone: ["1080x1920"],
   "tablet-7": ["1920x1080"],
   "tablet-10": ["2560x1440"],
   foldable: ["1680x1680", "2048x1536", "960x1536"],

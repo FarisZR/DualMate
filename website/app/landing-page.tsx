@@ -220,16 +220,16 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
           </a>
         </div>
         <div className="screen-stage" aria-label={isGerman ? "Screenshots der DualMate-App" : "DualMate app screenshots"}>
-          <figure className="phone phone-left"><img src={screen("canteen")} width="618" height="1338" alt={isGerman ? "Mensaplan in DualMate" : "Canteen menu in DualMate"} /></figure>
-          <figure className="phone phone-main"><img src={screen("schedule")} width="618" height="1338" alt={isGerman ? "Wochenstundenplan in DualMate" : "Weekly schedule in DualMate"} /></figure>
-          <figure className="phone phone-right"><img src={screen("dualis")} width="618" height="1338" alt={isGerman ? "Dualis-Übersicht in DualMate" : "Dualis overview in DualMate"} /></figure>
+          <figure className="phone phone-left"><img src={screen("canteen")} width="540" height="1200" alt={isGerman ? "Mensaplan in DualMate" : "Canteen menu in DualMate"} /></figure>
+          <figure className="phone phone-main"><img src={screen("schedule")} width="540" height="1200" alt={isGerman ? "Wochenstundenplan in DualMate" : "Weekly schedule in DualMate"} /></figure>
+          <figure className="phone phone-right"><img src={screen("dualis")} width="540" height="1200" alt={isGerman ? "Dualis-Übersicht in DualMate" : "Dualis overview in DualMate"} /></figure>
         </div>
       </section>
 
       <section className="rapla-section" id="rapla">
         <div className="rapla-inner shell">
           <figure className="rapla-screen">
-            <img loading="lazy" decoding="async" src={screen("customize")} width="618" height="1338" alt={isGerman ? "Module für den Stundenplan auswählen" : "Selecting modules for the timetable"} />
+            <img loading="lazy" decoding="async" src={screen("customize")} width="540" height="1200" alt={isGerman ? "Module für den Stundenplan auswählen" : "Selecting modules for the timetable"} />
           </figure>
           <div className="rapla-copy">
             <h2>{text.raplaTitle}</h2>
@@ -248,23 +248,23 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
         <article className="feature-row">
           <div className="feature-copy"><h3>{text.canteenTitle}</h3><p>{text.canteenText}</p></div>
           <div className="feature-visual canteen-visual">
-            <figure className="app-screen"><img loading="lazy" decoding="async" src={screen("canteen")} width="618" height="1338" alt={isGerman ? "DualMate-Mensaplan" : "DualMate canteen screen"} /></figure>
+            <figure className="app-screen"><img loading="lazy" decoding="async" src={screen("canteen")} width="540" height="1200" alt={isGerman ? "DualMate-Mensaplan" : "DualMate canteen screen"} /></figure>
           </div>
         </article>
 
         <article className="feature-row reverse">
           <div className="feature-copy"><h3>{text.dualisTitle}</h3><p>{text.dualisText}</p></div>
           <div className="feature-visual dualis-visual">
-            <figure className="app-screen screen-back"><img loading="lazy" decoding="async" src={screen("exams")} width="618" height="1338" alt={isGerman ? "Prüfungsergebnisse in DualMate" : "Exam results in DualMate"} /></figure>
-            <figure className="app-screen screen-front"><img loading="lazy" decoding="async" src={screen("dualis")} width="618" height="1338" alt={isGerman ? "Dualis-Übersicht in DualMate" : "Dualis overview in DualMate"} /></figure>
+            <figure className="app-screen screen-back"><img loading="lazy" decoding="async" src={screen("exams")} width="540" height="1200" alt={isGerman ? "Prüfungsergebnisse in DualMate" : "Exam results in DualMate"} /></figure>
+            <figure className="app-screen screen-front"><img loading="lazy" decoding="async" src={screen("dualis")} width="540" height="1200" alt={isGerman ? "Dualis-Übersicht in DualMate" : "Dualis overview in DualMate"} /></figure>
           </div>
         </article>
 
         <article className="feature-row">
           <div className="feature-copy"><h3>{text.datesTitle}</h3><p>{text.datesText}</p></div>
           <div className="feature-visual dates-visual">
-            <figure className="app-screen screen-back"><img loading="lazy" decoding="async" src={screen("reminders")} width="618" height="1338" alt={isGerman ? "Erinnerung in DualMate" : "Class reminder in DualMate"} /></figure>
-            <figure className="app-screen screen-front"><img loading="lazy" decoding="async" src={screen("dates")} width="618" height="1338" alt={isGerman ? "DHBW-Termine in DualMate" : "DHBW dates in DualMate"} /></figure>
+            <figure className="app-screen screen-back"><img loading="lazy" decoding="async" src={screen("reminders")} width="540" height="1200" alt={isGerman ? "Erinnerung in DualMate" : "Class reminder in DualMate"} /></figure>
+            <figure className="app-screen screen-front"><img loading="lazy" decoding="async" src={screen("dates")} width="540" height="1200" alt={isGerman ? "DHBW-Termine in DualMate" : "DHBW dates in DualMate"} /></figure>
           </div>
         </article>
       </section>
