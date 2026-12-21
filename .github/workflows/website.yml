@@ -5,8 +5,16 @@ on:
     branches: [v2]
     paths: ['website/**', '.github/workflows/website.yml']
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths: ['website/**', '.github/workflows/website.yml']
   workflow_dispatch:
+
+concurrency:
+  group: website-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CLOUDFLARE_ACCOUNT_ID: 0d2ca047624a68ccba5c1252afe799e9
 
 permissions:
   contents: read
@@ -29,11 +37,34 @@ jobs:
           cache: npm
           cache-dependency-path: website/package-lock.json
       - run: npm ci --no-audit
+      - name: Remove closed PR preview
+        if: >-
+          github.event.action == 'closed' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.login != 'dependabot[bot]'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler preview delete --name "pr-${{ github.event.number }}" --skip-confirmation
       - run: npm run lint
+        if: github.event.action != 'closed'
       - run: npm test
+        if: github.event.action != 'closed'
+      - name: Publish PR preview
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.action != 'closed' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.login != 'dependabot[bot]'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          printf "\n/*\n  X-Robots-Tag: noindex\n" >> out/_headers
+          result="$(npx wrangler preview --name "pr-${{ github.event.number }}" --json)"
+          url="$(jq -er '.preview.urls[0]' <<< "$result")"
+          echo "### [Open website preview]($url)" | tee -a "$GITHUB_STEP_SUMMARY"
+          curl --fail --silent --show-error --retry 4 --retry-all-errors "$url" -o /dev/null
       - name: Deploy to Cloudflare Workers
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/v2'
         env:
-          CLOUDFLARE_ACCOUNT_ID: 0d2ca047624a68ccba5c1252afe799e9
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npm run deploy
