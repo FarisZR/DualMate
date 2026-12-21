@@ -3,7 +3,7 @@
   "name": "dualmate-website",
   "compatibility_date": "2026-08-25",
   "workers_dev": false,
-  "preview_urls": false,
+  "preview_urls": true,
   "previews": {},
   "assets": {
     "directory": "./out",

@@ -15,4 +15,4 @@ The Website workflow deploys changes on `v2` using the repository secret `CLOUDF
 
 The Website workflow builds and tests changes to this directory or the workflow itself. For pull requests from this repository, it publishes a public [Cloudflare Worker Preview](https://developers.cloudflare.com/workers/previews/examples/) named `pr-<number>`. Preview responses request that search engines skip indexing. Open the Website run summary for the link. Further pushes update the same preview. Closing or merging the pull request deletes it. Forks and Dependabot run tests only.
 
-The empty `previews` block enables named previews. The production workers.dev endpoint and per-version URLs stay disabled.
+The empty `previews` block enables named previews. Preview URLs are enabled on workers.dev while the production workers.dev endpoint stays disabled.

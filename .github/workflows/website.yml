@@ -60,7 +60,7 @@ jobs:
         run: |
           printf "\n/*\n  X-Robots-Tag: noindex\n" >> out/_headers
           result="$(npx wrangler preview --name "pr-${{ github.event.number }}" --json)"
-          url="$(jq -er '.preview.urls[0]' <<< "$result")"
+          url="$(jq -er '.preview.urls[0]' <<< "$result")" || { echo "::error::Cloudflare returned no preview URL. Check preview_urls on the deployed Worker."; exit 1; }
           echo "### [Open website preview]($url)" | tee -a "$GITHUB_STEP_SUMMARY"
           curl --fail --silent --show-error --retry 4 --retry-all-errors "$url" -o /dev/null
       - name: Deploy to Cloudflare Workers
