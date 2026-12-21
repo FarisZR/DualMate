@@ -4,7 +4,7 @@ import { sharedMetadata } from "../shared-metadata";
 
 export const metadata: Metadata = {
   ...sharedMetadata,
-  title: "DualMate: The DHBW App for Your Studies | Rapla & Dualis",
+  title: "DualMate – Your DHBW App | Rapla & Dualis",
   description: "Free DHBW app for students: schedule with Rapla 2.1, Dualis grades, canteen menus, dates and widgets. Download DualMate for Android.",
 };
 

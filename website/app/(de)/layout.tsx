@@ -4,7 +4,7 @@ import { sharedMetadata } from "../shared-metadata";
 
 export const metadata: Metadata = {
   ...sharedMetadata,
-  title: "DualMate: Die DHBW App für dein Studium | Rapla & Dualis",
+  title: "DualMate – Deine DHBW-App | Rapla & Dualis",
   description: "Kostenlose DHBW App für Studierende: Stundenplan mit Rapla 2.1, Dualis-Noten, Mensaplan, Termine und Widgets. Jetzt für Android laden.",
 };
 

@@ -4,24 +4,24 @@
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://dualmate.fariszr.com/</loc>
-    <lastmod>2026-08-25</lastmod>
+    <lastmod>2026-12-21</lastmod>
     <xhtml:link rel="alternate" hreflang="de" href="https://dualmate.fariszr.com/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://dualmate.fariszr.com/en" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dualmate.fariszr.com/" />
     <image:image>
       <image:loc>https://dualmate.fariszr.com/dualmate-hero.jpg</image:loc>
-      <image:title>DualMate: Die DHBW App für dein Studium</image:title>
+      <image:title>DualMate – Deine DHBW-App</image:title>
     </image:image>
   </url>
   <url>
     <loc>https://dualmate.fariszr.com/en</loc>
-    <lastmod>2026-08-25</lastmod>
+    <lastmod>2026-12-21</lastmod>
     <xhtml:link rel="alternate" hreflang="de" href="https://dualmate.fariszr.com/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://dualmate.fariszr.com/en" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://dualmate.fariszr.com/" />
     <image:image>
-      <image:loc>https://dualmate.fariszr.com/dualmate-hero.jpg</image:loc>
-      <image:title>DualMate: The DHBW App for your studies</image:title>
+      <image:loc>https://dualmate.fariszr.com/dualmate-hero-en.jpg</image:loc>
+      <image:title>DualMate – Your DHBW App</image:title>
     </image:image>
   </url>
 </urlset>

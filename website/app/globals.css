@@ -187,3 +187,16 @@ svg { width: 1.1em; fill: none; stroke: currentColor; stroke-linecap: round; str
 }
 
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+#campus { min-width: 0; overflow-wrap: anywhere; }
+.campuses { width: 100%; border-collapse: collapse; text-align: left; }
+.campuses :is(th, td) { padding: 16px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.campuses thead { color: var(--red-dark); }
+.campuses td { color: #55575b; }
+@media (max-width: 640px) {
+  .campuses { font-size: 14px; table-layout: fixed; }
+  .campuses th { width: 42%; hyphens: auto; }
+}
+.campuses a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--red); }
+.rapla-copy h2, .faq-heading h2, .feature-copy h3 { hyphens: auto; overflow-wrap: anywhere; }
+.campuses { overflow-wrap: anywhere; }

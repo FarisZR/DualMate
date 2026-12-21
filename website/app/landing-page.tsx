@@ -1,3 +1,4 @@
+import { Campuses } from "./campuses";
 import Link from "next/link";
 import { OG_IMAGE, PLAY_STORE_URL, PRIVACY_URL, SITE_URL } from "./site-config";
 import { LanguageRedirect, LanguageSwitch } from "./language-tools";
@@ -12,18 +13,18 @@ const copy = {
     getApp: "Get DualMate",
     heroTitleStart: "Your DHBW",
     heroTitleEnd: "companion.",
-    heroText: "DualMate is your all-in-one app companion for your DHBW studies, with support for the new Rapla version.",
-    raplaTitle: "Ready for Rapla 2.1.",
-    raplaText: "Import your DHBW Rapla calendar and see your weekly timetable with rooms, lecturers and entry details. Filter your schedule and keep access even when you are offline.",
-    raplaPoints: ["New Rapla version support", "Rooms, lecturers and entry details", "Day and week views with offline access"],
-    featuresTitle: "Everything you need for your DHBW studies.",
-    featuresText: "Check your schedule, see what is for lunch, keep up with your grades and stay on top of important dates. All in one clean app, built by DHBW students for DHBW students. No more jumping between portals, websites and browser tabs.",
+    heroText: "Check your next class, today’s menu and your Dualis grades in one free, ad-free Android app for DHBW students.",
+    raplaTitle: "One timetable for all your courses.",
+    raplaText: "Combine timetables from different groups. Add the lab you attend with another group, hide modules you’ve finished and rename classes so you recognise them at a glance.",
+    raplaPoints: ["Rapla 2.1, Dualis and iCal", "Notifications for changes and tomorrow’s classes", "Day and week views with offline access"],
+    featuresTitle: "Between lectures.",
+    featuresText: "Check lunch on the way out of class, look up an exam result or see what’s coming up next. On tablets and unfolded phones, switch sections using the side navigation.",
     canteenTitle: "Canteen menus and meal filters.",
     canteenText: "See daily menus for supported DHBW locations with meal names, prices, categories, notes and allergens where available. Vegetarian, vegan and no-pork filters help you find the right meal faster.",
     dualisTitle: "Keep up with your grades.",
     dualisText: "See modules, exams, credits, grades and pass status without opening Dualis in the browser every time.",
     datesTitle: "Stay on top of important dates.",
-    datesText: "Keep track of study-related dates such as public holidays, exams, test weeks and special events.",
+    datesText: "Find exams and holidays in Dates. Open a class in your timetable to set a reminder for one session or the whole series.",
     widgetsKicker: "Android widgets",
     widgetsTitle: "Your day, right on your home screen.",
     widgetsText: "The canteen widget shows upcoming meals, while the schedule widget shows your upcoming classes. Taller widgets can display more days.",
@@ -35,9 +36,16 @@ const copy = {
     ctaTitle: "Built for busy DHBW days.",
     ctaText: "Fast to open, easy to read and focused on the information students need.",
     faqTitle: "Frequently asked questions.",
-    faqIntro: "Quick answers about DualMate, Rapla, widgets, grades and downloading the app.",
+    faqIntro: "How to set up your timetable, choose a campus and find the right app.",
     faqs: [
+      { question: "How do I get my DHBW Karlsruhe timetable on Android?", answer: "Copy your course’s calendar link from rapla.dhbw.de. Choose Rapla during setup in DualMate, paste the link and continue. Once loaded, your timetable is available offline." },
+      { question: "Does DualMate work in Mannheim or Stuttgart?", answer: "Yes for canteen menus. Timetables depend on your course. If you have a direct iCal subscription link, choose iCal during setup and paste it there. We haven’t verified every course in Mannheim or Stuttgart." },
+      { question: "Are there in-app purchases?", answer: "All features are free. The current Android app has no checkout or paid upgrades." },
+      { question: "Is there an iPhone version?", answer: "DualMate is currently available only for Android." },
+      { question: "Is DualMate the successor to the DHBW Studenten App?", answer: "DualMate is an independent fork of the open-source DHBW Studenten App by Benedikt Kolb (Bennik2000). The original project is no longer maintained. DualMate supports the new Rapla 2.1." },
+      { question: "Is this DualMate: Dual Space & Clone?", answer: "No. Use the Google Play link on this page. The DHBW app’s package ID is com.fariszr.dualmate." },
       { question: "Does DualMate support the new DHBW Karlsruhe Rapla at rapla.dhbw.de?", answer: "Yes. DualMate supports the new Rapla at rapla.dhbw.de, often called Rapla 2.1, and shows your timetable in a clear mobile view." },
+      { question: "Which DHBW campuses does DualMate support?", answer: "Canteen menus cover Karlsruhe, Heilbronn (CAS), Mannheim, Mosbach, Stuttgart, Ravensburg, Villingen-Schwenningen, Lörrach, Horb, Heidenheim and Friedrichshafen. Timetables use your own Rapla, Dualis or iCal source." },
       { question: "Does DualMate have home-screen widgets?", answer: "Yes. The canteen widget shows upcoming meals and the schedule widget shows upcoming classes. Taller widgets can display more days." },
       { question: "Is DualMate free?", answer: "Yes. DualMate is free to download and use." },
       { question: "Can I download DualMate from the Play Store?", answer: "Yes. DualMate is available for Android in the Google Play Store." },
@@ -53,18 +61,18 @@ const copy = {
     getApp: "DualMate laden",
     heroTitleStart: "Dein DHBW",
     heroTitleEnd: "Begleiter.",
-    heroText: "DualMate ist dein All-in-one-Begleiter für dein DHBW-Studium, mit Unterstützung für das neue Rapla. Die DHBW-App verbindet Stundenplan, Mensa, Dualis-Noten und wichtige Termine.",
-    raplaTitle: "Bereit für das neue Rapla.",
-    raplaText: "Sieh deinen Wochenplan, Räume und Dozenten, öffne Einträge für Details, filtere deinen Stundenplan und greife auch offline darauf zu.",
-    raplaPoints: ["Unterstützung für das neue Rapla", "Räume, Dozenten und Eintragsdetails", "Tages- und Wochenansicht mit Offline-Zugriff"],
-    featuresTitle: "Alles für dein DHBW-Studium.",
-    featuresText: "Check deinen Stundenplan, sieh nach, was es in der Mensa gibt, behalte deine Noten im Blick und verpass keine wichtigen Termine. Alles in einer cleanen App, gebaut von DHBW-Studierenden für DHBW-Studierende. Keine Portale, Webseiten und Browser-Tabs mehr.",
+    heroText: "Wann beginnt die nächste Vorlesung? Was gibt’s in der Mensa? Sind die Noten da? DualMate zeigt dir alles in einer kostenlosen, werbefreien DHBW-App für Android.",
+    raplaTitle: "Deine Kurse. Dein Stundenplan.",
+    raplaText: "Kombiniere Stundenpläne aus mehreren Kursen. Nimm das Labor aus dem Parallelkurs dazu, blende abgeschlossene Module aus und gib Vorlesungen eigene Namen.",
+    raplaPoints: ["Rapla 2.1, Dualis und iCal", "Benachrichtigungen bei Änderungen und für den nächsten Tag", "Tages- und Wochenansicht mit Offline-Zugriff"],
+    featuresTitle: "Zwischen zwei Vorlesungen.",
+    featuresText: "Schau nach der Vorlesung auf den Mensaplan, prüfe deine Noten oder wirf einen Blick auf die nächsten Termine. Auf Tablets und aufgeklappten Foldables wechselst du über die seitliche Navigation den Bereich.",
     canteenTitle: "Mensa und Essensfilter.",
     canteenText: "Check die täglichen Speisepläne unterstützter DHBW-Standorte, inklusive Namen, Preisen, Kategorien, Hinweisen und Allergenen, sofern verfügbar. Finde vegetarische, vegane und schweinefleischfreie Gerichte schneller.",
     dualisTitle: "Dualis direkt in der App.",
     dualisText: "Sieh Module, Prüfungen, Credits, Noten und Bestehensstatus direkt in der App, ohne Dualis jedes Mal im Browser öffnen zu müssen.",
     datesTitle: "Wichtige Termine im Blick.",
-    datesText: "Behalte wichtige studienbezogene Termine im Blick, zum Beispiel Feiertage, Klausuren, Testwochen und besondere Events.",
+    datesText: "Unter Termine findest du Klausuren und Feiertage. Öffne eine Vorlesung im Stundenplan und stell eine Erinnerung für einen einzelnen Termin oder die ganze Reihe ein.",
     widgetsKicker: "Android-Widgets",
     widgetsTitle: "Mensa und Stundenplan auf dem Home-Screen.",
     widgetsText: "Das Mensa-Widget zeigt kommende Gerichte, während das Stundenplan-Widget deine kommenden Vorlesungen zeigt. Je höher das Widget ist, desto mehr Tage siehst du.",
@@ -76,9 +84,16 @@ const copy = {
     ctaTitle: "Für volle DHBW-Tage gemacht.",
     ctaText: "Schnell geöffnet, leicht lesbar und fokussiert auf die Infos, die Studierende wirklich brauchen.",
     faqTitle: "Häufige Fragen zur DHBW-App.",
-    faqIntro: "Kurze Antworten zu Rapla, Widgets, Noten, Download und Kosten.",
+    faqIntro: "So richtest du deinen Stundenplan ein und findest die passende App für deinen Standort.",
     faqs: [
+      { question: "Wie bekomme ich meinen Stundenplan der DHBW Karlsruhe aufs Handy?", answer: "Kopiere den Kalenderlink deines Kurses auf rapla.dhbw.de. Wähle beim Einrichten von DualMate Rapla aus, füge den Link ein und gehe weiter. Nach dem Laden kannst du den Plan auch offline ansehen." },
+      { question: "Funktioniert DualMate in Mannheim oder Stuttgart?", answer: "Ja, für die Mensapläne. Der Stundenplan hängt von deinem Kurs ab. Hast du einen direkten iCal-Abolink, wähle beim Einrichten iCal aus und füge ihn ein. Wir haben nicht alle Kurse in Mannheim und Stuttgart geprüft." },
+      { question: "Gibt es In-App-Käufe?", answer: "Alle Funktionen sind kostenlos. In der aktuellen Android-App gibt es weder einen Kaufdialog noch kostenpflichtige Upgrades." },
+      { question: "Gibt es DualMate fürs iPhone?", answer: "DualMate gibt es derzeit nur für Android." },
+      { question: "Ist DualMate der Nachfolger der DHBW Studenten App?", answer: "DualMate ist eine unabhängige Weiterentwicklung der quelloffenen DHBW Studenten App von Benedikt Kolb (Bennik2000). Das ursprüngliche Projekt wird nicht mehr gepflegt. DualMate unterstützt das neue Rapla 2.1." },
+      { question: "Ist das DualMate: Dual Space & Clone?", answer: "Nein. Nutze den Google-Play-Link auf dieser Seite. Die Paket-ID der DHBW-App lautet com.fariszr.dualmate." },
       { question: "Unterstützt DualMate das neue Rapla der DHBW Karlsruhe unter rapla.dhbw.de?", answer: "Ja. DualMate unterstützt das neue Rapla unter rapla.dhbw.de, oft auch Rapla 2.1 genannt, und zeigt deinen Stundenplan übersichtlich auf dem Handy." },
+      { question: "Welche DHBW-Standorte unterstützt DualMate?", answer: "Mensapläne gibt es für Karlsruhe, Heilbronn (CAS), Mannheim, Mosbach, Stuttgart, Ravensburg, Villingen-Schwenningen, Lörrach, Horb, Heidenheim und Friedrichshafen. Für den Stundenplan wählst du deine eigene Quelle aus Rapla, Dualis oder iCal." },
       { question: "Hat DualMate Home-Screen-Widgets?", answer: "Ja. Das Mensa-Widget zeigt kommende Gerichte und das Stundenplan-Widget kommende Vorlesungen. Je höher das Widget ist, desto mehr Tage siehst du." },
       { question: "Ist DualMate kostenlos?", answer: "Ja. DualMate kann kostenlos heruntergeladen und genutzt werden." },
       { question: "Kann ich DualMate im Play Store herunterladen?", answer: "Ja. DualMate ist für Android im Google Play Store verfügbar." },
@@ -97,12 +112,9 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
   const text = copy[locale];
   const isGerman = locale === "de";
   const pageUrl = isGerman ? SITE_URL : `${SITE_URL}/en`;
-  const screenshots = [
-    `${SITE_URL}/app/schedule.png`,
-    `${SITE_URL}/app/canteen.png`,
-    `${SITE_URL}/app/dualis.png`,
-    `${SITE_URL}/app/dates.png`,
-  ];
+  const screen = (name: string) => `/app/${locale}/${name}.webp`;
+  const screenshots = ["schedule", "customize", "canteen", "dualis", "exams", "dates", "reminders"]
+    .map(name => SITE_URL + screen(name));
   const featureList = isGerman
     ? [
         "Neues DHBW-Rapla mit Stundenplanfiltern und Offline-Zugriff",
@@ -129,10 +141,12 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
         "@id": `${SITE_URL}/#app`,
         name: "DualMate",
         url: pageUrl,
+        alternateName: ["DualMate – Deine DHBW-App", "DualMate DHBW"],
+        availableOnDevice: "Android",
         downloadUrl: PLAY_STORE_URL,
         installUrl: PLAY_STORE_URL,
         sameAs: [PLAY_STORE_URL],
-        image: `${SITE_URL}${OG_IMAGE}`,
+        image: `${SITE_URL}${OG_IMAGE[locale]}`,
         operatingSystem: "Android",
         applicationCategory: "EducationalApplication",
         applicationSubCategory: isGerman ? "DHBW App für Studierende" : "DHBW student app",
@@ -141,7 +155,7 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
         description: text.appDescription,
         audience: { "@type": "EducationalAudience", audienceType: isGerman ? "DHBW Studierende" : "DHBW students" },
         keywords: "DHBW App, DHBW App Studium, DHBW Studenten App, DHBW Karlsruhe App, DHBW Android App, DHBW Stundenplan App, DHBW Rapla App, Rapla 2.1 App, DHBW Dualis App, DHBW Noten App, DHBW Mensa App, DHBW Kalender App, DualMate",
-        featureList,
+        featureList: [...featureList, text.raplaText, ...text.raplaPoints],
         screenshot: screenshots,
         offers: { "@type": "Offer", price: "0", priceCurrency: "EUR", url: PLAY_STORE_URL },
       },
@@ -150,7 +164,7 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
         "@id": `${SITE_URL}/#website`,
         url: SITE_URL,
         name: "DualMate",
-        alternateName: ["DualMate DHBW App", "DHBW Studenten App"],
+        alternateName: ["DualMate DHBW App", "DualMate – Deine DHBW-App"],
         description: text.appDescription,
         inLanguage: ["de", "en"],
       },
@@ -158,7 +172,7 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
         "@type": "WebPage",
         "@id": `${pageUrl}#webpage`,
         url: pageUrl,
-        name: isGerman ? "DualMate: Die DHBW App für dein Studium | Rapla & Dualis" : "DualMate: The DHBW App for Your Studies | Rapla & Dualis",
+        name: isGerman ? "DualMate – Deine DHBW-App | Rapla & Dualis" : "DualMate – Your DHBW App | Rapla & Dualis",
         description: text.appDescription,
         inLanguage: locale,
         isPartOf: { "@id": `${SITE_URL}/#website` },
@@ -189,10 +203,11 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
           <a href="#rapla">Rapla 2.1</a>
           <a href="#features">{text.navFeatures}</a>
           <a href="#widgets">{text.navWidgets}</a>
+          <a href="#campus">{isGerman ? "Standorte" : "Campuses"}</a>
           <a href="#faq">{text.navFaq}</a>
         </div>
         <LanguageSwitch locale={locale} />
-        <a className="nav-cta" href={PLAY_STORE_URL}>{text.getApp}<ArrowIcon /></a>
+        <a className="nav-cta" href={`${PLAY_STORE_URL}&referrer=utm_source%3Dwebsite`}>{text.getApp}<ArrowIcon /></a>
       </nav>
 
       <section className="hero shell" id="top">
@@ -200,21 +215,21 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
           <img className="hero-icon" src="/app/icon.png" alt="DualMate" />
           <h1>{text.heroTitleStart} <span>{text.heroTitleEnd}</span></h1>
           <p>{text.heroText}</p>
-          <a className="play-store-button" href={PLAY_STORE_URL} aria-label={text.getApp}>
+          <a className="play-store-button" href={`${PLAY_STORE_URL}&referrer=utm_source%3Dwebsite`} aria-label={text.getApp}>
             <img src="/app/google-play.svg" alt="" />
           </a>
         </div>
         <div className="screen-stage" aria-label={isGerman ? "Screenshots der DualMate-App" : "DualMate app screenshots"}>
-          <figure className="phone phone-left"><img src="/app/canteen.png" alt={isGerman ? "Mensaplan in DualMate" : "Canteen menu in DualMate"} /></figure>
-          <figure className="phone phone-main"><img src="/app/schedule.png" alt={isGerman ? "Wochenstundenplan in DualMate" : "Weekly schedule in DualMate"} /></figure>
-          <figure className="phone phone-right"><img src="/app/dualis.png" alt={isGerman ? "Dualis-Übersicht in DualMate" : "Dualis overview in DualMate"} /></figure>
+          <figure className="phone phone-left"><img src={screen("canteen")} width="618" height="1338" alt={isGerman ? "Mensaplan in DualMate" : "Canteen menu in DualMate"} /></figure>
+          <figure className="phone phone-main"><img src={screen("schedule")} width="618" height="1338" alt={isGerman ? "Wochenstundenplan in DualMate" : "Weekly schedule in DualMate"} /></figure>
+          <figure className="phone phone-right"><img src={screen("dualis")} width="618" height="1338" alt={isGerman ? "Dualis-Übersicht in DualMate" : "Dualis overview in DualMate"} /></figure>
         </div>
       </section>
 
       <section className="rapla-section" id="rapla">
         <div className="rapla-inner shell">
           <figure className="rapla-screen">
-            <img src="/app/schedule.png" alt={isGerman ? "Vollständiger Rapla-2.1-Stundenplan in DualMate" : "Full Rapla 2.1 schedule in DualMate"} />
+            <img loading="lazy" decoding="async" src={screen("customize")} width="618" height="1338" alt={isGerman ? "Module für den Stundenplan auswählen" : "Selecting modules for the timetable"} />
           </figure>
           <div className="rapla-copy">
             <h2>{text.raplaTitle}</h2>
@@ -233,23 +248,23 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
         <article className="feature-row">
           <div className="feature-copy"><h3>{text.canteenTitle}</h3><p>{text.canteenText}</p></div>
           <div className="feature-visual canteen-visual">
-            <figure className="app-screen"><img src="/app/canteen.png" alt={isGerman ? "DualMate-Mensaplan" : "DualMate canteen screen"} /></figure>
+            <figure className="app-screen"><img loading="lazy" decoding="async" src={screen("canteen")} width="618" height="1338" alt={isGerman ? "DualMate-Mensaplan" : "DualMate canteen screen"} /></figure>
           </div>
         </article>
 
         <article className="feature-row reverse">
           <div className="feature-copy"><h3>{text.dualisTitle}</h3><p>{text.dualisText}</p></div>
           <div className="feature-visual dualis-visual">
-            <figure className="app-screen screen-back"><img src="/app/exams.png" alt={isGerman ? "Prüfungsergebnisse in DualMate" : "Exam results in DualMate"} /></figure>
-            <figure className="app-screen screen-front"><img src="/app/dualis.png" alt={isGerman ? "Dualis-Übersicht in DualMate" : "Dualis overview in DualMate"} /></figure>
+            <figure className="app-screen screen-back"><img loading="lazy" decoding="async" src={screen("exams")} width="618" height="1338" alt={isGerman ? "Prüfungsergebnisse in DualMate" : "Exam results in DualMate"} /></figure>
+            <figure className="app-screen screen-front"><img loading="lazy" decoding="async" src={screen("dualis")} width="618" height="1338" alt={isGerman ? "Dualis-Übersicht in DualMate" : "Dualis overview in DualMate"} /></figure>
           </div>
         </article>
 
         <article className="feature-row">
           <div className="feature-copy"><h3>{text.datesTitle}</h3><p>{text.datesText}</p></div>
           <div className="feature-visual dates-visual">
-            <figure className="app-screen screen-back"><img src="/app/reminders.png" alt={isGerman ? "Erinnerung in DualMate" : "Class reminder in DualMate"} /></figure>
-            <figure className="app-screen screen-front"><img src="/app/dates.png" alt={isGerman ? "DHBW-Termine in DualMate" : "DHBW dates in DualMate"} /></figure>
+            <figure className="app-screen screen-back"><img loading="lazy" decoding="async" src={screen("reminders")} width="618" height="1338" alt={isGerman ? "Erinnerung in DualMate" : "Class reminder in DualMate"} /></figure>
+            <figure className="app-screen screen-front"><img loading="lazy" decoding="async" src={screen("dates")} width="618" height="1338" alt={isGerman ? "DHBW-Termine in DualMate" : "DHBW dates in DualMate"} /></figure>
           </div>
         </article>
       </section>
@@ -272,6 +287,8 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
         </div>
       </section>
 
+      <Campuses german={isGerman} />
+
       <section className="faq-section shell" id="faq">
         <header className="faq-heading">
           <p className="section-kicker">FAQ</p>
@@ -288,10 +305,26 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
         </div>
       </section>
 
+      <section className="faq-section shell" id="vergleich">
+        <header className="faq-heading">
+          <h2>{isGerman ? "Welche DHBW-App passt zu dir?" : "Which DHBW app fits your needs?"}</h2>
+          <p>{isGerman ? "DualMate ist ein unabhängiges studentisches Projekt. Welche Dienste du nutzen kannst, hängt von deinem Standort ab." : "DualMate is an independent student project. Services vary by campus."}</p>
+        </header>
+        <table className="campuses">
+          <thead><tr><th scope="col">App</th><th scope="col">{isGerman ? "Passt, wenn du …" : "Choose it if you want …"}</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">DualMate</th><td>{isGerman ? "Rapla und Mensa als kostenlose Android-Widgets sehen möchtest. Für deine Noten brauchst du den Dualis-Login." : "Free Android widgets for Rapla and canteen menus. Grades require a Dualis login."}</td></tr>
+            <tr><th scope="row"><a href="https://apps.apple.com/de/app/dhbw-planner/id6791134218">DHBW Planner</a></th><td>{isGerman ? "deinen Stundenplan auf dem iPhone nutzen möchtest." : "An iPhone timetable."}</td></tr>
+            <tr><th scope="row"><a href="https://dhbw.app/">DHBW.app</a></th><td>{isGerman ? "die Angebote deines Standorts direkt im Browser aufrufen möchtest." : "Campus services in a browser without installing an app."}</td></tr>
+            <tr><th scope="row"><a href="https://faq.studo.com/de/articles/3758574-hochschul-login">Studo</a></th><td>{isGerman ? "deine Hochschul-Mails über eine App mit Hochschul-Login lesen möchtest." : "University email in an app with university sign-in."}</td></tr>
+          </tbody>
+        </table>
+      </section>
+
       <section className="final-cta">
         <div className="shell final-cta-inner">
           <div><h2>{text.ctaTitle}</h2><p>{text.ctaText}</p></div>
-          <a className="play-store-button" href={PLAY_STORE_URL} aria-label={text.getApp}><img src="/app/google-play.svg" alt="" /></a>
+          <a className="play-store-button" href={`${PLAY_STORE_URL}&referrer=utm_source%3Dwebsite`} aria-label={text.getApp}><img src="/app/google-play.svg" alt="" /></a>
         </div>
       </section>
 

@@ -14,7 +14,7 @@ That fork adds generic support needed by this project: arbitrary movable image e
 
 From this directory:
 
-1. Run `./setup.sh`.
+1. Install Bun, then run `./setup.sh`.
 2. Enter `.editor/`.
 3. Start the editor with `bun dev --hostname 0.0.0.0 --port 3000`.
 4. Open port 3000 in a browser. Edits auto-save through the symlink to the tracked `app-store-screenshots.json` in this directory.
@@ -63,3 +63,27 @@ ratio, keeping the Save action visible without cropping the app screen.
 Do not edit generated files inside `.editor/` as the source of truth. If the editor needs a reusable feature, change `FZR-forks/app-store-screenshots`, push it, update `EDITOR_REVISION` in `setup.sh`, rebuild the disposable editor, and verify the existing JSON still renders correctly.
 
 For screenshot-design rules and project workflow, use `.agents/skills/app-store-screenshots/SKILL.md`.
+
+## Current Android redesign exports
+
+Use `exports/redesign/{de,en}/` for the December 2026 redesign. Each language has eight numbered images per device group. The phone deck uses the project's near-white background, red accent and orbit decoration. The large-screen decks show the full app without captions. The older editor slides and exports above remain available for reference.
+
+| Play group | PNG size |
+| --- | --- |
+| Phone | 1080 × 1920 |
+| 7-inch tablet | 1920 × 1080 |
+| 10-inch tablet | 2560 × 1440 |
+| Foldable | 1680 × 1680 inner, 2048 × 1536 wide inner, 960 × 1536 outer |
+
+The captures use the Android app with offline sample data and Flutter viewports sized for each layout. System colors vary between emulators. Course names, grades and menus are sample records and retain their source language.
+
+The editor does not have a foldable deck. The separate exporter reads the project theme and expects a folder of app captures named `<locale>-<viewport>-<screen>.png`. Viewports are `phone`, `mini`, `tablet`, `square`, `wide` and `cover`. The page list in the exporter specifies the screen names and foldable viewport per slide.
+
+With no argument, the exporter rebuilds only the phone deck and website screenshots from the tracked phone captures in `assets/redesign/`. The uncaptioned tablet and foldable exports are themselves the full-resolution screens. For a fresh capture set, supply the directory explicitly.
+
+From the repository root with website dependencies installed and DejaVu Sans available, run the following to rebuild the Play PNGs and localized website screenshots, then validate the files.
+
+```sh
+node store-assets/play-store-screenshots/export-redesign.cjs build/redesign-input
+node store-assets/play-store-screenshots/check-exports.mjs
+```

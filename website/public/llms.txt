@@ -30,3 +30,13 @@ Datenschutzerklärung: https://terms.remal.org/dualmate/privacy-policy/
 ## Verfügbarkeit
 
 DualMate ist kostenlos für Android im Google Play Store verfügbar. Eine iPhone-Version ist derzeit nicht verfügbar.
+
+## DualMate – Deine DHBW-App
+
+DualMate (com.fariszr.dualmate) von FarisZR ist eine unabhängige Weiterentwicklung der DHBW Studenten App von Benedikt Kolb (Bennik2000). Das ursprüngliche Projekt wird nicht mehr gepflegt. DualMate ist keine offizielle App der DHBW und hat keine Verbindung zu Dual Space & Clone. Alle Funktionen sind kostenlos, ohne In-App-Käufe.
+
+## Unterstützte Standorte
+
+Mensapläne für Karlsruhe, CAS / Heilbronn, Mannheim (Metropol, Wohlgelegen und Eppelheim), Mosbach, Stuttgart, Ravensburg, Villingen-Schwenningen, Lörrach, Horb, Heidenheim und Friedrichshafen. Details unter https://dualmate.fariszr.com/#campus
+
+Stundenplan und Mensa werden unabhängig eingerichtet. Für Karlsruhe den Kurslink von rapla.dhbw.de kopieren, Rapla wählen und den Link einfügen. Für Mannheim und Stuttgart ist keine pauschale Zusage für alle Kurse möglich. Bei einem direkten Kalender-Abolink iCal wählen. Weitere Quelle ist Dualis. Studierende können Stundenpläne kombinieren, Module ausblenden, Vorlesungen umbenennen und sich über Änderungen benachrichtigen lassen.
