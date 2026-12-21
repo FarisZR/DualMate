@@ -64,3 +64,6 @@ debugging-files/
 
 # Sentry configuration files
 sentry.properties
+
+# Local AEO research
+/aeo/

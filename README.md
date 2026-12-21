@@ -171,4 +171,6 @@ Found a bug, missing location, broken schedule source, or feature idea? Open an 
 
 ## License
 
-DualMate is licensed under the GNU Affero General Public License v3.0. See [LICENSE](LICENSE) for details.
+The DualMate app source code is licensed under the [GNU Affero General Public License v3.0](LICENSE).
+
+The app license excludes the [marketing website](website/) and DualMate branding wherever it appears in this repository, including the name, logos, app icons, and related brand artwork. All rights in those materials are reserved by their respective owners. Third-party materials retain their own licenses. Forks may replace the branding with their own.

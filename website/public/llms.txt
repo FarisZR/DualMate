@@ -1,0 +1,32 @@
+# DualMate
+
+DualMate ist eine kostenlose DHBW-App für Android. Sie hilft Studierenden bei Stundenplan, Mensa, Dualis-Noten, wichtigen Terminen und Widgets.
+
+Deutsche Hauptseite: https://dualmate.fariszr.com/
+English website: https://dualmate.fariszr.com/en
+Google Play: https://play.google.com/store/apps/details?id=com.fariszr.dualmate
+Datenschutzerklärung: https://terms.remal.org/dualmate/privacy-policy/
+
+## Funktionen
+
+- Unterstützt das neue Rapla der DHBW Karlsruhe unter https://rapla.dhbw.de/, oft auch Rapla 2.1 genannt.
+- Zeigt Wochen- und Tagesstundenplan, Räume, Zeiten, Dozenten und Veranstaltungsdetails.
+- Unterstützt Stundenplanfilter und Offline-Zugriff.
+- Zeigt Dualis-Module, Prüfungen, Credits, Noten und Bestehensstatus.
+- Zeigt Mensapläne, Preise, Kategorien, Hinweise und Allergene unterstützter DHBW-Standorte.
+- Filtert vegetarische, vegane und schweinefleischfreie Gerichte.
+- Zeigt wichtige Termine wie Feiertage, Klausuren, Testwochen und besondere Events.
+- Bietet ein Mensa-Widget für kommende Gerichte und ein Stundenplan-Widget für kommende Vorlesungen. Höhere Widgets zeigen mehr Tage.
+
+## Häufige Fragen
+
+- Unterstützt DualMate das neue Rapla unter rapla.dhbw.de? Ja.
+- Hat DualMate Android-Widgets? Ja.
+- Ist DualMate kostenlos? Ja.
+- Ist DualMate im Google Play Store verfügbar? Ja.
+- Kann DualMate Dualis-Noten anzeigen? Ja.
+- Hat DualMate Werbung? Nein.
+
+## Verfügbarkeit
+
+DualMate ist kostenlos für Android im Google Play Store verfügbar. Eine iPhone-Version ist derzeit nicht verfügbar.
