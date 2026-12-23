@@ -276,6 +276,35 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('past dates step back without being crossed out', (tester) async {
+    for (final (now, opacity) in [
+      (DateTime(2026, 1, 1), null),
+      (DateTime(2026, 8, 1), pastDateOpacity),
+    ]) {
+      await tester.pumpWidget(
+        _app(
+          ImportantEventAgendaRow(
+            data: _eventRow(now: now),
+            layoutSpec: DatesAgendaLayoutSpec.resolve(
+              availableWidth: 600,
+              textScaler: TextScaler.noScaling,
+            ),
+          ),
+        ),
+      );
+      final title = tester.widget<Text>(find.text('Algorithms exam'));
+      expect(title.style?.decoration, isNot(TextDecoration.lineThrough));
+      final dimmed = find.descendant(
+        of: find.byType(ImportantEventAgendaRow),
+        matching: find.byType(Opacity),
+      );
+      expect(
+        dimmed.evaluate().map((e) => (e.widget as Opacity).opacity),
+        opacity == null ? isEmpty : [opacity],
+      );
+    }
+  });
+
   testWidgets('uses approved dark exam surface tokens', (tester) async {
     final row = _eventRow();
     await tester.pumpWidget(
@@ -294,7 +323,7 @@ void main() {
     final card = tester.widget<Material>(
       find.byKey(const Key('dates_agenda_event_surface')),
     );
-    expect(card.color, const Color(0xFF3A1B1D));
+    expect(card.color, const Color(0xFF3A2A0C));
     expect(card.elevation, 0);
     expect(card.type, MaterialType.card);
     expect(card.clipBehavior, Clip.none);
@@ -310,6 +339,7 @@ void main() {
 ImportantEventAgendaRowRenderData _eventRow({
   String title = 'Algorithms exam',
   String professor = 'Prof. Ada Lovelace',
+  DateTime? now,
 }) {
   final event = ImportantEvent(
     title: title,
@@ -328,7 +358,7 @@ ImportantEventAgendaRowRenderData _eventRow({
     ],
     entries: const [],
     locale: 'en',
-    now: DateTime(2026, 1, 1),
+    now: now ?? DateTime(2026, 1, 1),
   );
   return renderData.raplaItems.single.row!;
 }

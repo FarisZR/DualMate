@@ -4,37 +4,40 @@ class TimetableModuleTile extends StatelessWidget {
   final String title;
   final String? subtitle;
   final bool selected;
+  final bool first;
+  final bool last;
   final ValueChanged<bool> onChanged;
   const TimetableModuleTile({
     super.key,
     required this.title,
     this.subtitle,
     required this.selected,
+    this.first = true,
+    this.last = true,
     required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    const outer = Radius.circular(20);
+    const inner = Radius.circular(4);
     final semanticsLabel = subtitle == null ? title : '$title, $subtitle';
     return Semantics(
       label: semanticsLabel,
       checked: selected,
       enabled: true,
       child: Material(
-        color: selected
-            ? colors.primary.withValues(
-                alpha: Theme.of(context).brightness == Brightness.dark
-                    ? .20
-                    : .08,
-              )
-            : colors.onSurface.withValues(alpha: .045),
-        borderRadius: BorderRadius.circular(20),
+        color: colors.surfaceContainer,
+        borderRadius: BorderRadius.vertical(
+          top: first ? outer : inner,
+          bottom: last ? outer : inner,
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => onChanged(!selected),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Row(
               children: [
                 Expanded(
@@ -65,13 +68,13 @@ class TimetableModuleTile extends StatelessWidget {
                     duration: const Duration(milliseconds: 160),
                     child: Icon(
                       selected
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
+                          ? Icons.check_box_rounded
+                          : Icons.check_box_outline_blank_rounded,
                       key: ValueKey(selected),
                       color: selected
                           ? colors.primary
                           : colors.onSurfaceVariant,
-                      size: 28,
+                      size: 24,
                     ),
                   ),
                 ),

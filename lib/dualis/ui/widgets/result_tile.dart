@@ -42,7 +42,7 @@ class ResultTile extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(16, 0, 16, last ? 16 : 2),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
+          color: colors.surfaceContainer,
           borderRadius: BorderRadius.vertical(
             top: first ? outer : inner,
             bottom: last ? outer : inner,
@@ -53,7 +53,6 @@ class ResultTile extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                flex: 3,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -69,49 +68,48 @@ class ResultTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              Flexible(
-                flex: 2,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      color: failed
-                          ? colors.errorContainer
-                          : colors.secondaryContainer,
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.45,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    color: failed
+                        ? colors.errorContainer
+                        : colors.secondaryContainer,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 7,
-                      ),
-                      child: Wrap(
-                        spacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (status != null)
-                            Tooltip(
-                              message: status.$2,
-                              excludeFromSemantics: true,
-                              child: Icon(
-                                status.$1,
-                                semanticLabel: grade == status.$2
-                                    ? null
-                                    : status.$2,
-                                size: 20,
-                                color: foreground,
-                              ),
+                    child: Wrap(
+                      spacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (status != null)
+                          Tooltip(
+                            message: status.$2,
+                            excludeFromSemantics: true,
+                            child: Icon(
+                              status.$1,
+                              semanticLabel: grade == status.$2
+                                  ? null
+                                  : status.$2,
+                              size: 20,
+                              color: foreground,
                             ),
-                          if (grade.isNotEmpty)
-                            Text(
-                              grade,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: foreground,
-                                fontWeight: FontWeight.w600,
-                              ),
+                          ),
+                        if (grade.isNotEmpty)
+                          Text(
+                            grade,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: foreground,
+                              fontWeight: FontWeight.w600,
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
                   ),
                 ),

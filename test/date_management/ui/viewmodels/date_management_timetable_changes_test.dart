@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/data/preferences/secure_storage_access.dart';
@@ -80,6 +82,45 @@ void main() {
       expect(model.isLoading, isFalse);
     },
   );
+
+  test('refreshing waits for the source and reports a failure', () async {
+    await source.setupScheduleSource();
+    final answer = events.answer = Completer<void>();
+    var finished = false;
+    final refresh = model.updateDates().then((_) => finished = true);
+    await _drain();
+    expect(model.importantEvents, isNotEmpty, reason: 'saved dates come first');
+    expect(finished, isFalse);
+    expect(model.isLoading, isTrue);
+
+    events.offline = true;
+    answer.complete();
+    await refresh;
+    expect(model.updateFailed, isTrue);
+    expect(model.isLoading, isFalse);
+    expect(model.importantEvents, isNotEmpty);
+
+    events.offline = false;
+    await model.updateDates();
+    expect(model.updateFailed, isFalse);
+  });
+
+  test('a new source replaces a refresh whose server never answers', () async {
+    await source.setupScheduleSource();
+    events.answer = Completer<void>();
+    unawaited(model.updateDates());
+    await _drain();
+    expect(model.isLoading, isTrue);
+
+    events.answer = null;
+    repository.revision++;
+    await source.setupScheduleSource();
+    await _drain();
+    await _drain();
+    expect(events.cancelled, isTrue);
+    expect(model.isLoading, isFalse);
+    expect(model.updateFailed, isFalse);
+  });
 }
 
 Future<void> _drain() async {
@@ -109,6 +150,7 @@ class _Events implements RaplaImportantEventsProvider {
   bool visible = true;
   bool offline = false;
   bool cancelled = false;
+  Completer<void>? answer;
   int refreshes = 0;
   int reads = 0;
   _Events(this.source);
@@ -137,6 +179,13 @@ class _Events implements RaplaImportantEventsProvider {
     CancellationToken token,
   ) async {
     refreshes++;
+    if (answer case final answer?) {
+      final aborted = Completer<void>();
+      token.setCancellationCallback(aborted.complete);
+      await Future.any([answer.future, aborted.future]);
+      cancelled = cancelled || token.isCancelled();
+      token.throwIfCancelled();
+    }
     if (offline) return null;
     await source.setupScheduleSource();
     cancelled = cancelled || token.isCancelled();

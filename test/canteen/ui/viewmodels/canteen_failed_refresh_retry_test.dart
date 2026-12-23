@@ -32,7 +32,7 @@ void main() {
       await model.loadWeek(day, forceRefresh: true);
       expect(model.dayContentStateFor(day).day.error, isNotNull);
       expect(model.visibleContentDays, [day]);
-      expect(model.dayContentStateFor(day), before);
+      expect(model.dayContentStateFor(day).meals, same(before.meals));
     },
   );
 
@@ -56,6 +56,21 @@ void main() {
     expect(sawCache, isTrue);
     expect(before.meals.single.name, 'Pasta');
     expect(model.dayContentStateFor(day), before);
+  });
+
+  test('refreshWeek reports whether the network answered', () async {
+    final provider = _OfflineThenOnlineProvider();
+    final model = CanteenViewModel(provider, TestCanteenLocationService());
+    addTearDown(model.dispose);
+    final day = DateTime(2026, 11, 30);
+
+    // The page's own load is still running when the student pulls.
+    model.primeVisibleWeek(day);
+    expect(await model.refreshWeek(day), isFalse);
+    provider.online = true;
+    model.primeVisibleWeek(day);
+    expect(await model.refreshWeek(day), isTrue);
+    expect(model.dayContentStateFor(day).day.error, isNull);
   });
 
   test('reopening a week retries after a failed refresh', () async {

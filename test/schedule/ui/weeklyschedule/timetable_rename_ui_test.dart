@@ -19,6 +19,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import '../../../support/class_title_finder.dart';
+
 void main() {
   const sourceId = 'rapla:b6';
   final weekAnchor = DateTime(2026, 12, 8, 8);
@@ -84,7 +86,10 @@ void main() {
         tester,
         _entry('Klausur Netztechnik  KA-TINF25B6', ScheduleEntryType.Exam),
       );
-      expect(find.text('Klausur Netztechnik  KA-TINF25B6'), findsOneWidget);
+      expect(
+        findClassTitle('Klausur Netztechnik  KA-TINF25B6'),
+        findsOneWidget,
+      );
 
       s.provider.entries = [
         _entry('Klausur Netztechnik', ScheduleEntryType.Exam),
@@ -100,7 +105,7 @@ void main() {
       await s.vm.refreshVisibleWeek();
       await tester.pumpAndSettle();
 
-      expect(find.text('Klausur Netztechnik'), findsOneWidget);
+      expect(findClassTitle('Klausur Netztechnik'), findsOneWidget);
       expect(find.text('Kept "Klausur Netztechnik" (renamed)'), findsOneWidget);
 
       await tester.tap(find.text('Undo'));

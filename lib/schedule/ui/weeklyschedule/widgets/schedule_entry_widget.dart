@@ -4,6 +4,7 @@ import 'package:dualmate/common/ui/schedule_entry_type_mappings.dart';
 import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_grid.dart';
+import 'package:dualmate/schedule/ui/weeklyschedule/widgets/title_hyphenation.dart';
 import 'package:flutter/material.dart';
 
 typedef ScheduleEntryTapCallback = Function(ScheduleEntry entry);
@@ -93,8 +94,8 @@ class ScheduleEntryWidget extends StatelessWidget {
     final fontSize = isVeryCompact
         ? math.max(12.5, baseFontSize - 1.0)
         : (isDense ? math.max(13.5, baseFontSize - 0.5) : baseFontSize);
-    final horizontalPadding = isDense ? 1.35 : 4.0;
-    final verticalPadding = isDense ? 1.2 : 3.0;
+    final horizontalPadding = isDense ? 4.0 : 6.0;
+    final verticalPadding = isDense ? 3.0 : 4.0;
 
     final estimatedLineHeight = fontSize * 1.08;
     final availableTextHeight = (height - (verticalPadding * 2)).clamp(
@@ -116,6 +117,18 @@ class ScheduleEntryWidget extends StatelessWidget {
 
     final hasReminder = reminderActive ?? false;
     final isReminderPaused = hasReminder && reminderPaused;
+    final showsReminder = hasReminder && width >= 44;
+    final reminderSize = isDense ? 11.0 : 13.0;
+    final title = scheduleEntry.title;
+    final fittedTitle = hyphenateTitle(
+      title,
+      style: textStyle,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxWidth:
+          width -
+          horizontalPadding * 2 -
+          (showsReminder ? reminderSize + 1 : 0),
+    );
 
     return Material(
       type: MaterialType.transparency,
@@ -136,7 +149,8 @@ class ScheduleEntryWidget extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    scheduleEntry.title,
+                    fittedTitle,
+                    semanticsLabel: fittedTitle == title ? null : title,
                     maxLines: maxLines,
                     softWrap: true,
                     overflow: overflow,
@@ -144,14 +158,14 @@ class ScheduleEntryWidget extends StatelessWidget {
                     style: textStyle,
                   ),
                 ),
-                if (hasReminder && width >= 44)
+                if (showsReminder)
                   Padding(
                     padding: const EdgeInsets.only(left: 1, top: 1),
                     child: Icon(
                       isReminderPaused
                           ? Icons.notifications_off_outlined
                           : Icons.notifications,
-                      size: isDense ? 11 : 13,
+                      size: reminderSize,
                       color: textColor.withValues(
                         alpha: isReminderPaused ? 0.7 : 0.95,
                       ),

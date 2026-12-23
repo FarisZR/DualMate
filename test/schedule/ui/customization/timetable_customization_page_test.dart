@@ -23,11 +23,11 @@ void main() {
         final model = _Model(sourceLoad: pending);
         await _open(tester, model);
         await tester.scrollUntilVisible(
-          find.text('Add timetable'),
+          find.text('Add schedule'),
           250,
           scrollable: find.byType(Scrollable).first,
         );
-        await tester.tap(find.text('Add timetable'));
+        await tester.tap(find.text('Add schedule'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextFormField).first, 'B7');
         await tester.enterText(
@@ -84,7 +84,7 @@ void main() {
         if (fails)
           expect(
             find.text(
-              'Could not load the timetable. Check the source or try again when online.',
+              'Could not load the schedule. Check the source or try again when online.',
             ),
             findsOneWidget,
           );
@@ -100,11 +100,11 @@ void main() {
       final model = _Model(empty: empty);
       await _open(tester, model);
       if (empty) {
-        await tester.tap(find.text('Add timetable'));
+        await tester.tap(find.text('Add schedule'));
       } else {
         await tester.tap(find.byType(PopupMenuButton<String>).first);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Edit timetable'));
+        await tester.tap(find.text('Edit schedule'));
       }
       await tester.pumpAndSettle();
       await tester.tap(
@@ -124,7 +124,7 @@ void main() {
         'secret',
       );
       await tester.tap(
-        find.widgetWithText(FilledButton, empty ? 'Add timetable' : 'Done'),
+        find.widgetWithText(FilledButton, empty ? 'Add schedule' : 'Done'),
       );
       await tester.pumpAndSettle();
       expect(model.configured?.type, ScheduleSourceType.Dualis);
@@ -142,7 +142,7 @@ void main() {
     (tester) async {
       final model = _Model(empty: true);
       await _open(tester, model);
-      await tester.tap(find.text('Add timetable'));
+      await tester.tap(find.text('Add schedule'));
       await tester.pumpAndSettle();
       await tester.tap(
         find.byType(DropdownButtonFormField<ScheduleSourceType>),
@@ -169,11 +169,11 @@ void main() {
     final model = _Model();
     await _open(tester, model);
     await tester.scrollUntilVisible(
-      find.text('Add timetable'),
+      find.text('Add schedule'),
       250,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('Add timetable'));
+    await tester.tap(find.text('Add schedule'));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButtonFormField<ScheduleSourceType>));
     await tester.pumpAndSettle();
@@ -214,8 +214,8 @@ void main() {
           );
           await tester.pumpAndSettle();
           final title = language == 'en'
-              ? 'Customize timetable'
-              : 'Stundenplan anpassen';
+              ? 'Customize schedule'
+              : 'Vorlesungsplan anpassen';
           expect(
             find.descendant(
               of: find.byType(AppBar),

@@ -195,13 +195,29 @@ void main() {
         meals: meals,
         hasWeekData: true,
         isLoading: true,
-        error: 'offline',
+        error: null,
         lastUpdated: DateTime(2026, 7, 13, 12),
       ),
       filter: CanteenFilter.all,
       meals: meals,
     );
+    CanteenDayContentState failed({required bool isLoading}) =>
+        CanteenDayContentState(
+          day: CanteenDayRenderState(
+            date: date,
+            meals: meals,
+            hasWeekData: true,
+            isLoading: isLoading,
+            error: 'offline',
+            lastUpdated: null,
+          ),
+          filter: CanteenFilter.all,
+          meals: meals,
+        );
 
+    // The failure notice and its Retry appear above the visible meals.
+    expect(failed(isLoading: false), isNot(visible));
+    expect(failed(isLoading: true), isNot(failed(isLoading: false)));
     expect(visible, visibleWithBackgroundStatus);
     expect(visible.hashCode, visibleWithBackgroundStatus.hashCode);
 

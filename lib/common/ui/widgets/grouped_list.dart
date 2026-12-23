@@ -6,11 +6,15 @@ class GroupedList extends StatelessWidget {
     super.key,
     this.title,
     this.trailing,
+    this.color,
     required this.children,
   });
 
   final String? title;
   final Widget? trailing;
+
+  /// Row color; pass the sheet card color when the group sits on a sheet.
+  final Color? color;
   final List<Widget> children;
 
   @override
@@ -53,7 +57,7 @@ class GroupedList extends StatelessWidget {
           for (var index = 0; index < children.length; index++) ...[
             if (index > 0) const SizedBox(height: 2),
             Material(
-              color: colors.surfaceContainer,
+              color: color ?? colors.surfaceContainer,
               borderRadius: BorderRadius.vertical(
                 top: index == 0 ? outer : inner,
                 bottom: index == children.length - 1 ? outer : inner,

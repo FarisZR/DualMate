@@ -104,7 +104,8 @@ class CanteenMealRepository {
         end.millisecondsSinceEpoch,
         revision,
       ],
-      orderBy: "date ASC, category ASC, name ASC",
+      // Rows are written in the canteen's own order, mains before sides.
+      orderBy: "date ASC, id ASC",
     );
 
     var meals = <Meal>[];

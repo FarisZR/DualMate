@@ -20,7 +20,9 @@ void main() {
         expect(custom.colorScheme.primary, isNot(standard.colorScheme.primary));
         expect(custom.scaffoldBackgroundColor, custom.colorScheme.surface);
         expect(custom.brightness, standard.brightness);
-        expect(custom.appBarTheme.backgroundColor, isNull);
+        final header = ColorPalettes.headerColor(custom.colorScheme);
+        expect(custom.appBarTheme.backgroundColor, header);
+        expect(header.resolve({}), custom.colorScheme.surface);
         expect(custom.appBarTheme.scrolledUnderElevation, isNull);
       }
     },
@@ -31,6 +33,12 @@ void main() {
       final theme = ColorPalettes.buildTheme(mode);
       final colors = theme.colorScheme;
       expect(colors.surfaceContainer, isNot(colors.surface));
+      // A scrolled header stands out from the cards passing under it, and the
+      // controls inside stand out from the header.
+      final scrolledHeader = ColorPalettes.headerColor(colors)
+          .resolve({WidgetState.scrolledUnder});
+      expect(scrolledHeader, isNot(colors.surfaceContainer));
+      expect(scrolledHeader, isNot(colors.surfaceContainerHighest));
       expect(colors.primaryContainer, isNot(colors.primary));
       for (final (foreground, background) in [
         (colors.primary, colors.surface),

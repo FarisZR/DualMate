@@ -218,7 +218,7 @@ class ScheduleWidget extends StatelessWidget {
       viewport.endHour,
       dayLabelsHeight,
       days,
-      Theme.of(context).colorScheme.surfaceContainerLowest,
+      Theme.of(context).colorScheme.surfaceContainer,
       key: const ValueKey<String>('schedule-grid-layer'),
     );
   }
@@ -403,13 +403,8 @@ class ScheduleWidget extends StatelessWidget {
     return labelWidgets;
   }
 
-  static Widget _fitIf(bool fit, Widget child) => fit
-      ? FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: AlignmentDirectional.centerStart,
-          child: child,
-        )
-      : child;
+  static Widget _fitIf(bool fit, Widget child) =>
+      fit ? FittedBox(fit: BoxFit.scaleDown, child: child) : child;
 
   List<Widget> _buildEntryWidgets(
     ScheduleRenderData renderData,

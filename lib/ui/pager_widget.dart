@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
+import 'package:dualmate/common/ui/widgets/content_width.dart';
+import 'package:dualmate/common/ui/widgets/scrolled_under_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kiwi/kiwi.dart';
@@ -73,32 +75,44 @@ class _PagerWidgetState extends State<PagerWidget>
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Padding(
-          key: const ValueKey<String>('pager_view_switcher'),
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: AnimatedBuilder(
-            animation: _controller.animation ?? _controller,
-            builder: (context, _) {
-              final active = _controller.indexIsChanging
-                  ? _controller.index
-                  : (_controller.animation?.value.round() ?? _controller.index)
-                        .clamp(0, widget.pages.length - 1);
-              return Row(
-                children: [
-                  for (var i = 0; i < widget.pages.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 2),
-                    Expanded(child: _tab(context, i, selected: i == active)),
-                  ],
-                ],
-              );
-            },
+        ScrolledUnderSurface(
+          child: ContentWidth(
+            child: Padding(
+              key: const ValueKey<String>('pager_view_switcher'),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: AnimatedBuilder(
+                animation: _controller.animation ?? _controller,
+                builder: (context, _) {
+                  final active = _controller.indexIsChanging
+                      ? _controller.index
+                      : (_controller.animation?.value.round() ??
+                                _controller.index)
+                            .clamp(0, widget.pages.length - 1);
+                  return Row(
+                    children: [
+                      for (var i = 0; i < widget.pages.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 2),
+                        Expanded(
+                          child: _tab(context, i, selected: i == active),
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ),
         Expanded(
           child: TabBarView(
             controller: _controller,
             children: [
-              for (final page in widget.pages) _KeptPage(builder: page.builder),
+              for (final (index, page) in widget.pages.indexed)
+                _KeptPage(
+                  controller: _controller,
+                  index: index,
+                  builder: page.builder,
+                ),
             ],
           ),
         ),
@@ -109,7 +123,13 @@ class _PagerWidgetState extends State<PagerWidget>
   Widget _tab(BuildContext context, int index, {required bool selected}) {
     final colors = Theme.of(context).colorScheme;
     final page = widget.pages[index];
-    final icon = selected ? page.selectedIcon ?? page.icon : page.icon;
+    // Large text needs the whole button, or labels break inside words.
+    final roomForIcon = MediaQuery.textScalerOf(context).scale(14) / 14 <= 1.2;
+    final icon = !roomForIcon
+        ? null
+        : selected
+        ? page.selectedIcon ?? page.icon
+        : page.icon;
     const outer = Radius.circular(24);
     const inner = Radius.circular(8);
     return Semantics(
@@ -121,7 +141,7 @@ class _PagerWidgetState extends State<PagerWidget>
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           backgroundColor: selected
               ? colors.secondaryContainer
-              : colors.surfaceContainerHigh,
+              : colors.surfaceContainerHighest,
           foregroundColor: selected
               ? colors.onSecondaryContainer
               : colors.onSurfaceVariant,
@@ -140,7 +160,10 @@ class _PagerWidgetState extends State<PagerWidget>
           _controller.animateTo(index);
         },
         icon: icon == null ? null : Icon(icon, size: 18),
-        label: Text(page.text, textAlign: TextAlign.center),
+        label: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(page.text, maxLines: 1, softWrap: false),
+        ),
       ),
     );
   }
@@ -178,7 +201,13 @@ class _PagerWidgetState extends State<PagerWidget>
 }
 
 class _KeptPage extends StatefulWidget {
-  const _KeptPage({required this.builder});
+  const _KeptPage({
+    required this.controller,
+    required this.index,
+    required this.builder,
+  });
+  final TabController controller;
+  final int index;
   final WidgetBuilder builder;
   @override
   State<_KeptPage> createState() => _KeptPageState();
@@ -191,7 +220,14 @@ class _KeptPageState extends State<_KeptPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return widget.builder(context);
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, child) => HeaderScrollSync(
+        selected: widget.controller.index == widget.index,
+        child: child!,
+      ),
+      child: Builder(builder: widget.builder),
+    );
   }
 }
 

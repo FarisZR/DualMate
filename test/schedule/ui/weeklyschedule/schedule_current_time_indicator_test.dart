@@ -86,6 +86,27 @@ void main() {
     expect(find.byType(ScheduleCurrentTimeIndicator), findsOneWidget);
   });
 
+  for (final brightness in Brightness.values) {
+    testWidgets('the current-time line is outlined in $brightness', (
+      tester,
+    ) async {
+      final now = DateTime(2026, 2, 11, 12, 15);
+      await tester.pumpWidget(_buildApp(now: now, brightness: brightness));
+      final line = find.byKey(ScheduleCurrentTimeIndicator.lineKey);
+      final colors = Theme.of(tester.element(line)).colorScheme;
+      final outline = find.descendant(
+        of: find.byType(ScheduleCurrentTimeIndicator),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is ColoredBox && widget.color == colors.surface,
+        ),
+      );
+      final outer = tester.getRect(outline);
+      final inner = tester.getRect(line);
+      expect(outer.center.dy, inner.center.dy);
+      expect(outer.height, greaterThan(inner.height));
+    });
+  }
+
   testWidgets('hides weekly current-time indicator before visible hours', (
     tester,
   ) async {

@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/ui/motion.dart';
-import 'package:dualmate/common/ui/widgets/error_display.dart';
+import 'package:dualmate/common/ui/widgets/app_sheet.dart';
+import 'package:dualmate/common/ui/widgets/expressive_refresh.dart';
+import 'package:dualmate/common/ui/widgets/refresh_failed_banner.dart';
+import 'package:dualmate/common/ui/widgets/scrolled_under_surface.dart';
 import 'package:dualmate/date_management/model/date_entry.dart';
 import 'package:dualmate/date_management/model/important_event.dart';
 import 'package:dualmate/date_management/model/important_event_section.dart';
@@ -90,40 +92,34 @@ class _DateManagementPageState extends State<DateManagementPage> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (model.useDhMineForDates) DateFilterOptions(viewModel: model),
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (model.hasLoadedDates ||
-                        model.importantEventSections.isNotEmpty ||
-                        model.allDates.isNotEmpty)
-                      _buildContent(model, context)
-                    else
-                      const SizedBox.shrink(),
-                    ErrorDisplay(show: model.updateFailed),
-                    // A tall viewport can reveal several pages before it fills.
-                    // Keep the progress line independent of list extent.
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: IgnorePointer(
-                        child: AnimatedSwitcher(
-                          duration: contentTransitionDuration(context),
-                          child: loading
-                              ? LinearProgressIndicator(
-                                  key: const ValueKey<String>(
-                                    'dates_loading_indicator',
-                                  ),
-                                  semanticsLabel: L.of(context).loading,
-                                )
-                              : null,
-                        ),
-                      ),
-                    ),
-                  ],
+              if (model.useDhMineForDates)
+                ScrolledUnderSurface(
+                  child: DateFilterOptions(viewModel: model),
                 ),
+              RefreshFailedBanner(
+                message: !model.updateFailed
+                    ? null
+                    : _hasContent(model)
+                    ? L.of(context).refreshFailedShowingSaved
+                    : L.of(context).loadFailedCheckConnection,
+                isRetrying: model.isLoading,
+                onRetry: model.updateDates,
+              ),
+              Expanded(
+                child: !model.useDhMineForDates && model.bothSourcesUnconfigured
+                    ? const ScheduleEmptyState(forDates: true)
+                    : ExpressiveRefresh(
+                        key: const ValueKey<String>('dates_refresh'),
+                        isLoading: loading,
+                        showWithoutDelay: !_hasContent(model),
+                        onRefresh: () async {
+                          await model.updateDates();
+                          return !model.updateFailed;
+                        },
+                        child: model.hasLoadedDates || _hasContent(model)
+                            ? _buildContent(model, context)
+                            : const SizedBox.shrink(),
+                      ),
               ),
             ],
           );
@@ -132,30 +128,23 @@ class _DateManagementPageState extends State<DateManagementPage> {
     );
   }
 
+  bool _hasContent(DateManagementViewModel model) => model.useDhMineForDates
+      ? model.allDates.isNotEmpty
+      : model.importantEventSections.isNotEmpty;
+
   Widget _buildContent(DateManagementViewModel model, BuildContext context) {
     final renderData = _getRenderData(model, context);
     if (model.useDhMineForDates) {
-      return RefreshIndicator(
-        onRefresh: () => model.updateDates(),
-        child: DhMineDatesTable(
-          key: ValueKey<String>('dhmine_dates_${model.dateEntriesKeyIndex}'),
-          entries: renderData.dateEntries,
-          dataKeyIndex: model.dateEntriesKeyIndex,
-          onEntryTap: (entry) {
-            showDateEntryDetailBottomSheet(context, entry.entry);
-          },
-        ),
+      return DhMineDatesTable(
+        key: ValueKey<String>('dhmine_dates_${model.dateEntriesKeyIndex}'),
+        entries: renderData.dateEntries,
+        dataKeyIndex: model.dateEntriesKeyIndex,
+        onEntryTap: (entry) {
+          showDateEntryDetailBottomSheet(context, entry.entry);
+        },
       );
     }
-
-    if (model.bothSourcesUnconfigured) {
-      return const ScheduleEmptyState(forDates: true);
-    }
-
-    return RefreshIndicator(
-      onRefresh: () => model.updateDates(),
-      child: _buildImportantEventsList(model, context, renderData),
-    );
+    return _buildImportantEventsList(model, context, renderData);
   }
 
   DatesRenderData _getRenderData(
@@ -228,7 +217,8 @@ class _DateManagementPageState extends State<DateManagementPage> {
               vertical: layoutSpec.listVerticalPadding,
             ),
             children: [
-              if (!model.isLoading &&
+              if (!model.updateFailed &&
+                  !model.isLoading &&
                   !model.isLoadingNextRaplaPage &&
                   !model.nextRaplaPageFailed)
                 Center(child: Text(L.of(context).dateManagementRaplaEmpty)),
@@ -336,7 +326,7 @@ class _DateManagementPageState extends State<DateManagementPage> {
     DateManagementViewModel model,
     BuildContext context,
   ) {
-    if (model.isLoading || model.isLoadingNextRaplaPage)
+    if (model.isLoading || model.isLoadingNextRaplaPage || model.updateFailed)
       return const SizedBox.shrink();
 
     if (model.nextRaplaPageFailed) {
@@ -362,13 +352,9 @@ class _DateManagementPageState extends State<DateManagementPage> {
   }
 
   void showDateEntryDetailBottomSheet(BuildContext context, DateEntry entry) {
-    showModalBottomSheet(
-      useRootNavigator: true,
-      context: context,
+    showAppSheet<void>(
+      context,
       builder: (context) => DateDetailBottomSheet(dateEntry: entry),
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
     );
   }
 

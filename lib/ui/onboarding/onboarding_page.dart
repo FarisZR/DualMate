@@ -73,6 +73,12 @@ class _OnboardingPageState extends State<OnboardingPage> {
                               duration: MediaQuery.disableAnimationsOf(context)
                                   ? Duration.zero
                                   : const Duration(milliseconds: 260),
+                              // Steps differ in height; centering them would
+                              // make the title jump between steps.
+                              layoutBuilder: (entries) => Stack(
+                                fit: StackFit.expand,
+                                children: entries,
+                              ),
                               transitionBuilder:
                                   (child, animation, secondaryAnimation) =>
                                       SharedAxisTransition(

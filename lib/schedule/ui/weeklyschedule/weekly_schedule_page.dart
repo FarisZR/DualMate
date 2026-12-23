@@ -3,9 +3,9 @@ import 'dart:math';
 import 'dart:developer' as developer;
 
 import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/common/ui/text_styles.dart';
-import 'package:dualmate/common/ui/widgets/error_display.dart';
+import 'package:dualmate/common/ui/widgets/expressive_refresh.dart';
+import 'package:dualmate/common/ui/widgets/refresh_failed_banner.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
 import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
@@ -21,7 +21,6 @@ import 'package:dualmate/ui/navigation/main_bar_scope.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:kiwi/kiwi.dart';
 import 'package:property_change_notifier/property_change_notifier.dart';
@@ -39,23 +38,13 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     with WidgetsBindingObserver {
   static const int _initialPageIndex = 10000;
   static const int _daysPerWeek = 7;
-  static const Duration _currentWeekButtonFadeDuration = Duration(
-    milliseconds: 180,
-  );
   static final Map<String, _WeeklyHeaderDateFormatters>
   _headerFormattersByLocale = <String, _WeeklyHeaderDateFormatters>{};
 
-  final _pull = ValueNotifier<({double progress, bool dragging})>((
-    progress: 0,
-    dragging: false,
-  ));
-  double _pullDistance = 0;
-  RefreshIndicatorStatus? _refreshStatus;
+  final _pull = ValueNotifier<RefreshPull>(noRefreshPull);
   late final PageController _weekPageController;
   late WeeklyScheduleViewModel viewModel;
   ClassReminderController? _reminderController;
-  ScaffoldMessengerState? _queryFailureMessenger;
-  bool _hasQueryFailureSnackBar = false;
 
   bool _isApplyingWidgetPayload = false;
   bool _pagerInitialized = false;
@@ -89,20 +78,9 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
   void dispose() {
     if (_didBindViewModel) {
       viewModel.setAutoKeptRenamesCallback(null);
-      viewModel.setQueryFailureCallback(null);
     }
     WidgetsBinding.instance.removeObserver(this);
     WidgetNavigationPayloadStore.instance.removeListener(_handleWidgetPayload);
-    if (_hasQueryFailureSnackBar) {
-      final messenger = _queryFailureMessenger;
-      _hasQueryFailureSnackBar = false;
-      _queryFailureMessenger = null;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (messenger != null && messenger.mounted) {
-          messenger.removeCurrentSnackBar();
-        }
-      });
-    }
     _pull.dispose();
     _weekPageController.dispose();
     super.dispose();
@@ -125,77 +103,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     }
   }
 
-  void _onQueryFailureChanged(DateTime? weekStart, String? url) {
-    if (_hasQueryFailureSnackBar &&
-        (_queryFailureMessenger?.mounted ?? false)) {
-      _queryFailureMessenger!.removeCurrentSnackBar();
-    }
-    _hasQueryFailureSnackBar = false;
-    _queryFailureMessenger = null;
-    if (!mounted || weekStart == null) return;
-    final strings = L.of(context);
-    final browserUrl = _browserUrlFor(url);
-    final messenger = ScaffoldMessenger.of(context);
-    final controller = messenger.showSnackBar(
-      SnackBar(
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              browserUrl == null
-                  ? strings.scheduleQueryIncompleteMessage
-                  : strings.scheduleQueryFailedMessage,
-            ),
-            if (browserUrl != null)
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: TextButton(
-                  style: TextButton.styleFrom(
-                    foregroundColor: Theme.of(context)
-                        .colorScheme
-                        .inversePrimary,
-                  ),
-                  child: Text(strings.scheduleQueryFailedOpenInBrowser),
-                  onPressed: () {
-                    if (!mounted || viewModel.currentDateStart != weekStart) {
-                      return;
-                    }
-                    unawaited(
-                      launchUrl(
-                        browserUrl,
-                        mode: LaunchMode.externalApplication,
-                      ),
-                    );
-                  },
-                ),
-              ),
-          ],
-        ),
-        action: SnackBarAction(
-          label: strings.scheduleRetry,
-          onPressed: () {
-            if (mounted && viewModel.currentDateStart == weekStart) {
-              unawaited(viewModel.retryVisibleWeek());
-            }
-          },
-        ),
-        duration: const Duration(seconds: 15),
-        persist: false,
-      ),
-    );
-    _queryFailureMessenger = messenger;
-    _hasQueryFailureSnackBar = true;
-    unawaited(
-      controller.closed.then((_) {
-        if (_queryFailureMessenger == messenger) {
-          _hasQueryFailureSnackBar = false;
-          _queryFailureMessenger = null;
-        }
-      }),
-    );
-  }
-
   Uri? _browserUrlFor(String? url) {
     if (url == null) return null;
     final uri = Uri.tryParse(url.trim());
@@ -210,7 +117,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
 
     viewModel = Provider.of<WeeklyScheduleViewModel>(context, listen: false);
     viewModel.ensureUpdateNowTimerRunning();
-    viewModel.setQueryFailureCallback(_onQueryFailureChanged);
     viewModel.setAutoKeptRenamesCallback(_handleAutoKeptRenames);
     _ensurePagerInitialized();
     _didBindViewModel = true;
@@ -326,63 +232,43 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     }
   }
 
-  void _handleRefreshStatusChange(RefreshIndicatorStatus? status) {
-    _refreshStatus = status;
-    switch (status) {
-      case RefreshIndicatorStatus.drag:
-      case RefreshIndicatorStatus.canceled:
-        _pullDistance = 0;
-        _pull.value = (progress: 0, dragging: false);
-      case RefreshIndicatorStatus.done:
-        _pullDistance = 0;
-        _pull.value = (progress: 0, dragging: false);
-        final failed =
-            viewModel.updateFailed ||
-            viewModel.visibleWeekLoadFailed ||
-            viewModel.visibleWeekIncomplete;
-        (failed
-                ? HapticFeedback.errorNotification()
-                : HapticFeedback.successNotification())
-            .catchError((Object _) {});
-      case RefreshIndicatorStatus.snap:
-        _pull.value = (progress: 1, dragging: false);
-        HapticFeedback.mediumImpact().catchError((Object _) {});
-      case RefreshIndicatorStatus.refresh:
-        _pull.value = (progress: 1, dragging: false);
-      case RefreshIndicatorStatus.armed:
-      case null:
-        break;
-    }
+  Future<bool> _refresh() async {
+    await viewModel.refreshVisibleWeek();
+    return !viewModel.updateFailed &&
+        !viewModel.visibleWeekLoadFailed &&
+        !viewModel.visibleWeekIncomplete;
   }
 
-  bool _handlePullOverscroll(OverscrollNotification event) {
-    if (event.depth == 0 &&
-        event.dragDetails != null &&
-        event.metrics.axis == Axis.vertical &&
-        event.metrics.viewportDimension > 0 &&
-        (_refreshStatus == RefreshIndicatorStatus.drag ||
-            _refreshStatus == RefreshIndicatorStatus.armed)) {
-      _pullDistance = max(0, _pullDistance - event.overscroll);
-      _pull.value = (
-        progress: clampDouble(
-          _pullDistance / (event.metrics.viewportDimension * 0.25),
-          0,
-          1.5,
-        ),
-        dragging: true,
-      );
-    }
-    return false;
-  }
-
-  Widget _buildRefreshIndicator({required Widget child}) {
-    return RefreshIndicator.noSpinner(
-      onRefresh: viewModel.refreshVisibleWeek,
-      onStatusChange: _handleRefreshStatusChange,
-      child: NotificationListener<OverscrollNotification>(
-        onNotification: _handlePullOverscroll,
-        child: child,
-      ),
+  Widget _buildFailureBanner(
+    BuildContext context,
+    WeeklyScheduleViewModel model,
+  ) {
+    final l = L.of(context);
+    // A week without any classes explains itself in the middle of the grid.
+    final message = model.visibleWeekLoadFailed
+        ? null
+        : model.visibleWeekMayMissClasses
+        ? l.scheduleWeekIncomplete
+        : model.updateFailed || model.initializeFailed
+        ? model.weekSchedule == null
+              ? l.loadFailedCheckConnection
+              : l.refreshFailedShowingSaved
+        : null;
+    final browserUrl = _browserUrlFor(model.visibleWeekBrowserUrl);
+    return RefreshFailedBanner(
+      key: const ValueKey<String>('weekly_week_incomplete'),
+      message: message,
+      isRetrying: model.isUpdating,
+      onRetry: model.retryVisibleWeek,
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      action: browserUrl == null
+          ? null
+          : (
+              label: l.scheduleQueryFailedOpenInBrowser,
+              onPressed: () => unawaited(
+                launchUrl(browserUrl, mode: LaunchMode.externalApplication),
+              ),
+            ),
     );
   }
 
@@ -393,8 +279,10 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     return PropertyChangeProvider<WeeklyScheduleViewModel, String>(
       value: viewModel,
       child: ColoredBox(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        child: _buildRefreshIndicator(
+        color: Theme.of(context).colorScheme.surface,
+        child: PullToRefresh(
+          pull: _pull,
+          onRefresh: _refresh,
           child: LayoutBuilder(
             builder: (context, constraints) {
               return SingleChildScrollView(
@@ -418,22 +306,12 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                               return _buildNavigationHeader(context, model);
                             },
                           ),
-                          _consumeModel(
-                            const [
-                              WeeklyScheduleViewModel.visibleWeekNoticeProperty,
-                              'isUpdating',
-                            ],
-                            (context, model) => AnimatedSize(
-                              duration: const Duration(milliseconds: 200),
-                              curve: Curves.easeOutCubic,
-                              child: model.visibleWeekIncomplete
-                                  ? _WeekIncompleteBanner(
-                                      isRetrying: model.isUpdating,
-                                      onRetry: model.retryVisibleWeek,
-                                    )
-                                  : const SizedBox(width: double.infinity),
-                            ),
-                          ),
+                          _consumeModel(const [
+                            WeeklyScheduleViewModel.visibleWeekNoticeProperty,
+                            'isUpdating',
+                            'updateFailed',
+                            'initializeFailed',
+                          ], _buildFailureBanner),
                           Expanded(
                             child: Stack(
                               children: <Widget>[
@@ -463,21 +341,14 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                                 ),
                                 _consumeModel(
                                   const ['isUpdating', 'weekSchedule'],
-                                  (context, model) => _TopLoadingIndicator(
+                                  (context, model) => RefreshLoadingIndicator(
                                     pull: _pull,
-                                    isUpdating: model.isUpdating,
+                                    isLoading: model.isUpdating,
+                                    topOffset:
+                                        ScheduleGridLayout.wide.dayLabelsHeight,
                                     showWithoutDelay:
                                         model.visibleWeekNeedsInitialFetch,
                                   ),
-                                ),
-                                Positioned(
-                                  right: 20,
-                                  bottom: 16,
-                                  child: _consumeModel(const [
-                                    'weekSchedule',
-                                    'visibleWeek',
-                                    'now',
-                                  ], _buildCurrentWeekButton),
                                 ),
                               ],
                             ),
@@ -518,7 +389,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                           }),
                         ],
                       ),
-                      buildErrorDisplay(context),
                     ],
                   ),
                 ),
@@ -890,14 +760,13 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     final weekStart = model.currentDateStart;
     final weekEnd = model.currentDateEnd.subtract(const Duration(days: 1));
     final weekRange =
-        '${formatters.day.format(weekStart)} - ${formatters.day.format(weekEnd)}';
+        '${formatters.day.format(weekStart)} – ${formatters.day.format(weekEnd)}';
 
     final theme = Theme.of(context);
     final bar = MainBarScope.maybeOf(context);
     return AppBar(
       automaticallyImplyLeading: false,
       primary: bar != null,
-      backgroundColor: theme.colorScheme.surfaceContainerLow,
       titleSpacing: 16,
       notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
       title: Column(
@@ -923,45 +792,16 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
           ),
         ],
       ),
-      actions: [...?bar?.actions],
-    );
-  }
-
-  Widget _buildCurrentWeekButton(
-    BuildContext context,
-    WeeklyScheduleViewModel model,
-  ) {
-    final label = L.of(context).scheduleBackToCurrentWeek;
-    final currentWeekStart = _normalizeWeekStart(model.currentDateStart);
-    final todayWeekStart = _normalizeWeekStart(model.now);
-    final icon = currentWeekStart.isBefore(todayWeekStart)
-        ? Icons.arrow_forward_rounded
-        : Icons.arrow_back_rounded;
-
-    return AnimatedSwitcher(
-      duration: _currentWeekButtonFadeDuration,
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
-      transitionBuilder: (child, animation) {
-        final slideAnimation = Tween<Offset>(
-          begin: const Offset(0, 1),
-          end: Offset.zero,
-        ).animate(animation);
-
-        return FadeTransition(
-          opacity: animation,
-          child: SlideTransition(position: slideAnimation, child: child),
-        );
-      },
-      child: !_shouldShowCurrentWeekButton(model)
-          ? const SizedBox.shrink()
-          : FloatingActionButton.small(
-              key: const ValueKey<String>('weekly_current_week_button'),
-              heroTag: null,
-              tooltip: label,
-              onPressed: _goToToday,
-              child: Icon(icon),
-            ),
+      actions: [
+        if (_shouldShowCurrentWeekButton(model))
+          IconButton(
+            key: const ValueKey<String>('weekly_current_week_button'),
+            tooltip: L.of(context).scheduleBackToCurrentWeek,
+            onPressed: _goToToday,
+            icon: const Icon(Icons.today_outlined),
+          ),
+        ...?bar?.actions,
+      ],
     );
   }
 
@@ -974,68 +814,6 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
       properties: properties,
       builder: (context, model, _) =>
           model == null ? const SizedBox.shrink() : builder(context, model),
-    );
-  }
-
-  Widget buildErrorDisplay(BuildContext context) {
-    return _consumeModel(
-      const [
-        'updateFailed',
-        'initializeFailed',
-        WeeklyScheduleViewModel.visibleWeekNoticeProperty,
-      ],
-      (context, model) => ErrorDisplay(
-        show:
-            !model.visibleWeekLoadFailed &&
-            (model.updateFailed || model.initializeFailed),
-      ),
-    );
-  }
-}
-
-class _WeekIncompleteBanner extends StatelessWidget {
-  final bool isRetrying;
-  final Future<void> Function() onRetry;
-
-  const _WeekIncompleteBanner({
-    required this.isRetrying,
-    required this.onRetry,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l = L.of(context);
-    return Padding(
-      key: const ValueKey<String>('weekly_week_incomplete'),
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      child: Material(
-        color: theme.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-          child: Row(
-            children: [
-              Icon(
-                Icons.sync_problem_outlined,
-                size: 20,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  l.scheduleWeekIncomplete,
-                  style: theme.textTheme.bodyMedium,
-                ),
-              ),
-              TextButton(
-                onPressed: isRetrying ? null : () => unawaited(onRetry()),
-                child: Text(l.scheduleRetry),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -1078,7 +856,7 @@ class _WeekLoadFailedNotice extends StatelessWidget {
                 TextButton.icon(
                   onPressed: isRetrying ? null : () => unawaited(onRetry()),
                   icon: const Icon(Icons.refresh),
-                  label: Text(l.scheduleRetry),
+                  label: Text(l.retry),
                 ),
               ],
             ),
@@ -1126,110 +904,6 @@ class _CachedWeekPageData {
       if (!identical(sourceEntries[index], currentEntries[index])) return false;
     }
     return true;
-  }
-}
-
-class _TopLoadingIndicator extends StatefulWidget {
-  static const Duration _showDelay = Duration(milliseconds: 220);
-  static const Duration _minimumVisibleDuration = Duration(milliseconds: 180);
-
-  final ValueListenable<({double progress, bool dragging})> pull;
-  final bool isUpdating;
-  final bool showWithoutDelay;
-
-  const _TopLoadingIndicator({
-    required this.pull,
-    required this.isUpdating,
-    required this.showWithoutDelay,
-  });
-
-  @override
-  State<_TopLoadingIndicator> createState() => _TopLoadingIndicatorState();
-}
-
-class _TopLoadingIndicatorState extends State<_TopLoadingIndicator> {
-  Timer? _delay;
-  Timer? _minimumVisible;
-  bool _visible = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _syncFromState();
-  }
-
-  @override
-  void didUpdateWidget(covariant _TopLoadingIndicator oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.isUpdating != widget.isUpdating ||
-        oldWidget.showWithoutDelay != widget.showWithoutDelay) {
-      _syncFromState();
-    }
-  }
-
-  @override
-  void dispose() {
-    _delay?.cancel();
-    _minimumVisible?.cancel();
-    super.dispose();
-  }
-
-  void _syncFromState() {
-    _delay?.cancel();
-    if (!widget.isUpdating) {
-      _visible = _minimumVisible?.isActive ?? false;
-    } else if (!_visible) {
-      if (widget.showWithoutDelay) {
-        _show();
-      } else {
-        _delay = Timer(_TopLoadingIndicator._showDelay, () => setState(_show));
-      }
-    }
-  }
-
-  void _show() {
-    _visible = true;
-    _minimumVisible = Timer(_TopLoadingIndicator._minimumVisibleDuration, () {
-      if (!widget.isUpdating) setState(() => _visible = false);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ValueListenableBuilder<({double progress, bool dragging})>(
-          valueListenable: widget.pull,
-          builder: (context, pull, _) {
-            final target = _visible ? 1.0 : pull.progress;
-            return TweenAnimationBuilder<double>(
-              tween: Tween(end: target),
-              duration: pull.dragging || MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 150),
-              curve: Curves.easeOutCubic,
-              builder: (context, value, _) {
-                if (value == 0 && target == 0) return const SizedBox.shrink();
-                return Transform.translate(
-                  offset: Offset(
-                    0,
-                    ScheduleGridLayout.wide.dayLabelsHeight + 24 * value,
-                  ),
-                  child: Transform.scale(
-                    scale: clampDouble(value, 0, 1),
-                    alignment: Alignment.topCenter,
-                    child: ExpressiveLoadingIndicator(
-                      progress: pull.dragging && !_visible ? value : null,
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-        ),
-      ),
-    );
   }
 }
 

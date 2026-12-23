@@ -4,6 +4,9 @@ import 'package:dualmate/date_management/ui/widgets/dates_render_data.dart';
 import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:flutter/material.dart';
 
+/// Past dates stay readable but step back behind the ones still to come.
+const double pastDateOpacity = 0.6;
+
 class ImportantEventAgendaRow extends StatelessWidget {
   static const double _examWeekInset = 12;
 
@@ -51,46 +54,53 @@ class ImportantEventAgendaRow extends StatelessWidget {
       excludeSemantics: true,
       child: Padding(
         padding: EdgeInsets.only(top: _topSpacing),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            SizedBox(
-              width: layoutSpec.railWidth,
-              child: data.suppressDateRail
-                  ? const SizedBox.shrink()
-                  : _buildDateRail(
-                      event: data.event,
-                      color: categoryColors.accent,
-                      textTheme: theme.textTheme,
+        child: _dimIfPast(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              SizedBox(
+                width: layoutSpec.railWidth,
+                child: data.suppressDateRail
+                    ? const SizedBox.shrink()
+                    : _buildDateRail(
+                        event: data.event,
+                        color: categoryColors.accent,
+                        textTheme: theme.textTheme,
+                      ),
+              ),
+              Expanded(
+                child: DecoratedBox(
+                  key: const Key('dates_agenda_rail_divider'),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      left: BorderSide(color: agendaTheme.divider, width: 1),
                     ),
-            ),
-            Expanded(
-              child: DecoratedBox(
-                key: const Key('dates_agenda_rail_divider'),
-                decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(color: agendaTheme.divider, width: 1),
                   ),
-                ),
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    left: layoutSpec.gap + (isInExamWeek ? _examWeekInset : 0),
-                  ),
-                  child: _buildEventSurface(
-                    event: data.event,
-                    colors: categoryColors,
-                    showCategoryIcon: showCategoryIcon,
-                    textTheme: theme.textTheme,
-                    onTap: onTap,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      left:
+                          layoutSpec.gap + (isInExamWeek ? _examWeekInset : 0),
+                    ),
+                    child: _buildEventSurface(
+                      event: data.event,
+                      colors: categoryColors,
+                      showCategoryIcon: showCategoryIcon,
+                      textTheme: theme.textTheme,
+                      onTap: onTap,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+
+  Widget _dimIfPast(Widget child) => data.event.isPast
+      ? Opacity(opacity: pastDateOpacity, child: child)
+      : child;
 
   double get _topSpacing {
     switch (data.spacingRole) {
@@ -239,9 +249,6 @@ Widget _buildEventSurface({
                     style: textTheme.titleMedium?.copyWith(
                       color: colors.foreground,
                       fontWeight: FontWeight.w600,
-                      decoration: event.isPast
-                          ? TextDecoration.lineThrough
-                          : null,
                     ),
                   ),
                   if (event.timeText != null) ...<Widget>[

@@ -255,7 +255,10 @@ class ImportantEventRenderData {
         ? semanticStart
         : '$semanticStart $rangeConnector ${semanticDateFormat.format(event.end)}';
     final timeText = event.isSingleDay && event.hasTime
-        ? timeFormat.format(event.start)
+        ? [
+            timeFormat.format(event.start),
+            if (event.end.isAfter(event.start)) timeFormat.format(event.end),
+          ].join(' – ')
         : null;
     final semanticsParts = <String>[
       semanticDateText,

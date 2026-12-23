@@ -75,7 +75,7 @@ void main() {
     expect(de.event.startDay, '7');
     expect(de.event.startMonth, 'OKT');
     expect(de.event.startYear, isNull);
-    expect(de.event.timeText, '08:05');
+    expect(de.event.timeText, '08:05 – 10:00');
     expect(en.event.weekday, 'Wed');
     expect(en.event.startMonth, 'OCT');
   });

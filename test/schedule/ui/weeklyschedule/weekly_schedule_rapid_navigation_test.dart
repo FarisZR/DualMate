@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../schedule_test_data.dart';
 import '../weekly_schedule_fixture.dart';
+import '../../../support/class_title_finder.dart';
 
 void main() {
   for (final cacheDelay in const <Duration>[
@@ -51,7 +52,7 @@ void main() {
 
       expect(find.text('WEEK_5').hitTestable(), findsOneWidget);
       expect(viewModel.currentDateStart, DateTime(2027, 1, 4));
-      expect(find.text('4 Jan - 10 Jan'), findsOneWidget);
+      expect(find.text('4 Jan – 10 Jan'), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('weekly_current_week_button')),
         findsOneWidget,
@@ -91,12 +92,12 @@ void main() {
 
       expect(find.text('January lab').hitTestable(), findsOneWidget);
       expect(viewModel.currentDateStart, DateTime(2027, 1, 4));
-      expect(find.text('4 Jan - 10 Jan'), findsOneWidget);
+      expect(find.text('4 Jan – 10 Jan'), findsOneWidget);
 
       await tester.pump(const Duration(seconds: 9));
       await tester.pumpAndSettle();
       expect(viewModel.currentDateStart, DateTime(2027, 1, 4));
-      expect(find.text('4 Jan - 10 Jan'), findsOneWidget);
+      expect(find.text('4 Jan – 10 Jan'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -119,7 +120,7 @@ void main() {
       await tester.pumpWidget(weeklyTestApp(viewModel));
       await tester.pumpAndSettle();
 
-      expect(find.text('Saturday lab'), findsOneWidget);
+      expect(findClassTitle('Saturday lab'), findsOneWidget);
       expect(find.text('Sunday lab'), findsOneWidget);
       final grid = find.byType(ScheduleGrid).hitTestable();
       final visibleGrid = tester.widget<ScheduleGrid>(grid);

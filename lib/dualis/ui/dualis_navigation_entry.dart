@@ -54,15 +54,40 @@ class DualisNavigationEntry extends NavigationEntry<StudyGradesViewModel> {
                       )
                     : IconButton(
                         icon: const Icon(Icons.logout_rounded),
-                        onPressed: () async {
-                          await model.logout();
-                        },
+                        onPressed: () => _confirmLogout(context, model),
                         tooltip: L.of(context).logoutButtonTooltip,
                       );
               },
         ),
       ),
     ];
+  }
+
+  Future<void> _confirmLogout(
+    BuildContext context,
+    StudyGradesViewModel model,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final l = L.of(context);
+        return AlertDialog(
+          title: Text(l.dualisLogoutTitle),
+          content: Text(l.dualisLogoutMessage),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(l.dialogCancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(l.logoutButtonTooltip),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed ?? false) await model.logout();
   }
 
   @override

@@ -32,6 +32,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:provider/provider.dart';
 
+import '../../support/class_title_finder.dart';
+
 void main() {
   if (const bool.fromEnvironment('CAPTURE_TIMETABLE_EMPTY_STATE')) {
     setUpAll(() async {
@@ -114,7 +116,7 @@ void main() {
 
           expect(find.byType(ScheduleEmptyState), findsOneWidget);
           expect(find.byType(WeeklySchedulePage), findsNothing);
-          expect(find.text('REMOVED_TIMETABLE'), findsNothing);
+          expect(findClassTitle('REMOVED_TIMETABLE'), findsNothing);
           await tester.pumpAndSettle();
           if (const bool.fromEnvironment('CAPTURE_TIMETABLE_EMPTY_STATE')) {
             await _capture(
@@ -209,7 +211,7 @@ void main() {
     expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
 
     expect(find.byType(WeeklySchedulePage), findsOneWidget);
-    expect(find.text('No connection!'), findsOneWidget);
+    expect(find.text("Couldn't load. Check your connection."), findsOneWidget);
 
     await _disposeHarness(tester, scheduleViewModel);
   });
@@ -269,7 +271,7 @@ void main() {
       await tester.pump();
 
       expect(find.byType(WeeklySchedulePage), findsOneWidget);
-      expect(find.text('PRELOADED_CLASS'), findsOneWidget);
+      expect(findClassTitle('PRELOADED_CLASS'), findsOneWidget);
 
       await _disposeHarness(tester, scheduleViewModel);
     },

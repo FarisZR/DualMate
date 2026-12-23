@@ -330,9 +330,15 @@ void main() {
       'Http request failed!',
     );
 
-    await expectLater(viewModel.refreshData(force: true), completes);
+    expect(viewModel.refreshFailed, isFalse);
+    expect(await viewModel.refreshData(force: true), isFalse);
+    expect(viewModel.refreshFailed, isTrue);
     expect(await preferences.getDualisLastRefreshAt(), lastSuccessfulRefresh);
     expect(viewModel.isLoadingSemesterNames, isFalse);
+
+    service.querySemesterNamesError = null;
+    expect(await viewModel.refreshData(force: true), isTrue);
+    expect(viewModel.refreshFailed, isFalse);
   });
 
   test('refreshData still propagates unexpected failures', () async {

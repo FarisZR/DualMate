@@ -3,6 +3,8 @@ import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_entry_widge
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../support/class_title_finder.dart';
+
 void main() {
   const longTitle =
       'Intercultural Communication Group 2 with long additional details';
@@ -26,7 +28,7 @@ void main() {
         final ink = tester.widget<Ink>(find.byType(Ink));
         final decoration = ink.decoration! as BoxDecoration;
         final fills = decoration.gradient!.colors;
-        final title = tester.widget<Text>(find.text(type.name));
+        final title = tester.widget<Text>(findClassTitle(type.name));
         final foreground = title.style!.color!.computeLuminance();
         for (final fill in fills) {
           final background = fill.computeLuminance();
@@ -43,14 +45,14 @@ void main() {
     }
   });
 
-  testWidgets('compact cards use readable text and tighter padding', (
+  testWidgets('compact cards use readable text and small padding', (
     tester,
   ) async {
     await tester.pumpWidget(
       _buildEntryHost(width: 62, height: 120, title: longTitle),
     );
 
-    final textWidget = tester.widget<Text>(find.text(longTitle));
+    final textWidget = tester.widget<Text>(findClassTitle(longTitle));
     expect(textWidget.overflow, TextOverflow.clip);
     expect(textWidget.maxLines ?? 0, greaterThanOrEqualTo(6));
     expect((textWidget.style?.fontSize ?? 0), greaterThanOrEqualTo(13.5));
@@ -59,8 +61,8 @@ void main() {
       find.descendant(of: find.byType(InkWell), matching: find.byType(Padding)),
     );
     final insets = padding.padding as EdgeInsets;
-    expect(insets.left, 1.35);
-    expect(insets.top, 1.2);
+    expect(insets.left, 4);
+    expect(insets.top, 3);
   });
 
   testWidgets('overlapping classes wrap the original course name', (
@@ -70,10 +72,22 @@ void main() {
     await tester.pumpWidget(
       _buildEntryHost(width: 30, height: 110, title: title),
     );
-    final label = tester.widget<Text>(find.text(title));
+    final label = tester.widget<Text>(findClassTitle(title));
     expect(label.softWrap, isTrue);
     expect(label.maxLines, greaterThan(1));
     expect(find.text('FS'), findsNothing);
+  });
+
+  testWidgets('a hyphenated name is read out as it is', (tester) async {
+    final semantics = tester.ensureSemantics();
+    const title = 'Betriebssysteme';
+    await tester.pumpWidget(
+      _buildEntryHost(width: 90, height: 160, title: title),
+    );
+    final label = tester.widget<Text>(findClassTitle(title));
+    expect(label.data, contains('-'));
+    expect(find.bySemanticsLabel(RegExp(title)), findsWidgets);
+    semantics.dispose();
   });
 
   testWidgets('wider cards keep standard overflow strategy', (tester) async {
@@ -81,7 +95,7 @@ void main() {
       _buildEntryHost(width: 140, height: 160, title: longTitle),
     );
 
-    final textWidget = tester.widget<Text>(find.text(longTitle));
+    final textWidget = tester.widget<Text>(findClassTitle(longTitle));
     expect(textWidget.overflow, TextOverflow.ellipsis);
     expect(textWidget.maxLines, greaterThan(3));
     expect((textWidget.style?.fontSize ?? 0), greaterThanOrEqualTo(14.0));

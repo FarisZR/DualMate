@@ -78,7 +78,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byType(PopupMenuButton<String>).first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Edit timetable'));
+      await tester.tap(find.text('Edit schedule'));
       await tester.pumpAndSettle();
       await tester.tap(
         find.byType(DropdownButtonFormField<ScheduleSourceType>),
