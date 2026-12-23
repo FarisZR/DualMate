@@ -52,3 +52,8 @@ background init, competing with onboarding-to-main transitions.
   - verified first-launch lands in main schedule without immediate exact alarm
     prompt.
   - full integration suite passed on device.
+
+## Update, 23 December 2026
+
+The launch prompt for exact alarms is gone. The app asks when a student sets a
+class reminder, which is the only moment the permission matters to them.

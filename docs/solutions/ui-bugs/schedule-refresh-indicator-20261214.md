@@ -28,6 +28,12 @@ continuous morphing on release. Releasing an armed pull triggers
 updates retain their delay without haptics, and unfetched weeks show the same
 indicator immediately.
 
+Since 23 December 2026 this lives in
+`lib/common/ui/widgets/expressive_refresh.dart` and every section uses it.
+`ExpressiveRefresh` covers a single list. Schedule combines `PullToRefresh` and
+`RefreshLoadingIndicator` itself, because its indicator sits below the weekday
+labels.
+
 ## Regression check
 
 Cancel a short drag and verify no refresh or haptic fires. Pull down, verify the

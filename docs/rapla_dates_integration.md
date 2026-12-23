@@ -48,7 +48,7 @@ The preference key is stored in `PreferencesProvider` as
 - Existing DHmine dates table
 
 Each Rapla event shows a colored dot:
-- Red: Exam
+- Amber: Exam (the same color as in the weekly schedule)
 - Blue: Special event (test week, etc.)
 - Gray: Holiday
 

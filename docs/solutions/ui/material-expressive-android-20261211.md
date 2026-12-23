@@ -33,11 +33,10 @@ hidden until the selection changed.
   [fade through](https://pub.dev/documentation/animations/latest/animations/FadeThroughTransition-class.html)
   so they transition with the content. The navigation bar or rail stays in
   place. Give each section its own scroll observer for app bar elevation.
-- Use `inversePrimary` for the timetable error snackbar's browser action so
-  it matches Retry against the inverted surface in both themes.
-- Redesign the weekly schedule on an edge-to-edge `surfaceContainerLow` canvas
-  with `8dp`-rounded `surfaceContainerLowest` hour cells separated by `2dp`
-  gaps, aligned flush with event blocks, centered day headers with a circular
+- Shades, sheets, failure notices and the shared refresh follow
+  [one set of rules](one-surface-ladder-and-refresh-20261223.md).
+- Redesign the weekly schedule on the page's `surface` canvas with
+  `8dp`-rounded `surfaceContainer` hour cells separated by `2dp` gaps, aligned flush with event blocks, centered day headers with a circular
   `primary` badge for today, a `primary` current-time indicator, and no
   past-time overlay or `< >` week arrows.
 - Switch Dualis Overview and Exams with an M3 Expressive connected button
@@ -64,8 +63,8 @@ hidden until the selection changed.
   Undo can still show feedback after the original row disappears.
 - Keep reminder notices below the status bar. Expose one localized loading
   status to screen readers across startup, Dualis, Dates and customization.
-- Modernize legacy dialogs (`ExactAlarmPermissionDialog`, `RateInStoreDialog`,
-  `WidgetHelpDialog`, `HelpDialog`) with M3 `AlertDialog` icons and filled /
+- Modernize legacy dialogs (`RateInStoreDialog`, `WidgetHelpDialog`,
+  `HelpDialog`) with M3 `AlertDialog` icons and filled /
   tonal actions.
 - Stack the two GPA values when space is limited. Show credit progress only
   when the total is known. Build result rows lazily and use the exam grade
@@ -78,7 +77,7 @@ hidden until the selection changed.
   display and with reduced motion. Keep selection feedback and pause
   hidden section tickers. End outstanding scroll interactions when the active
   section changes. Related views within Dualis still support swiping.
-- Place the Dates progress line in a fixed layer over the top of the list.
+- Place the Dates loading indicator in a fixed layer over the top of the list.
   A tall viewport can reveal several event windows at once. A footer spinner
   moved with every batch, and a progress row above the list moved the events
   when it disappeared. Only retry and end-of-list messages belong in the footer.

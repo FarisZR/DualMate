@@ -39,8 +39,10 @@ Wrapped the Dates page data views in a `RefreshIndicator` that calls
 
 - `updateDates()` already cancels in-flight updates via `_updateMutex`, so it
   is safe to call from the indicator.
-- During a pull-to-refresh the existing `LinearProgressIndicator` header may
-  also show because `updateDates` notifies `isLoading`; the
-  `RefreshIndicator` spinner is the primary affordance.
+- Since 23 December 2026 the page uses the shared `ExpressiveRefresh`, and
+  `updateDates()` completes only after the source answered or failed. It used to
+  return after reading the cache, so the spinner vanished at once and an offline
+  refresh looked successful. See
+  [one surface ladder and one refresh](../ui/one-surface-ladder-and-refresh-20261223.md).
 - Widget tests in `test/date_management/ui/date_management_page_test.dart`
   verify that pulling triggers `updateDates()` in both Rapla and DHmine modes.
