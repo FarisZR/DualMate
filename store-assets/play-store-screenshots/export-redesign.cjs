@@ -1,26 +1,22 @@
 // Run from the repository root after installing the website dependencies.
 const sharp = require("../../website/node_modules/sharp");
 const fs = require("node:fs");
-const out = "store-assets/play-store-screenshots/exports/redesign";
+const out = "build/play-listing";
 const project = require("./app-store-screenshots.json");
 const theme = project.customThemes.dualmate;
 const pages = [
-  ["schedule", "square"],
-  ["customize", "wide"],
-  ["dualis", "cover"],
-  ["canteen", "wide"],
-  ["reminder", "square"],
-  ["date_management", "cover"],
-  ["details", "square"],
-  ["exams", "wide"],
+  ["schedule", "schedule", "square"],
+  ["customization", "customize", "wide"],
+  ["dualis", "dualis", "cover"],
+  ["canteen", "canteen", "wide"],
 ];
-const phoneCaptures = {
-  schedule: "schedule",
-  customization: "customize",
-  reminders: "reminder",
-  dualis: "dualis",
-  canteen: "canteen",
-  dates: "date_management",
+const formats = {
+  phone: [1080, 1920],
+  mini: [1920, 1080],
+  tablet: [2560, 1440],
+  square: [1680, 1680],
+  wide: [2048, 1536],
+  cover: [960, 1536],
 };
 const svg = (w, h, body) =>
   Buffer.from(
@@ -53,8 +49,8 @@ async function device(input, width, height) {
     .toBuffer({ resolveWithObject: true });
   const w = info.width,
     h = info.height;
-  const rim = Math.round(w * 0.023);
-  const radius = Math.round(w * 0.104);
+  const rim = Math.round(Math.min(w, h) * (w < h ? 0.023 : 0.028));
+  const radius = Math.round(Math.min(w, h) * (w < h ? 0.104 : 0.058));
   const W = w + 2 * rim,
     H = h + 2 * rim;
   const screen = await sharp(data)
@@ -86,202 +82,120 @@ async function device(input, width, height) {
     .toBuffer({ resolveWithObject: true });
 }
 
-function centered({ data, info }, top) {
-  return { input: data, left: Math.round((1080 - info.width) / 2), top };
-}
-
-async function fitted(text, size, color, weight, width = 926) {
-  const result = await lettering(text, size, color, weight);
-  if (result.info.width <= width) return result;
-  return lettering(
-    text,
-    Math.floor((size * width) / result.info.width),
-    color,
-    weight,
+async function design(slide, locale, input, [width, height]) {
+  const portrait = width < height;
+  const scale = height / 1920;
+  const label = await lettering(
+    slide.label[locale],
+    Math.round(31 * scale * (portrait ? 1 : 1.55)),
+    theme.accent,
+    780,
   );
-}
-
-async function caption(slide, locale) {
-  const label = await lettering(slide.label[locale], 31, theme.accent, 780);
-  const [a, b] = slide.headline[locale].split("\n");
-  const lines = async (size) =>
-    Promise.all([
-      lettering(a.trim(), size, "#272429"),
-      lettering(b.trim(), size, theme.accent, 800),
-    ]);
-  let type = await lines(104);
-  const longest = Math.max(...type.map((t) => t.info.width));
-  if (longest > 926) type = await lines(Math.floor((104 * 926) / longest));
-  const top = Math.round(
-    (382 - label.info.height - type[0].info.height - type[1].info.height - 46) /
-      2,
+  const words = slide.headline[locale].split("\n");
+  const lines = (size) =>
+    Promise.all(
+      words.map((text, i) =>
+        lettering(
+          text.trim(),
+          size,
+          i ? theme.accent : "#272429",
+          i ? 800 : 760,
+        ),
+      ),
+    );
+  const size = Math.round((portrait ? 104 : 110) * scale);
+  let [a, b] = await lines(size);
+  const gap = Math.round(24 * scale);
+  const span = portrait
+    ? Math.max(a.info.width, b.info.width)
+    : a.info.width + b.info.width + gap;
+  if (span > width * 0.86)
+    [a, b] = await lines(Math.floor((size * width * 0.86) / span));
+  const top = Math.round(height * (portrait ? 0.199 : 0.222));
+  const frame = await device(
+    input,
+    Math.round(width * (portrait ? 0.6185 : 0.88)),
+    Math.round(height * (portrait ? 0.7396 : 0.673)),
   );
-  return [
-    centered(label, top),
-    centered(type[0], top + label.info.height + 28),
-    centered(type[1], top + label.info.height + 46 + type[0].info.height),
-  ];
-}
-
-async function phone(slide, locale, capture) {
-  const id = slide.id.replace("dualmate-", "");
-  const layers = await caption(slide, locale);
+  const x = Math.round((width - frame.info.width) / 2);
+  const layers = [];
+  function place(item, y, left = (width - item.info.width) / 2) {
+    layers.push({
+      input: item.data,
+      top: Math.round(y),
+      left: Math.round(left),
+    });
+  }
+  const textHeight = portrait
+    ? a.info.height + b.info.height + 18 * scale
+    : Math.max(a.info.height, b.info.height);
+  const spacing = 28 * scale;
+  const start = (top - label.info.height - spacing - textHeight) / 2;
+  place(label, start);
+  const y = start + label.info.height + spacing;
+  if (portrait) {
+    place(a, y);
+    place(b, y + a.info.height + 18 * scale);
+  } else {
+    const left = (width - a.info.width - gap - b.info.width) / 2;
+    place(a, y, left);
+    place(b, y, left + a.info.width + gap);
+  }
   const bg = svg(
-    1080,
-    1920,
+    width,
+    height,
     `<defs>
     <radialGradient id="wash" cx="70%" cy="87%" r="70%">
       <stop stop-color="#f9d5d0"/><stop offset="1" stop-color="${theme.bg}"/>
-    </radialGradient></defs>
-    <rect width="1080" height="1920" fill="url(#wash)"/>
-    <g transform="rotate(-32 540 1150)" fill="none" stroke="#e9b5b0" stroke-width="2">
-      <ellipse cx="540" cy="1150" rx="967" ry="426"/>
-      <ellipse cx="540" cy="1150" rx="1002" ry="472" opacity=".55"/>
-    </g>`,
+    </radialGradient>
+    <linearGradient id="fade" x2="0" y2="1">
+      <stop offset="16%" stop-color="${theme.bg}"/>
+      <stop offset="31%" stop-color="${theme.bg}" stop-opacity="0"/>
+    </linearGradient></defs>
+    <rect width="100%" height="100%" fill="url(#wash)"/>
+    <g transform="rotate(-32 ${width / 2} ${height * 0.6})" fill="none" stroke="#e9b5b0" stroke-width="2">
+      <ellipse cx="50%" cy="60%" rx="90%" ry="22%"/>
+      <ellipse cx="50%" cy="60%" rx="93%" ry="25%"/>
+    </g>
+    <rect width="100%" height="100%" fill="url(#fade)"/>`,
   );
-  if (id === "widgets") {
-    for (const [index, element] of slide.imageElements.entries()) {
-      const card = await sharp(path.join(__dirname, "assets", element.src))
-        .resize(866)
-        .png()
-        .toBuffer({ resolveWithObject: true });
-      const top = 404 + index * 712;
-      layers.push(centered(card, top));
-      const note = slide.textElements[index].text[locale];
-      layers.push(
-        centered(
-          await fitted(note, 31, "#615956", 700, 900),
-          top + card.info.height + 32,
-        ),
-      );
-    }
-  } else if (id === "all-in-one") {
-    const [grid, note] = slide.textElements;
-    const features = grid.text[locale].split(/\n+/).map((item) => item.trim());
-    for (const [i, page] of ["details", "exams"].entries()) {
-      const frame = await device(capture(page), 418, 918);
-      layers.push({ input: frame.data, left: 82 + i * 484, top: 394 });
-    }
-    for (const [i, row] of [
-      features.slice(0, 3),
-      features.slice(3),
-    ].entries()) {
-      layers.push(
-        centered(
-          await fitted(row.join("   ·   "), 50, "#272429", 750),
-          1430 + i * 86,
-        ),
-      );
-    }
-    layers.push(
-      centered(await fitted(note.text[locale], 37, "#615956", 600), 1710),
-    );
-  } else {
-    const frame = await device(capture(phoneCaptures[id]), 668, 1420);
-    const y = 382;
-    const x = Math.round((1080 - frame.info.width) / 2);
-    const shadow = await sharp(
-      svg(
-        1080,
-        1920,
-        `<rect x="${x + 8}" y="${y + 32}" width="${frame.info.width - 16}" height="${frame.info.height}" rx="84" fill="#42292b" opacity=".25"/>`,
-      ),
-    )
-      .blur(34)
-      .png()
-      .toBuffer();
-    layers.push({ input: shadow, left: 0, top: 0 }, centered(frame, y));
-  }
+  const shadow = await sharp(
+    svg(
+      width,
+      height,
+      `<rect x="${x + 8}" y="${top + 32 * scale}" width="${frame.info.width - 16}" height="${frame.info.height}" rx="${84 * scale}" fill="#42292b" opacity=".25"/>`,
+    ),
+  )
+    .blur(34 * scale)
+    .png()
+    .toBuffer();
+  layers.push({ input: shadow, left: 0, top: 0 });
+  place(frame, top, x);
   return sharp(
     await sharp(bg).composite(layers).png().toBuffer(),
   ).removeAlpha();
 }
-async function social(locale) {
-  const web = path.resolve(__dirname, "../../website/public");
-  const frame = (name) =>
-    device(path.join(web, "app", locale, name + ".webp"), 366, 812);
-  const schedule = await frame("schedule");
-  const grades = await frame("dualis");
-  const icon = await sharp(path.join(web, "app/icon.png"))
-    .resize(158)
-    .png()
-    .toBuffer();
-  const brand = await lettering("DualMate", 138, "#28252a", 850);
-  const tagline = await lettering(
-    locale === "de" ? "Deine DHBW-App" : "Your DHBW app",
-    69,
-    theme.accent,
-  );
-  const features = await lettering(
-    locale === "de"
-      ? "Rapla  ·  Dualis  ·  Mensa  ·  Widgets"
-      : "Rapla  ·  Dualis  ·  Canteen  ·  Widgets",
-    35,
-    "#565154",
-    600,
-  );
-  const bg = svg(
-    1672,
-    941,
-    `<rect width="1672" height="941" fill="${theme.bg}"/>
-    <circle cx="1280" cy="585" r="525" fill="#fbe1de"/>`,
-  );
-  await sharp(bg)
-    .composite([
-      { input: icon, left: 106, top: 193 },
-      { input: brand.data, left: 112, top: 397 },
-      { input: tagline.data, left: 112, top: 540 },
-      { input: features.data, left: 112, top: 658 },
-      { input: grades.data, left: 1232, top: 90 },
-      { input: schedule.data, left: 820, top: 26 },
-    ])
-    .jpeg({ quality: 92 })
-    .toFile(
-      path.join(
-        web,
-        locale === "de" ? "dualmate-hero.jpg" : "dualmate-hero-en.jpg",
-      ),
-    );
-}
-
 (async () => {
+  const source = process.argv[2];
+  if (!source)
+    throw new Error("Supply a local directory of full app captures.");
   for (const locale of project.locales) {
-    const source = process.argv[2] ?? path.join(__dirname, "assets/redesign");
-    const capture = (page, size = "phone") =>
-      path.join(source, `${locale}-${size}-${page}.png`);
-    const folder = path.join(out, locale, "phone");
-    fs.mkdirSync(folder, { recursive: true });
-    for (const [index, slide] of project.slidesByDevice.android.entries()) {
-      const image = await phone(slide, locale, capture);
-      const name = slide.id.replace("dualmate-", "");
-      await image.png().toFile(path.join(folder, `0${index + 1}-${name}.png`));
-    }
-    const web = path.join("website/public/app", locale);
-    fs.mkdirSync(web, { recursive: true });
-    for (const [index, [page, fold]] of pages.entries()) {
-      if (page !== "details") {
-        const slug =
-          { date_management: "dates", reminder: "reminders" }[page] ?? page;
-        await sharp(capture(page))
-          .resize(540)
-          .webp({ quality: 92 })
-          .toFile(path.join(web, slug + ".webp"));
-      }
-      if (!process.argv[2]) continue;
-      for (const [group, size] of Object.entries({
+    for (const [index, [id, page, fold]] of pages.entries()) {
+      const slide = project.slidesByDevice.android.find(
+        (s) => s.id === "dualmate-" + id,
+      );
+      for (const [group, viewport] of Object.entries({
+        phone: "phone",
         "tablet-7": "mini",
         "tablet-10": "tablet",
         foldable: fold,
       })) {
-        const dest = path.join(out, locale, group);
-        fs.mkdirSync(dest, { recursive: true });
-        const suffix = group === "foldable" ? "-" + size : "";
-        await sharp(capture(page, size))
-          .removeAlpha()
-          .png()
-          .toFile(path.join(dest, `0${index + 1}-${page}${suffix}.png`));
+        const folder = path.join(out, locale, group);
+        fs.mkdirSync(folder, { recursive: true });
+        const input = path.join(source, `${locale}-${viewport}-${page}.png`);
+        const image = await design(slide, locale, input, formats[viewport]);
+        await image.png().toFile(path.join(folder, `0${index + 1}-${id}.png`));
       }
     }
-    await social(locale);
   }
 })();

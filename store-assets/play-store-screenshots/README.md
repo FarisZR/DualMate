@@ -66,26 +66,22 @@ For screenshot-design rules and project workflow, use `.agents/skills/app-store-
 
 ## Current Android redesign exports
 
-Use `exports/redesign/{de,en}/` for the December 2026 redesign. Each language has eight numbered images per device group. The phone deck uses the project's near-white background, red accent, bundled Nunito font and orbit decoration. The large-screen decks show the full app without captions. The older editor slides and exports above remain available for reference.
+The current listing uses four finished designs per language and device group. The exporter reads the original labels and headlines from the editor project for the timetable, customization, Dualis and canteen. All four groups use the same warm background, rounded frames and Nunito type.
 
-| Play group | PNG size |
-| --- | --- |
-| Phone | 1080 × 1920 |
-| 7-inch tablet | 1920 × 1080 |
-| 10-inch tablet | 2560 × 1440 |
-| Foldable | 1680 × 1680 inner, 2048 × 1536 wide inner, 960 × 1536 outer |
+Keep the raw captures and finished PNGs in the ignored `build/` directory. Attach only finished designs to the PR. The website serves its own optimized WebP files.
 
-The phone sources are full Android display captures with offline sample data. Capture the system status bar and gesture navigation together with the app, since Flutter widget captures omit both. The exporter fits the entire display inside the bezel using its original aspect ratio. Large-screen captures use Flutter viewports sized for each layout. The captures use DualMate’s built-in light palette with the red seed color. The sample timetable shows the week of 11 January 2027, including a lab, a tutorial, an online session and an exam. Course names, grades and menus are sample records and retain their source language.
+| Play group | Source viewport | Output dimensions |
+| --- | --- | --- |
+| Phone | phone | 1080 × 1920 |
+| 7-inch tablet | mini | 1920 × 1080 |
+| 10-inch tablet | tablet | 2560 × 1440 |
+| Foldable | square, wide, cover, wide | 1680 × 1680, 2048 × 1536, 960 × 1536, 2048 × 1536 |
 
-The phone slide order, labels, headlines and notes come from `slidesByDevice.android` in `app-store-screenshots.json`. The widget slide uses the pinned widget previews. The closing overview includes the detail and exam captures.
+Use full Android display captures with status and gesture bars for phones. The larger layouts use Flutter viewports and offline sample data. Name each input `<locale>-<viewport>-<screen>.png`, using `de` or `en` and the screen names `schedule`, `customize`, `dualis` and `canteen` in that order. For example, the German foldable timetable uses `de-square-schedule.png`.
 
-The editor does not have a foldable deck. The separate exporter reads the project theme and expects a folder of app captures named `<locale>-<viewport>-<screen>.png`. Viewports are `phone`, `mini`, `tablet`, `square`, `wide` and `cover`. The page list in the exporter specifies the screen names and foldable viewport per slide.
-
-With no argument, the exporter rebuilds only the phone deck, website screenshots and social previews from the tracked phone captures in `assets/redesign/`. The uncaptioned tablet and foldable exports are themselves the full-resolution screens. For a fresh capture set, supply the directory explicitly.
-
-From the repository root with website dependencies installed, run the following to rebuild the Play PNGs and localized website screenshots, then validate the files.
+From the repository root with website dependencies installed, pass the local capture folder to the exporter. It writes the finished files to `build/play-listing/<locale>/<group>/`.
 
 ```sh
-node store-assets/play-store-screenshots/export-redesign.cjs build/redesign-input
+node store-assets/play-store-screenshots/export-redesign.cjs build/warm/raw
 node store-assets/play-store-screenshots/check-exports.mjs
 ```
