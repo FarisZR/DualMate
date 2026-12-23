@@ -87,25 +87,33 @@ void main() {
   });
 
   for (final brightness in Brightness.values) {
-    testWidgets('the current-time line is outlined in $brightness', (
+    testWidgets('the current-time line is plain and neutral in $brightness', (
       tester,
     ) async {
       final now = DateTime(2026, 2, 11, 12, 15);
       await tester.pumpWidget(_buildApp(now: now, brightness: brightness));
       final line = find.byKey(ScheduleCurrentTimeIndicator.lineKey);
-      final colors = Theme.of(tester.element(line)).colorScheme;
-      final outline = find.descendant(
+      final marker = find.byKey(ScheduleCurrentTimeIndicator.markerKey);
+      final onSurface = Theme.of(tester.element(line)).colorScheme.onSurface;
+      final painted = find.descendant(
         of: find.byType(ScheduleCurrentTimeIndicator),
-        matching: find.byWidgetPredicate(
-          (widget) => widget is ColoredBox && widget.color == colors.surface,
-        ),
+        matching: find.byType(DecoratedBox),
       );
-      final outer = tester.getRect(outline);
-      final inner = tester.getRect(line);
-      expect(outer.center.dy, inner.center.dy);
-      expect(outer.height, greaterThan(inner.height));
+      expect(painted, findsNWidgets(2));
+      for (final box in tester.widgetList<DecoratedBox>(painted)) {
+        expect((box.decoration as BoxDecoration).color, onSurface);
+      }
+      // The dot sits on the edge of the day, where the line starts.
+      expect(tester.getCenter(marker), tester.getRect(line).centerLeft);
     });
   }
+
+  testWidgets('the dot is not cut off on the first day', (tester) async {
+    await tester.pumpWidget(_buildApp(now: DateTime(2026, 2, 9, 12, 15)));
+    final marker = find.byKey(ScheduleCurrentTimeIndicator.markerKey);
+    final line = find.byKey(ScheduleCurrentTimeIndicator.lineKey);
+    expect(tester.getRect(marker).left, tester.getRect(line).left);
+  });
 
   testWidgets('hides weekly current-time indicator before visible hours', (
     tester,

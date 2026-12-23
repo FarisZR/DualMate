@@ -243,9 +243,10 @@ class CanteenViewModel extends BaseViewModel {
           weekStart,
         );
         final hadContentBeforeLoad = _hasWeekContent(weekStart);
+        final isRetry = _weeklyRenderStates[weekStart]?.error != null;
         _loadingWeeks[weekStart] = requestGeneration;
         _setWeekLoading(weekStart, isLoading: true);
-        if (!hadContentBeforeLoad) {
+        if (!hadContentBeforeLoad || isRetry) {
           notifyIfMounted(weekStateProperty);
         }
 

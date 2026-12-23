@@ -295,10 +295,15 @@ class StudyGradesViewModel extends BaseViewModel {
     return loaded;
   }
 
-  /// Loads a semester the student picked.
+  /// Loads a semester the student picked. Picking the shown one again only
+  /// does something if its grades are missing, such as after a failed load.
   Future<void> selectSemester(String semesterName) async {
+    if (semesterName == _currentSemesterName &&
+        _currentSemester.modules.isNotEmpty) {
+      return;
+    }
     try {
-      await loadSemester(semesterName);
+      await loadSemester(semesterName, force: true);
       _setRefreshFailed(false);
     } catch (error, stackTrace) {
       _setRefreshFailed(true);

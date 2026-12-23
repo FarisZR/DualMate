@@ -35,8 +35,11 @@ all.
 - Wrap sibling pages of a pager in `HeaderScrollSync`. The header otherwise
   keeps the state of the page the student just left.
 - Exams are amber in Schedule and in Dates. Red stays for classes and errors.
-- The current-time line has an outline in the page color, because a class can
-  have nearly the same color as the line.
+- The current-time line is `onSurface` with a dot on the left edge of the day,
+  like in Google Calendar. A neutral color shows up on classes of every color
+  and needs no outline.
+- Past dates fade their card and use `onSurfaceVariant` for the text. An
+  `Opacity` around the row drops small text below a contrast of 4.5:1.
 
 ## Refresh and loading
 

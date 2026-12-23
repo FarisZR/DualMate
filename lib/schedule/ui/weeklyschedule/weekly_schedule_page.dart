@@ -254,21 +254,26 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
               ? l.loadFailedCheckConnection
               : l.refreshFailedShowingSaved
         : null;
-    final browserUrl = _browserUrlFor(model.visibleWeekBrowserUrl);
     return RefreshFailedBanner(
       key: const ValueKey<String>('weekly_week_incomplete'),
       message: message,
       isRetrying: model.isUpdating,
       onRetry: model.retryVisibleWeek,
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-      action: browserUrl == null
-          ? null
-          : (
-              label: l.scheduleQueryFailedOpenInBrowser,
-              onPressed: () => unawaited(
-                launchUrl(browserUrl, mode: LaunchMode.externalApplication),
-              ),
-            ),
+      action: _browserAction(context, model),
+    );
+  }
+
+  ({String label, VoidCallback onPressed})? _browserAction(
+    BuildContext context,
+    WeeklyScheduleViewModel model,
+  ) {
+    final url = _browserUrlFor(model.visibleWeekBrowserUrl);
+    if (url == null) return null;
+    return (
+      label: L.of(context).scheduleQueryFailedOpenInBrowser,
+      onPressed: () =>
+          unawaited(launchUrl(url, mode: LaunchMode.externalApplication)),
     );
   }
 
@@ -336,6 +341,10 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
                                       ? _WeekLoadFailedNotice(
                                           isRetrying: model.isUpdating,
                                           onRetry: model.retryVisibleWeek,
+                                          action: _browserAction(
+                                            context,
+                                            model,
+                                          ),
                                         )
                                       : const SizedBox.shrink(),
                                 ),
@@ -821,10 +830,12 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
 class _WeekLoadFailedNotice extends StatelessWidget {
   final bool isRetrying;
   final Future<void> Function() onRetry;
+  final ({String label, VoidCallback onPressed})? action;
 
   const _WeekLoadFailedNotice({
     required this.isRetrying,
     required this.onRetry,
+    this.action,
   });
 
   @override
@@ -858,6 +869,11 @@ class _WeekLoadFailedNotice extends StatelessWidget {
                   icon: const Icon(Icons.refresh),
                   label: Text(l.retry),
                 ),
+                if (action case final action?)
+                  TextButton(
+                    onPressed: action.onPressed,
+                    child: Text(action.label),
+                  ),
               ],
             ),
           ),

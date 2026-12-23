@@ -63,6 +63,27 @@ void main() {
     });
   }
 
+  testWidgets('a week that failed without any classes offers the browser', (
+    tester,
+  ) async {
+    final provider = TestScheduleProvider([])
+      ..remoteDelay = Duration.zero
+      ..online = true
+      ..incomplete = true
+      ..url = 'https://rapla.example/week';
+    final model = weeklyModel(provider);
+    await tester.pumpWidget(weeklyTestApp(model));
+    await tester.runAsync(model.refreshVisibleWeek);
+    await tester.pumpAndSettle();
+
+    expect(model.visibleWeekLoadFailed, isTrue);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('View in browser'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    model.dispose();
+  });
+
   for (final (partial, noticeText) in [
     (false, "Couldn't load this week. Check your connection."),
     (true, 'Some classes may be missing.'),

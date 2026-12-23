@@ -276,34 +276,55 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('past dates step back without being crossed out', (tester) async {
-    for (final (now, opacity) in [
-      (DateTime(2026, 1, 1), null),
-      (DateTime(2026, 8, 1), pastDateOpacity),
-    ]) {
-      await tester.pumpWidget(
-        _app(
-          ImportantEventAgendaRow(
-            data: _eventRow(now: now),
-            layoutSpec: DatesAgendaLayoutSpec.resolve(
-              availableWidth: 600,
-              textScaler: TextScaler.noScaling,
+  for (final theme in [AppTheme.Light, AppTheme.Dark]) {
+    testWidgets('past dates step back but stay readable in $theme', (
+      tester,
+    ) async {
+      Future<Color> showCard(DateTime now) async {
+        await tester.pumpWidget(
+          _app(
+            ImportantEventAgendaRow(
+              data: _eventRow(now: now),
+              layoutSpec: DatesAgendaLayoutSpec.resolve(
+                availableWidth: 600,
+                textScaler: TextScaler.noScaling,
+              ),
             ),
+            theme: theme,
           ),
-        ),
-      );
+        );
+        await tester.pumpAndSettle();
+        return tester
+            .widget<Material>(
+              find.byKey(const Key('dates_agenda_event_surface')),
+            )
+            .color!;
+      }
+
+      double contrast(Color a, Color b) {
+        final x = a.computeLuminance() + 0.05;
+        final y = b.computeLuminance() + 0.05;
+        return x > y ? x / y : y / x;
+      }
+
+      final upcoming = await showCard(DateTime(2026, 1, 1));
+      final past = await showCard(DateTime(2026, 8, 1));
+      final row = find.byType(ImportantEventAgendaRow);
+      final surface = Theme.of(tester.element(row)).colorScheme.surface;
+      expect(contrast(past, surface), lessThan(contrast(upcoming, surface)));
+
       final title = tester.widget<Text>(find.text('Algorithms exam'));
       expect(title.style?.decoration, isNot(TextDecoration.lineThrough));
-      final dimmed = find.descendant(
-        of: find.byType(ImportantEventAgendaRow),
-        matching: find.byType(Opacity),
-      );
-      expect(
-        dimmed.evaluate().map((e) => (e.widget as Opacity).opacity),
-        opacity == null ? isEmpty : [opacity],
-      );
-    }
-  });
+      for (final text in tester.widgetList<RichText>(
+        find.descendant(
+          of: find.byKey(const Key('dates_agenda_event_surface')),
+          matching: find.byType(RichText),
+        ),
+      )) {
+        expect(contrast(text.text.style!.color!, past), greaterThan(4.5));
+      }
+    });
+  }
 
   testWidgets('uses approved dark exam surface tokens', (tester) async {
     final row = _eventRow();

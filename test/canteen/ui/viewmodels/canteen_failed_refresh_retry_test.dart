@@ -73,6 +73,26 @@ void main() {
     expect(model.dayContentStateFor(day).day.error, isNull);
   });
 
+  test('a retry shows that it is running above the saved meals', () async {
+    final provider = _OfflineThenOnlineProvider()..online = true;
+    final model = CanteenViewModel(provider, TestCanteenLocationService());
+    addTearDown(model.dispose);
+    final day = DateTime(2026, 11, 30);
+    await model.loadWeek(day);
+    provider.online = false;
+    await model.refreshWeek(day);
+
+    final retrying = <bool>[];
+    model.addListener(
+      (String? _) => retrying.add(model.dayContentStateFor(day).isRetrying),
+      const [CanteenViewModel.weekStateProperty],
+    );
+    provider.online = true;
+    await model.refreshWeek(day);
+    expect(retrying.first, isTrue);
+    expect(retrying.last, isFalse);
+  });
+
   test('reopening a week retries after a failed refresh', () async {
     final provider = _OfflineThenOnlineProvider();
     final model = CanteenViewModel(

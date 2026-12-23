@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+/// Thin line with a dot on the left edge of today, like in Google Calendar.
 class ScheduleCurrentTimeIndicator extends StatelessWidget {
   static const Key lineKey = ValueKey('schedule-current-time-line');
   static const Key markerKey = ValueKey('schedule-current-time-marker');
@@ -11,10 +14,6 @@ class ScheduleCurrentTimeIndicator extends StatelessWidget {
   final double strokeWidth;
   final double markerDiameter;
 
-  /// Gap in the page color around the line. Classes can have almost the same
-  /// color as the line itself.
-  static const double _outline = 1.5;
-
   const ScheduleCurrentTimeIndicator({
     super.key,
     required this.dayIndex,
@@ -22,7 +21,7 @@ class ScheduleCurrentTimeIndicator extends StatelessWidget {
     required this.yOffset,
     required this.color,
     this.strokeWidth = 2,
-    this.markerDiameter = 8,
+    this.markerDiameter = 10,
   });
 
   @override
@@ -37,30 +36,9 @@ class ScheduleCurrentTimeIndicator extends StatelessWidget {
           final markerTop = yOffset - (markerDiameter / 2);
           final left = dayIndex * columnWidth;
 
-          final outline = Theme.of(context).colorScheme.surface;
-
           return Stack(
             clipBehavior: Clip.hardEdge,
             children: <Widget>[
-              Positioned(
-                left: left,
-                top: top - _outline,
-                width: columnWidth,
-                height: strokeWidth + 2 * _outline,
-                child: ColoredBox(color: outline),
-              ),
-              Positioned(
-                left: left - _outline,
-                top: markerTop - _outline,
-                width: markerDiameter + 2 * _outline,
-                height: markerDiameter + 2 * _outline,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: outline,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
               Positioned(
                 left: left,
                 top: top,
@@ -72,7 +50,8 @@ class ScheduleCurrentTimeIndicator extends StatelessWidget {
                 ),
               ),
               Positioned(
-                left: left,
+                // The week pager would cut off half of the dot on a Monday.
+                left: math.max(0, left - markerDiameter / 2),
                 top: markerTop,
                 width: markerDiameter,
                 height: markerDiameter,

@@ -12,6 +12,15 @@ class DatesAgendaCategoryColors {
     required this.foreground,
     required this.accent,
   });
+
+  /// Past dates step back behind the ones still to come. Only the card fades,
+  /// because faded text would be too faint to read.
+  DatesAgendaCategoryColors past(ColorScheme colors) =>
+      DatesAgendaCategoryColors(
+        container: Color.lerp(colors.surface, container, 0.5)!,
+        foreground: colors.onSurfaceVariant,
+        accent: colors.onSurfaceVariant,
+      );
 }
 
 @immutable

@@ -341,6 +341,28 @@ void main() {
     expect(viewModel.refreshFailed, isFalse);
   });
 
+  test('picking a semester that failed to load tries again', () async {
+    final service = _StudyGradesTestService(blockFirstModulesRequest: false);
+    final viewModel = StudyGradesViewModel(
+      _buildPreferences(),
+      service,
+      _noTimetables(),
+    );
+    addTearDown(viewModel.dispose);
+    service.querySemesterError = ServiceRequestFailed('offline');
+    await viewModel.selectSemester('WiSe 2025');
+    expect(viewModel.refreshFailed, isTrue);
+
+    await viewModel.selectSemester('WiSe 2025');
+    expect(service.querySemesterCalls, 2);
+    expect(viewModel.refreshFailed, isTrue);
+
+    service.querySemesterError = null;
+    await viewModel.selectSemester('WiSe 2025');
+    expect(service.querySemesterCalls, 3);
+    expect(viewModel.refreshFailed, isFalse);
+  });
+
   test('refreshData still propagates unexpected failures', () async {
     final preferences = _buildPreferences();
     final service = _StudyGradesTestService(blockFirstModulesRequest: false);
