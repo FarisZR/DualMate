@@ -1,5 +1,4 @@
 import 'package:dualmate/canteen/model/meal.dart';
-import 'package:dualmate/canteen/model/meal_type.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/widgets/app_sheet.dart';
 import 'package:flutter/material.dart';
@@ -62,7 +61,14 @@ class MealCard extends StatelessWidget {
             child: Row(
               children: [
                 if (showTypes) ...[
-                  _MealTypes(meal.mealTypes),
+                  SizedBox(
+                    width: MediaQuery.textScalerOf(context).scale(32),
+                    child: Text(
+                      meal.mealTypes.map((type) => type.emoji).join('\n'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 20),
+                    ),
+                  ),
                   const SizedBox(width: 12),
                 ],
                 Expanded(
@@ -96,38 +102,6 @@ String _localizedMealCategory(BuildContext context, String category) {
   }
 
   return category;
-}
-
-/// A column of fixed width, whatever the emoji font or number of types.
-class _MealTypes extends StatelessWidget {
-  const _MealTypes(this.types);
-
-  final List<MealType> types;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final width = MediaQuery.textScalerOf(context).scale(44);
-    return Container(
-      width: width,
-      constraints: BoxConstraints(minHeight: width),
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      alignment: Alignment.center,
-      decoration: ShapeDecoration(
-        color: colors.surfaceContainerHighest,
-        shape: const StadiumBorder(),
-      ),
-      child: types.isEmpty
-          ? Icon(Icons.restaurant_rounded, color: colors.onSurfaceVariant)
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final type in types)
-                  Text(type.emoji, style: const TextStyle(fontSize: 20)),
-              ],
-            ),
-    );
-  }
 }
 
 class _MealHeader extends StatelessWidget {

@@ -17,61 +17,59 @@ class StudyOverviewPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return DualisRefreshList(
       hasContent: (model) => model.hasStudyGrades,
-      slivers: <Widget>[
-        SliverToBoxAdapter(child: _buildGpaCredits()),
-        SliverToBoxAdapter(
-          child: PropertyChangeConsumer<StudyGradesViewModel, String>(
-            properties: const ['allModules', 'refreshFailed'],
-            builder: (context, model, _) =>
-                model == null ||
-                    (model.refreshFailed && model.allModules.isEmpty)
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
-                    child: Text(
-                      L.of(context).dualisOverviewModuleGrades,
-                      style: sectionTitleStyle(context),
-                    ),
-                  ),
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: <Widget>[
+          SliverToBoxAdapter(child: _buildGpaCredits()),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+              child: Text(
+                L.of(context).dualisOverviewModuleGrades,
+                style: sectionTitleStyle(context),
+              ),
+            ),
           ),
-        ),
-        PropertyChangeConsumer<StudyGradesViewModel, String>(
-          properties: const [
-            'allModules',
-            'isLoadingAllModules',
-            'isLoadingStudyGrades',
-          ],
-          builder:
-              (
-                BuildContext context,
-                StudyGradesViewModel? model,
-                Set<String>? properties,
-              ) {
-                if (model == null) {
-                  return const SliverToBoxAdapter(child: SizedBox.shrink());
-                }
+          PropertyChangeConsumer<StudyGradesViewModel, String>(
+            properties: const [
+              'allModules',
+              'isLoadingAllModules',
+              'isLoadingStudyGrades',
+            ],
+            builder:
+                (
+                  BuildContext context,
+                  StudyGradesViewModel? model,
+                  Set<String>? properties,
+                ) {
+                  if (model == null) {
+                    return const SliverToBoxAdapter(child: SizedBox.shrink());
+                  }
 
-                if (model.isLoadingStudyGrades &&
-                    !model.hasStudyGrades &&
-                    model.allModules.isEmpty) {
-                  return const SliverToBoxAdapter(child: SizedBox.shrink());
-                }
-                final showLoading =
-                    model.isLoadingAllModules && model.allModules.isEmpty;
-                return DualisSliverContentTransition(
-                  showLoading: showLoading,
-                  contentKey: 'modules',
-                  loadingKey: const ValueKey<String>('dualis_modules_loading'),
-                  contentBuilder: (_) => _OverviewModulesSliver(
-                    key: ValueKey<String>(
-                      'dualis_modules_ready_${model.allModules.length}',
+                  if (model.isLoadingStudyGrades &&
+                      !model.hasStudyGrades &&
+                      model.allModules.isEmpty) {
+                    return const SliverToBoxAdapter(child: SizedBox.shrink());
+                  }
+                  final showLoading =
+                      model.isLoadingAllModules && model.allModules.isEmpty;
+                  return DualisSliverContentTransition(
+                    showLoading: showLoading,
+                    contentKey: 'modules',
+                    loadingKey: const ValueKey<String>(
+                      'dualis_modules_loading',
                     ),
-                    modules: model.allModules,
-                  ),
-                );
-              },
-        ),
-      ],
+                    contentBuilder: (_) => _OverviewModulesSliver(
+                      key: ValueKey<String>(
+                        'dualis_modules_ready_${model.allModules.length}',
+                      ),
+                      modules: model.allModules,
+                    ),
+                  );
+                },
+          ),
+        ],
+      ),
     );
   }
 

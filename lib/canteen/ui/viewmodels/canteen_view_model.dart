@@ -30,7 +30,6 @@ class CanteenViewModel extends BaseViewModel {
 
   final Map<DateTime, CanteenWeekRenderState> _weeklyRenderStates = {};
   final Map<DateTime, int> _loadingWeeks = {};
-  final Map<DateTime, Future<void>> _runningLoads = {};
   final Map<DateTime, DateTime> _weekLastRefreshRequestAt = {};
   final Map<DateTime, Map<CanteenFilter, List<Meal>>> _filteredMealsCache = {};
   bool _initialized = false;
@@ -190,13 +189,8 @@ class CanteenViewModel extends BaseViewModel {
     return nearest;
   }
 
-  /// Fetches a week the student asked for and returns whether that worked. A
-  /// load that is already running may only read the cache, so it goes first.
+  /// Fetches a week the student asked for and returns whether that worked.
   Future<bool> refreshWeek(DateTime weekStart) async {
-    while (_runningLoads.containsKey(weekStart)) {
-      await _runningLoads[weekStart];
-    }
-    if (isDisposed) return false;
     await loadWeek(weekStart, forceRefresh: true);
     return _weeklyRenderStates[weekStart]?.error == null;
   }
@@ -210,30 +204,6 @@ class CanteenViewModel extends BaseViewModel {
   }) async {
     if (_loadingWeeks.containsKey(weekStart)) return;
 
-    final load = _loadWeek(
-      weekStart,
-      forceRefresh: forceRefresh,
-      allowNetworkRefresh: allowNetworkRefresh,
-      prefetchNextWeek: prefetchNextWeek,
-      staleAfter: staleAfter,
-    );
-    _runningLoads[weekStart] = load;
-    try {
-      await load;
-    } finally {
-      if (identical(_runningLoads[weekStart], load)) {
-        _runningLoads.remove(weekStart);
-      }
-    }
-  }
-
-  Future<void> _loadWeek(
-    DateTime weekStart, {
-    required bool forceRefresh,
-    required bool allowNetworkRefresh,
-    required bool prefetchNextWeek,
-    required Duration staleAfter,
-  }) async {
     await PerformanceTelemetry.instance.measureTask(
       'canteen.open',
       args: {'isForcedRefresh': forceRefresh, 'sourceType': 'unknown'},
@@ -243,12 +213,9 @@ class CanteenViewModel extends BaseViewModel {
           weekStart,
         );
         final hadContentBeforeLoad = _hasWeekContent(weekStart);
-        final isRetry = _weeklyRenderStates[weekStart]?.error != null;
         _loadingWeeks[weekStart] = requestGeneration;
         _setWeekLoading(weekStart, isLoading: true);
-        if (!hadContentBeforeLoad || isRetry) {
-          notifyIfMounted(weekStateProperty);
-        }
+        notifyIfMounted(weekStateProperty);
 
         try {
           final shouldReloadFromDatabase =
@@ -558,7 +525,6 @@ class CanteenViewModel extends BaseViewModel {
     _lastAdjacentPrefetchCenterWeekStart = null;
     _weeklyRenderStates.clear();
     _loadingWeeks.clear();
-    _runningLoads.clear();
     _weekLastRefreshRequestAt.clear();
     _locationGeneration++;
     _registerMenuUpdatedCallback();

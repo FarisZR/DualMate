@@ -1,5 +1,6 @@
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
+import 'package:dualmate/common/ui/widgets/content_width.dart';
 import 'package:dualmate/dualis/ui/exam_results_page/exam_results_page.dart';
 import 'package:dualmate/dualis/ui/login/dualis_login_page.dart';
 import 'package:dualmate/dualis/ui/study_overview/study_overview_page.dart';
@@ -108,9 +109,11 @@ class _DualisPageState extends State<DualisPage> with WidgetsBindingObserver {
                 ),
               };
 
-              return AnimatedSwitcher(
-                duration: contentTransitionDuration(context),
-                child: child,
+              return ContentWidth(
+                child: AnimatedSwitcher(
+                  duration: contentTransitionDuration(context),
+                  child: child,
+                ),
               );
             },
       ),

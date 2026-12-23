@@ -64,11 +64,8 @@ void main() {
     addTearDown(model.dispose);
     final day = DateTime(2026, 11, 30);
 
-    // The page's own load is still running when the student pulls.
-    model.primeVisibleWeek(day);
     expect(await model.refreshWeek(day), isFalse);
     provider.online = true;
-    model.primeVisibleWeek(day);
     expect(await model.refreshWeek(day), isTrue);
     expect(model.dayContentStateFor(day).day.error, isNull);
   });

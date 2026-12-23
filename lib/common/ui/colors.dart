@@ -65,7 +65,8 @@ class ColorPalettes {
       dividerColor: divider,
       dividerTheme: DividerThemeData(color: divider),
       appBarTheme: AppBarThemeData(
-        backgroundColor: headerColor(colors),
+        // Flat, so the controls below it always match.
+        backgroundColor: colors.surface,
         foregroundColor: colors.onSurface,
         shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
@@ -77,22 +78,13 @@ class ColorPalettes {
       progressIndicatorTheme: const ProgressIndicatorThemeData(year2023: false),
       inputDecorationTheme: InputDecorationThemeData(
         filled: true,
-        fillColor: colors.surfaceContainerHighest,
+        fillColor: colors.surfaceContainerHigh,
       ),
       extensions: <ThemeExtension<dynamic>>[
         isDark ? DatesAgendaTheme.dark : DatesAgendaTheme.light,
       ],
     );
   }
-
-  /// Background of an app bar and of the controls pinned below it: the page
-  /// canvas at rest, and one step above the cards once content scrolls under.
-  static WidgetStateColor headerColor(ColorScheme colors) =>
-      WidgetStateColor.resolveWith(
-        (states) => states.contains(WidgetState.scrolledUnder)
-            ? colors.surfaceContainerHigh
-            : colors.surface,
-      );
 
   static const MaterialColor main = MaterialColor(0xffff061c, <int, Color>{
     050: Color(0xFFff838e),

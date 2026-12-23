@@ -35,8 +35,8 @@ hidden until the selection changed.
   place. Give each section its own scroll observer for app bar elevation.
 - Shades, sheets, failure notices and the shared refresh follow
   [one set of rules](one-surface-ladder-and-refresh-20261223.md).
-- Redesign the weekly schedule on the page's `surface` canvas with
-  `8dp`-rounded `surfaceContainer` hour cells separated by `2dp` gaps, aligned flush with event blocks, centered day headers with a circular
+- Redesign the weekly schedule on a `surfaceContainer` canvas with
+  `8dp`-rounded `surface` hour cells separated by `2dp` gaps, aligned flush with event blocks, centered day headers with a circular
   `primary` badge for today, a `primary` current-time indicator, and no
   past-time overlay or `< >` week arrows.
 - Switch Dualis Overview and Exams with an M3 Expressive connected button

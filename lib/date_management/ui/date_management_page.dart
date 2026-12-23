@@ -4,7 +4,6 @@ import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/widgets/app_sheet.dart';
 import 'package:dualmate/common/ui/widgets/expressive_refresh.dart';
 import 'package:dualmate/common/ui/widgets/refresh_failed_banner.dart';
-import 'package:dualmate/common/ui/widgets/scrolled_under_surface.dart';
 import 'package:dualmate/date_management/model/date_entry.dart';
 import 'package:dualmate/date_management/model/important_event.dart';
 import 'package:dualmate/date_management/model/important_event_section.dart';
@@ -92,10 +91,7 @@ class _DateManagementPageState extends State<DateManagementPage> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (model.useDhMineForDates)
-                ScrolledUnderSurface(
-                  child: DateFilterOptions(viewModel: model),
-                ),
+              if (model.useDhMineForDates) DateFilterOptions(viewModel: model),
               RefreshFailedBanner(
                 message: !model.updateFailed
                     ? null

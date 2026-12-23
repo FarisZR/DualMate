@@ -33,9 +33,8 @@ class ResultTile extends StatelessWidget {
       null => null,
     };
     final failed = state == ExamState.Failed;
-    final foreground = failed
-        ? colors.onErrorContainer
-        : colors.onSecondaryContainer;
+    // Solid, because on a red phone theme both containers are the same pink.
+    final foreground = failed ? colors.onError : colors.onSecondaryContainer;
     const outer = Radius.circular(20);
     const inner = Radius.circular(4);
     return Padding(
@@ -53,6 +52,7 @@ class ResultTile extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
+                flex: 3,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -72,44 +72,46 @@ class ResultTile extends StatelessWidget {
                 constraints: BoxConstraints(
                   maxWidth: MediaQuery.sizeOf(context).width * 0.45,
                 ),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    color: failed
-                        ? colors.errorContainer
-                        : colors.secondaryContainer,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 7,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  widthFactor: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      color: failed ? colors.error : colors.secondaryContainer,
                     ),
-                    child: Wrap(
-                      spacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (status != null)
-                          Tooltip(
-                            message: status.$2,
-                            excludeFromSemantics: true,
-                            child: Icon(
-                              status.$1,
-                              semanticLabel: grade == status.$2
-                                  ? null
-                                  : status.$2,
-                              size: 20,
-                              color: foreground,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      child: Wrap(
+                        spacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (status != null)
+                            Tooltip(
+                              message: status.$2,
+                              excludeFromSemantics: true,
+                              child: Icon(
+                                status.$1,
+                                semanticLabel: grade == status.$2
+                                    ? null
+                                    : status.$2,
+                                size: 20,
+                                color: foreground,
+                              ),
                             ),
-                          ),
-                        if (grade.isNotEmpty)
-                          Text(
-                            grade,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: foreground,
-                              fontWeight: FontWeight.w600,
+                          if (grade.isNotEmpty)
+                            Text(
+                              grade,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: foreground,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

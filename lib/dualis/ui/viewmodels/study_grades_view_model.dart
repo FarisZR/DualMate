@@ -70,7 +70,7 @@ class StudyGradesViewModel extends BaseViewModel {
   bool get isLoadingCurrentSemester => _currentSemesterLoad.isLoading;
 
   bool _pageActivationInFlight = false;
-  Future<bool>? _runningRefresh;
+  bool _refreshInFlight = false;
 
   /// Whether the last request failed; what is on screen may be outdated.
   bool _refreshFailed = false;
@@ -313,21 +313,11 @@ class StudyGradesViewModel extends BaseViewModel {
     }
   }
 
-  /// Returns whether everything could be loaded. A pull while a refresh is
-  /// running waits for that one.
-  Future<bool> refreshData({bool force = false}) {
-    if (_loginState != LoginState.LoggedIn) return Future.value(false);
-    final running = _runningRefresh;
-    if (running != null) return running;
+  /// Returns whether everything could be loaded.
+  Future<bool> refreshData({bool force = false}) async {
+    if (_loginState != LoginState.LoggedIn || _refreshInFlight) return false;
 
-    late final Future<bool> refresh;
-    refresh = _refreshData(force: force).whenComplete(() {
-      if (identical(_runningRefresh, refresh)) _runningRefresh = null;
-    });
-    return _runningRefresh = refresh;
-  }
-
-  Future<bool> _refreshData({required bool force}) async {
+    _refreshInFlight = true;
     var succeeded = false;
     try {
       if (force) {
@@ -354,6 +344,7 @@ class StudyGradesViewModel extends BaseViewModel {
         Error.throwWithStackTrace(error, stackTrace);
       }
     } finally {
+      _refreshInFlight = false;
       // Logging out cancels the loads, which is not a failure to report.
       _setRefreshFailed(!succeeded && _loginState == LoginState.LoggedIn);
     }
@@ -405,7 +396,6 @@ class StudyGradesViewModel extends BaseViewModel {
     await _dualisService.logout();
 
     _loginState = LoginState.LoggedOut;
-    _runningRefresh = null;
     _refreshFailed = false;
     _studyGrades = null;
     _allModules = [];

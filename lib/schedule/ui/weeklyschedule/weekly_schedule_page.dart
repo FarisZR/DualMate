@@ -284,7 +284,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     return PropertyChangeProvider<WeeklyScheduleViewModel, String>(
       value: viewModel,
       child: ColoredBox(
-        color: Theme.of(context).colorScheme.surface,
+        color: Theme.of(context).colorScheme.surfaceContainer,
         child: PullToRefresh(
           pull: _pull,
           onRefresh: _refresh,
@@ -776,6 +776,7 @@ class _WeeklySchedulePageState extends State<WeeklySchedulePage>
     return AppBar(
       automaticallyImplyLeading: false,
       primary: bar != null,
+      backgroundColor: theme.colorScheme.surfaceContainer,
       titleSpacing: 16,
       notificationPredicate: (n) => n.metrics.axis == Axis.vertical,
       title: Column(

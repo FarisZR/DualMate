@@ -11,10 +11,8 @@ import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:dualmate/common/logging/performance_telemetry.dart';
 import 'package:dualmate/common/ui/motion.dart';
-import 'package:dualmate/common/ui/widgets/content_width.dart';
 import 'package:dualmate/common/ui/widgets/expressive_refresh.dart';
 import 'package:dualmate/common/ui/widgets/refresh_failed_banner.dart';
-import 'package:dualmate/common/ui/widgets/scrolled_under_surface.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/common/util/widget_navigation_payload.dart';
 import 'package:dualmate/ui/navigation/main_bar_scope.dart';
@@ -235,7 +233,7 @@ class _CanteenDayStripState extends State<_CanteenDayStrip> {
                       decoration: BoxDecoration(
                         color: isSelected
                             ? colors.primaryContainer
-                            : colors.surfaceContainerHighest,
+                            : colors.surfaceContainer,
                         borderRadius: radius,
                         border: isToday && !isSelected
                             ? Border.all(
@@ -441,21 +439,12 @@ class _CanteenPageState extends State<CanteenPage> {
             monthFormat: monthFormat,
             selectedDate: _selectedDateNotifier,
           ),
-          ScrolledUnderSurface(
-            child: ContentWidth(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _CanteenDayStrip(
-                    selectedDate: _selectedDateNotifier,
-                    daysOf: _pageDays,
-                    onSelect: _goToVisibleDay,
-                  ),
-                  const _CanteenFilterBar(),
-                ],
-              ),
-            ),
+          _CanteenDayStrip(
+            selectedDate: _selectedDateNotifier,
+            daysOf: _pageDays,
+            onSelect: _goToVisibleDay,
           ),
+          const _CanteenFilterBar(),
           Expanded(
             child: PropertyChangeConsumer<CanteenViewModel, String>(
               properties: const [
@@ -528,13 +517,7 @@ class _CanteenPageState extends State<CanteenPage> {
         },
         itemBuilder: (context, index) {
           final date = pageDates[index];
-          return ValueListenableBuilder<int>(
-            key: canteenDayViewKey(date),
-            valueListenable: pageNotifier,
-            builder: (context, page, child) =>
-                HeaderScrollSync(selected: page == index, child: child!),
-            child: _CanteenDayView(date: date),
-          );
+          return _CanteenDayView(key: canteenDayViewKey(date), date: date);
         },
       ),
     );
@@ -624,8 +607,8 @@ class _CanteenPageState extends State<CanteenPage> {
       return;
     }
     // A page that no longer exists cannot be one the student swiped to.
-    final committedPageExists = pageNotifier.value < visibleDays.length;
-    if (committedPageExists && _pageSyncCoordinator.shouldDeferSync()) {
+    if (pageNotifier.value < visibleDays.length &&
+        _pageSyncCoordinator.shouldDeferSync()) {
       _pageSyncCoordinator.markPending();
       return;
     }
@@ -703,7 +686,7 @@ class _CanteenPageState extends State<CanteenPage> {
 
 class _CanteenDayView extends StatelessWidget {
   final DateTime date;
-  const _CanteenDayView({required this.date});
+  const _CanteenDayView({super.key, required this.date});
 
   @override
   Widget build(BuildContext context) {
@@ -746,20 +729,18 @@ class _CanteenDayContent extends StatelessWidget {
         itemBuilder: (context, index) => _buildItem(context, selection, index),
       ),
     );
-    return ContentWidth(
-      child: Column(
-        children: [
-          RefreshFailedBanner(
-            // Without meals the page itself explains the failure.
-            message: selection.meals.isNotEmpty && selection.day.error != null
-                ? L.of(context).refreshFailedShowingSaved
-                : null,
-            isRetrying: selection.isRetrying,
-            onRetry: () => _refresh(context),
-          ),
-          Expanded(child: list),
-        ],
-      ),
+    return Column(
+      children: [
+        RefreshFailedBanner(
+          // Without meals the page itself explains the failure.
+          message: selection.meals.isNotEmpty && selection.day.error != null
+              ? L.of(context).refreshFailedShowingSaved
+              : null,
+          isRetrying: selection.isRetrying,
+          onRetry: () => _refresh(context),
+        ),
+        Expanded(child: list),
+      ],
     );
   }
 

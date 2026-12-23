@@ -15,33 +15,38 @@ class ExamResultsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return DualisRefreshList(
       hasContent: (model) => model.currentSemester.modules.isNotEmpty,
-      slivers: <Widget>[
-        SliverToBoxAdapter(child: _SemesterSelector()),
-        PropertyChangeConsumer<StudyGradesViewModel, String>(
-          properties: const ['currentSemester', 'isLoadingCurrentSemester'],
-          builder:
-              (
-                BuildContext context,
-                StudyGradesViewModel? model,
-                Set<String>? properties,
-              ) {
-                if (model == null) {
-                  return const SliverToBoxAdapter(child: SizedBox.shrink());
-                }
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: <Widget>[
+          SliverToBoxAdapter(child: _SemesterSelector()),
+          PropertyChangeConsumer<StudyGradesViewModel, String>(
+            properties: const ['currentSemester', 'isLoadingCurrentSemester'],
+            builder:
+                (
+                  BuildContext context,
+                  StudyGradesViewModel? model,
+                  Set<String>? properties,
+                ) {
+                  if (model == null) {
+                    return const SliverToBoxAdapter(child: SizedBox.shrink());
+                  }
 
-                final showLoading =
-                    model.isLoadingCurrentSemester &&
-                    model.currentSemester.modules.isEmpty;
-                return DualisSliverContentTransition(
-                  showLoading: showLoading,
-                  contentKey: model.currentSemesterName,
-                  loadingKey: const ValueKey<String>('dualis_semester_loading'),
-                  contentBuilder: (context) =>
-                      _ExamResultsSliver(semester: model.currentSemester),
-                );
-              },
-        ),
-      ],
+                  final showLoading =
+                      model.isLoadingCurrentSemester &&
+                      model.currentSemester.modules.isEmpty;
+                  return DualisSliverContentTransition(
+                    showLoading: showLoading,
+                    contentKey: model.currentSemesterName,
+                    loadingKey: const ValueKey<String>(
+                      'dualis_semester_loading',
+                    ),
+                    contentBuilder: (context) =>
+                        _ExamResultsSliver(semester: model.currentSemester),
+                  );
+                },
+          ),
+        ],
+      ),
     );
   }
 }
@@ -49,7 +54,6 @@ class ExamResultsPage extends StatelessWidget {
 class _SemesterSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: PropertyChangeConsumer<StudyGradesViewModel, String>(
@@ -67,18 +71,7 @@ class _SemesterSelector extends StatelessWidget {
                   child: Text(name),
                 ),
             ],
-            builder: (context, controller, _) => FilledButton(
-              // A menu, so it must not look like the selected view above it.
-              style: FilledButton.styleFrom(
-                backgroundColor: colors.surfaceContainer,
-                foregroundColor: colors.onSurface,
-                iconColor: colors.onSurfaceVariant,
-                minimumSize: const Size.fromHeight(56),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-              ),
+            builder: (context, controller, _) => FilledButton.tonal(
               onPressed: model.allSemesterNames.isEmpty
                   ? null
                   : () => controller.isOpen
