@@ -23,8 +23,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-import '../../../support/class_title_finder.dart';
-
 void main() {
   testWidgets('hiding a class and undo update the cached week while offline', (
     tester,
@@ -82,7 +80,7 @@ void main() {
     await tester.pumpAndSettle();
 
     remote.offline = true;
-    await tester.tap(findClassTitle('Algorithms'));
+    await tester.tap(find.text('Algorithms'));
     await tester.pumpAndSettle();
     expect(find.byType(ScheduleEntryDetailBottomSheet), findsOneWidget);
 
@@ -90,8 +88,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ScheduleEntryDetailBottomSheet), findsNothing);
-    expect(findClassTitle('Algorithms'), findsNothing);
-    expect(findClassTitle('Databases'), findsOneWidget);
+    expect(find.text('Algorithms'), findsNothing);
+    expect(find.text('Databases'), findsOneWidget);
     expect(timetables.sources.single.includes('Algorithms'), isFalse);
     expect(find.text('Algorithms hidden'), findsOneWidget);
 
@@ -99,7 +97,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(timetables.sources.single.includes('Algorithms'), isTrue);
-    expect(findClassTitle('Algorithms'), findsOneWidget);
+    expect(find.text('Algorithms'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

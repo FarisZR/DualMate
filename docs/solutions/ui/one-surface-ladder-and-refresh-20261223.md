@@ -64,9 +64,9 @@ ask first, because the student has to type the password again.
 
 ## Class names in narrow columns
 
-`hyphenateTitle` breaks a word only if it is wider than its column, and only
-where a syllable plausibly starts. Flutter has no hyphenation of its own and
-breaks after any letter. The original name stays the semantics label.
+Class names wrap at any letter and the card padding stays minimal. Hyphenating
+at syllables was tried and dropped: it leaves part of each line empty, so a name
+needs more lines and takes longer to read.
 
 # Pitfalls
 

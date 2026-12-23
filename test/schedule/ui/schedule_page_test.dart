@@ -32,8 +32,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:provider/provider.dart';
 
-import '../../support/class_title_finder.dart';
-
 void main() {
   if (const bool.fromEnvironment('CAPTURE_TIMETABLE_EMPTY_STATE')) {
     setUpAll(() async {
@@ -116,7 +114,7 @@ void main() {
 
           expect(find.byType(ScheduleEmptyState), findsOneWidget);
           expect(find.byType(WeeklySchedulePage), findsNothing);
-          expect(findClassTitle('REMOVED_TIMETABLE'), findsNothing);
+          expect(find.text('REMOVED_TIMETABLE'), findsNothing);
           await tester.pumpAndSettle();
           if (const bool.fromEnvironment('CAPTURE_TIMETABLE_EMPTY_STATE')) {
             await _capture(
@@ -271,7 +269,7 @@ void main() {
       await tester.pump();
 
       expect(find.byType(WeeklySchedulePage), findsOneWidget);
-      expect(findClassTitle('PRELOADED_CLASS'), findsOneWidget);
+      expect(find.text('PRELOADED_CLASS'), findsOneWidget);
 
       await _disposeHarness(tester, scheduleViewModel);
     },
