@@ -16,6 +16,7 @@ export function Campuses({ german }: { german: boolean }) {
   return (
     <section className="faq-section shell" id="campus">
       <header className="faq-heading">
+        <p className="section-kicker">{german ? "Standorte" : "Campuses"}</p>
         <h2>{german ? "Unterstützte Standorte" : "Supported campuses"}</h2>
         <p>{german
           ? "Wähle deine Mensa unabhängig vom Stundenplan. In Karlsruhe kannst du deinen Kurs über Rapla 2.1 einrichten. An anderen Standorten hängt der Import davon ab, welche Kalenderquelle dein Kurs anbietet."

@@ -11,18 +11,23 @@ const copy = {
     navWidgets: "Widgets",
     navFaq: "FAQ",
     getApp: "Get DualMate",
+    heroBadge: "Free · Ad-free · Android",
     heroTitleStart: "Your DHBW",
     heroTitleEnd: "companion.",
     heroText: "Check your next class, today’s menu and your Dualis grades in one free, ad-free Android app for DHBW students.",
+    raplaKicker: "Timetable",
     raplaTitle: "One timetable for all your courses.",
     raplaText: "Combine timetables from different groups. Add the lab you attend with another group, hide modules you’ve finished and rename classes so you recognise them at a glance.",
     raplaPoints: ["Rapla 2.1, Dualis and iCal", "Notifications for changes and tomorrow’s classes", "Day and week views with offline access"],
     featuresTitle: "Between lectures.",
     featuresText: "Check lunch on the way out of class, look up an exam result or see what’s coming up next. On tablets and unfolded phones, switch sections using the side navigation.",
+    canteenBadge: "Canteen",
     canteenTitle: "Canteen menus and meal filters.",
     canteenText: "See daily menus for supported DHBW locations with meal names, prices, categories, notes and allergens where available. Vegetarian, vegan and no-pork filters help you find the right meal faster.",
+    dualisBadge: "Dualis",
     dualisTitle: "Keep up with your grades.",
     dualisText: "See modules, exams, credits, grades and pass status without opening Dualis in the browser every time.",
+    datesBadge: "Dates & reminders",
     datesTitle: "Stay on top of important dates.",
     datesText: "Find exams and holidays in Dates. Open a class in your timetable to set a reminder for one session or the whole series.",
     widgetsKicker: "Android widgets",
@@ -59,18 +64,23 @@ const copy = {
     navWidgets: "Widgets",
     navFaq: "FAQ",
     getApp: "DualMate laden",
+    heroBadge: "Kostenlos · Werbefrei · Android",
     heroTitleStart: "Dein DHBW",
     heroTitleEnd: "Begleiter.",
     heroText: "Wann beginnt die nächste Vorlesung? Was gibt’s in der Mensa? Sind die Noten da? DualMate zeigt dir alles in einer kostenlosen, werbefreien DHBW-App für Android.",
+    raplaKicker: "Stundenplan",
     raplaTitle: "Deine Kurse. Dein Stundenplan.",
     raplaText: "Kombiniere Stundenpläne aus mehreren Kursen. Nimm das Labor aus dem Parallelkurs dazu, blende abgeschlossene Module aus und gib Vorlesungen eigene Namen.",
     raplaPoints: ["Rapla 2.1, Dualis und iCal", "Benachrichtigungen bei Änderungen und für den nächsten Tag", "Tages- und Wochenansicht mit Offline-Zugriff"],
     featuresTitle: "Zwischen zwei Vorlesungen.",
     featuresText: "Schau nach der Vorlesung auf den Mensaplan, prüfe deine Noten oder wirf einen Blick auf die nächsten Termine. Auf Tablets und aufgeklappten Foldables wechselst du über die seitliche Navigation den Bereich.",
+    canteenBadge: "Mensa",
     canteenTitle: "Mensa und Essensfilter.",
     canteenText: "Check die täglichen Speisepläne unterstützter DHBW-Standorte, inklusive Namen, Preisen, Kategorien, Hinweisen und Allergenen, sofern verfügbar. Finde vegetarische, vegane und schweinefleischfreie Gerichte schneller.",
+    dualisBadge: "Dualis",
     dualisTitle: "Dualis direkt in der App.",
     dualisText: "Sieh Module, Prüfungen, Credits, Noten und Bestehensstatus direkt in der App, ohne Dualis jedes Mal im Browser öffnen zu müssen.",
+    datesBadge: "Termine & Erinnerungen",
     datesTitle: "Wichtige Termine im Blick.",
     datesText: "Unter Termine findest du Klausuren und Feiertage. Öffne eine Vorlesung im Stundenplan und stell eine Erinnerung für einen einzelnen Termin oder die ganze Reihe ein.",
     widgetsKicker: "Android-Widgets",
@@ -194,25 +204,30 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
   return (
     <main lang={locale}>
       {autoDetectLanguage ? <LanguageRedirect /> : null}
-      <nav className="nav shell" aria-label={isGerman ? "Hauptnavigation" : "Main navigation"}>
-        <Link className="brand" href={isGerman ? "/#top" : "/en#top"} aria-label="DualMate">
-          <img src="/app/icon.png" alt="" />
-          <strong>DualMate</strong>
-        </Link>
-        <div className="nav-links">
-          <a href="#rapla">Rapla 2.1</a>
-          <a href="#features">{text.navFeatures}</a>
-          <a href="#widgets">{text.navWidgets}</a>
-          <a href="#campus">{isGerman ? "Standorte" : "Campuses"}</a>
-          <a href="#faq">{text.navFaq}</a>
-        </div>
-        <LanguageSwitch locale={locale} />
-        <a className="nav-cta" href={`${PLAY_STORE_URL}&referrer=utm_source%3Dwebsite`}>{text.getApp}<ArrowIcon /></a>
-      </nav>
+      <header className="nav-bar">
+        <nav className="nav shell" aria-label={isGerman ? "Hauptnavigation" : "Main navigation"}>
+          <Link className="brand" href={isGerman ? "/#top" : "/en#top"} aria-label="DualMate">
+            <img src="/app/icon.png" alt="" />
+            <strong>DualMate</strong>
+          </Link>
+          <div className="nav-links">
+            <a href="#rapla">Rapla 2.1</a>
+            <a href="#features">{text.navFeatures}</a>
+            <a href="#widgets">{text.navWidgets}</a>
+            <a href="#campus">{isGerman ? "Standorte" : "Campuses"}</a>
+            <a href="#faq">{text.navFaq}</a>
+          </div>
+          <LanguageSwitch locale={locale} />
+          <a className="nav-cta" href={`${PLAY_STORE_URL}&referrer=utm_source%3Dwebsite`}>{text.getApp}<ArrowIcon /></a>
+        </nav>
+      </header>
 
       <section className="hero shell" id="top">
         <div className="hero-copy">
-          <img className="hero-icon" src="/app/icon.png" alt="DualMate" />
+          <div className="hero-header">
+            <img className="hero-icon" src="/app/icon.png" alt="DualMate" />
+            <span className="hero-badge">{text.heroBadge}</span>
+          </div>
           <h1>{text.heroTitleStart} <span>{text.heroTitleEnd}</span></h1>
           <p>{text.heroText}</p>
           <a className="play-store-button" href={`${PLAY_STORE_URL}&referrer=utm_source%3Dwebsite`} aria-label={text.getApp}>
@@ -232,6 +247,7 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
             <img loading="lazy" decoding="async" src={screen("customize")} width="540" height="1200" alt={isGerman ? "Module für den Stundenplan auswählen" : "Selecting modules for the timetable"} />
           </figure>
           <div className="rapla-copy">
+            <p className="section-kicker">{text.raplaKicker}</p>
             <h2>{text.raplaTitle}</h2>
             <p>{text.raplaText}</p>
             <ul>{text.raplaPoints.map((point) => <li key={point}>{point}</li>)}</ul>
@@ -246,14 +262,22 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
         </header>
 
         <article className="feature-row">
-          <div className="feature-copy"><h3>{text.canteenTitle}</h3><p>{text.canteenText}</p></div>
+          <div className="feature-copy">
+            <span className="feature-pill feature-pill-canteen">{text.canteenBadge}</span>
+            <h3>{text.canteenTitle}</h3>
+            <p>{text.canteenText}</p>
+          </div>
           <div className="feature-visual canteen-visual">
             <figure className="app-screen"><img loading="lazy" decoding="async" src={screen("canteen")} width="540" height="1200" alt={isGerman ? "DualMate-Mensaplan" : "DualMate canteen screen"} /></figure>
           </div>
         </article>
 
         <article className="feature-row reverse">
-          <div className="feature-copy"><h3>{text.dualisTitle}</h3><p>{text.dualisText}</p></div>
+          <div className="feature-copy">
+            <span className="feature-pill feature-pill-dualis">{text.dualisBadge}</span>
+            <h3>{text.dualisTitle}</h3>
+            <p>{text.dualisText}</p>
+          </div>
           <div className="feature-visual dualis-visual">
             <figure className="app-screen screen-back"><img loading="lazy" decoding="async" src={screen("exams")} width="540" height="1200" alt={isGerman ? "Prüfungsergebnisse in DualMate" : "Exam results in DualMate"} /></figure>
             <figure className="app-screen screen-front"><img loading="lazy" decoding="async" src={screen("dualis")} width="540" height="1200" alt={isGerman ? "Dualis-Übersicht in DualMate" : "Dualis overview in DualMate"} /></figure>
@@ -261,7 +285,11 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
         </article>
 
         <article className="feature-row">
-          <div className="feature-copy"><h3>{text.datesTitle}</h3><p>{text.datesText}</p></div>
+          <div className="feature-copy">
+            <span className="feature-pill feature-pill-dates">{text.datesBadge}</span>
+            <h3>{text.datesTitle}</h3>
+            <p>{text.datesText}</p>
+          </div>
           <div className="feature-visual dates-visual">
             <figure className="app-screen screen-back"><img loading="lazy" decoding="async" src={screen("reminders")} width="540" height="1200" alt={isGerman ? "Erinnerung in DualMate" : "Class reminder in DualMate"} /></figure>
             <figure className="app-screen screen-front"><img loading="lazy" decoding="async" src={screen("dates")} width="540" height="1200" alt={isGerman ? "DHBW-Termine in DualMate" : "DHBW dates in DualMate"} /></figure>
@@ -307,6 +335,7 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
 
       <section className="faq-section shell" id="vergleich">
         <header className="faq-heading">
+          <p className="section-kicker">{isGerman ? "Vergleich" : "Comparison"}</p>
           <h2>{isGerman ? "Welche DHBW-App passt zu dir?" : "Which DHBW app fits your needs?"}</h2>
           <p>{isGerman ? "DualMate ist ein unabhängiges studentisches Projekt. Welche Dienste du nutzen kannst, hängt von deinem Standort ab." : "DualMate is an independent student project. Services vary by campus."}</p>
         </header>
@@ -321,12 +350,14 @@ export function LandingPage({ locale, autoDetectLanguage = false }: { locale: Lo
         </table>
       </section>
 
-      <section className="final-cta">
-        <div className="shell final-cta-inner">
-          <div><h2>{text.ctaTitle}</h2><p>{text.ctaText}</p></div>
-          <a className="play-store-button" href={`${PLAY_STORE_URL}&referrer=utm_source%3Dwebsite`} aria-label={text.getApp}><img src="/app/google-play.svg" alt="" /></a>
-        </div>
-      </section>
+      <div className="final-cta-wrap shell">
+        <section className="final-cta">
+          <div className="final-cta-inner">
+            <div><h2>{text.ctaTitle}</h2><p>{text.ctaText}</p></div>
+            <a className="play-store-button" href={`${PLAY_STORE_URL}&referrer=utm_source%3Dwebsite`} aria-label={text.getApp}><img src="/app/google-play.svg" alt="" /></a>
+          </div>
+        </section>
+      </div>
 
       <footer className="footer shell">
         <div className="footer-simple">
