@@ -139,9 +139,7 @@ For Dart changes, check only the files touched by the change:
 dart format --output=none --set-exit-if-changed path/to/touched_file.dart
 ```
 
-See the [Android CLI validation](docs/solutions/developer-experience/android-cli-flutter-validation-20260819.md)
-and [Dart formatter normalization](docs/solutions/developer-experience/dart-formatter-dualis-tests-20260819.md)
-notes for the repository-specific rationale.
+See [building, releasing and measuring](docs/releasing.md) for release builds and performance checks.
 
 ## Feedback
 
