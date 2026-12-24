@@ -2,7 +2,7 @@ name: dualmate
 description: An app for the DHBW
 publish_to: none
 
-version: 2.4.0+20400
+version: 3.0.0+30000
 
 environment:
   sdk: ">=3.13.7 <4.0.0"

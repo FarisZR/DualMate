@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
-const String _ApplicationVersion = "2.4.0";
+const String _ApplicationVersion = "3.0.0";
 String get ApplicationVersion {
   if (kDebugMode) {
     final commitHash = _getGitCommitHash();
