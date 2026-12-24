@@ -1,5 +1,11 @@
 # DualMate
 
+## Friction logging
+
+- Run `npx frog list` before starting work to review known friction.
+- Log papercuts and friction in tooling, documentation, APIs, tests, and project conventions as they are encountered with `npx frog log`.
+- Also log anything else that slows you down, including problems with the machine, the environment or your own tools.
+
 DualMate is an Android companion app for DHBW students. It shows their timetable, exam dates, grades and what the canteen serves.
 
 - **Users**: students, mostly not technical. The app should be friendly, reliable and quick to use, and get out of the way.
@@ -42,8 +48,3 @@ Don't write a document per fix or commit plans. Explain the cause and the reason
 ## Releases
 
 The version is in `pubspec.yaml`, `android/app/build.gradle` and `lib/common/application_constants.dart`. Publishing a GitHub release builds the app. See `docs/releasing.md`.
-
-## Friction log
-
-- Run `npx frog list` before starting work to see known problems.
-- Log problems with this repository's tooling, docs, tests or conventions with `npx frog log`. Leave out problems with your own machine or tools.
