@@ -1,0 +1,46 @@
+# Design rules
+
+The app should feel like native Material 3 and get out of the way.
+
+## Colours
+
+- Android 14+ uses the phone's own colour roles. Android 12 and 13 build them from the system palettes. Older versions use DualMate red.
+- Event colours in the timetable are fixed, so they stay readable with any wallpaper. Titles keep a contrast of at least 4.5:1.
+- Classes are red, exams amber, special events blue and holidays gray, in Schedule, Dates and the widget. Outside of classes, red means an error.
+- Finished classes, and the elapsed part of a running one, are shaded 20% black.
+
+| Surface | Colour role |
+| --- | --- |
+| Page and app bar, also while scrolling | `surface` |
+| Cards | `surfaceContainer` |
+| Schedule page and app bar | `surfaceContainer` |
+| Schedule hour cells | `surface` |
+| Bottom sheet | `surfaceContainerLow` |
+| Card inside a sheet | `surfaceContainerHigh` |
+
+The current-time line is `onSurface`.
+
+## Navigation and layout
+
+- Phones have a bottom bar. Windows from 600dp wide have a navigation rail.
+- Android Back returns to Schedule before it leaves the app.
+- Phones are locked to portrait. Larger screens rotate freely. The lock reads the size of the real display, because `MediaQuery` can be letterboxed.
+- Read the window size from `MediaQuery` with a `BuildContext`, so the layout follows when a foldable opens or closes.
+- Each section has one app bar. Schedule and Canteen build their own and take the shared actions from `MainBarScope`.
+
+## Components
+
+- Open sheets with `showAppSheet`. Pickers apply on tap, without a confirm button.
+- Use `ExpressiveRefresh` for pull to refresh. `onRefresh` returns whether it worked and must not finish before the network did, because the haptics depend on it.
+- Keep the old content visible while refreshing and after a failure. `RefreshFailedBanner` stays until a refresh succeeds. A page without content explains the failure in place.
+- Class names in the timetable take as few lines as possible. They wrap at any letter and are never hyphenated.
+- Respect reduced motion and large text. Check both languages, German is usually longer.
+- Ask for a permission when the student turns on the feature that needs it, never at launch.
+
+## Pitfalls
+
+- `DualisSliverContentTransition` fades when its `contentKey` changes. Key it by what is shown. A result object is new after every refresh.
+- A `PageView` whose list of pages shrinks below the current page never reports the new page. Canteen has to jump.
+- An `AnimatedSwitcher` finishes while its section is hidden. Start transitions once `TickerMode` is active.
+- Pass `fillColor` to transitions from the `animations` package. Their default ignores the app's theme.
+- After closing a dialog, open the next one with the page's context. The dialog's own context is gone.

@@ -3,7 +3,7 @@
   "mcp": {
     "Sentry": {
       "type": "remote",
-      "url": "https://mcp.sentry.dev/mcp/zr-3t/flutter",
+      "url": "https://mcp.sentry.dev/mcp/fariszr/dualmate",
       "oauth": {}
     }
   }
