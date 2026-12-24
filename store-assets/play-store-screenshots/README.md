@@ -14,7 +14,7 @@ That fork adds generic support needed by this project: arbitrary movable image e
 
 From this directory:
 
-1. Run `./setup.sh`.
+1. Install Bun, then run `./setup.sh`.
 2. Enter `.editor/`.
 3. Start the editor with `bun dev --hostname 0.0.0.0 --port 3000`.
 4. Open port 3000 in a browser. Edits auto-save through the symlink to the tracked `app-store-screenshots.json` in this directory.
@@ -63,3 +63,25 @@ ratio, keeping the Save action visible without cropping the app screen.
 Do not edit generated files inside `.editor/` as the source of truth. If the editor needs a reusable feature, change `FZR-forks/app-store-screenshots`, push it, update `EDITOR_REVISION` in `setup.sh`, rebuild the disposable editor, and verify the existing JSON still renders correctly.
 
 For screenshot-design rules and project workflow, use `.agents/skills/app-store-screenshots/SKILL.md`.
+
+## Current Android redesign exports
+
+The current listing uses four finished designs per language and device group. The exporter reads the original labels and headlines from the editor project for the timetable, customization, Dualis and canteen. All four groups use the same warm background, rounded frames and Nunito type.
+
+Keep the raw captures and finished PNGs in the ignored `build/` directory. Attach only finished designs to the PR. The website serves its own optimized WebP files.
+
+| Play group | Source viewport | Output dimensions |
+| --- | --- | --- |
+| Phone | phone | 1080 × 1920 |
+| 7-inch tablet | mini | 1920 × 1080 |
+| 10-inch tablet | tablet | 2560 × 1440 |
+| Foldable | square, wide, cover, wide | 1680 × 1680, 2048 × 1536, 960 × 1536, 2048 × 1536 |
+
+Use full Android display captures with status and gesture bars for phones. The larger layouts use Flutter viewports and offline sample data. Name each input `<locale>-<viewport>-<screen>.png`, using `de` or `en` and the screen names `schedule`, `customize`, `dualis` and `canteen` in that order. For example, the German foldable timetable uses `de-square-schedule.png`.
+
+From the repository root with website dependencies installed, pass the local capture folder to the exporter. It writes the finished files to `build/play-listing/<locale>/<group>/`.
+
+```sh
+node store-assets/play-store-screenshots/export-redesign.cjs build/warm/raw
+node store-assets/play-store-screenshots/check-exports.mjs
+```
