@@ -20,8 +20,6 @@ class PreferencesProvider {
   static const String NotifyAboutScheduleChanges = "NotifyAboutScheduleChanges";
   static const String RateInStoreLaunchCountdown = "RateInStoreLaunchCountdown";
   static const String DontShowRateNowDialog = "RateNeverButtonPressed";
-  static const String ExactAlarmPromptDeferredUntil =
-      "ExactAlarmPromptDeferredUntil";
   static const String DualisStoreCredentials = "StoreDualisCredentials";
   static const String DualisUsername = "DualisUsername";
   static const String DualisPassword = "DualisPassword";
@@ -156,20 +154,6 @@ class PreferencesProvider {
 
   Future<void> setDontShowRateNowDialog(bool value) async {
     await _preferencesAccess.set<bool>(DontShowRateNowDialog, value);
-  }
-
-  Future<DateTime?> getExactAlarmPromptDeferredUntil() async {
-    final millis = await _preferencesAccess.get<int>(
-      ExactAlarmPromptDeferredUntil,
-    );
-    return millis == null ? null : DateTime.fromMillisecondsSinceEpoch(millis);
-  }
-
-  Future<void> setExactAlarmPromptDeferredUntil(DateTime until) async {
-    await _preferencesAccess.set<int>(
-      ExactAlarmPromptDeferredUntil,
-      until.millisecondsSinceEpoch,
-    );
   }
 
   Future<void> storeDualisCredentials(Credentials credentials) async {

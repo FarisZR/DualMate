@@ -25,21 +25,4 @@ class WidgetHelper {
       await reportException(exception, trace);
     }
   }
-
-  Future<bool> canScheduleExactAlarms() async {
-    if (!_isAndroid) return true;
-    try {
-      return await platform.invokeMethod<bool>('canScheduleExactAlarms') ??
-          false;
-    } on Exception catch (_) {
-      return false;
-    }
-  }
-
-  Future<void> requestExactAlarmPermission() async {
-    if (!_isAndroid) return;
-    try {
-      await platform.invokeMethod('requestExactAlarmPermission');
-    } on PlatformException catch (_) {}
-  }
 }

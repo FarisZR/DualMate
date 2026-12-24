@@ -276,6 +276,56 @@ void main() {
     semantics.dispose();
   });
 
+  for (final theme in [AppTheme.Light, AppTheme.Dark]) {
+    testWidgets('past dates step back but stay readable in $theme', (
+      tester,
+    ) async {
+      Future<Color> showCard(DateTime now) async {
+        await tester.pumpWidget(
+          _app(
+            ImportantEventAgendaRow(
+              data: _eventRow(now: now),
+              layoutSpec: DatesAgendaLayoutSpec.resolve(
+                availableWidth: 600,
+                textScaler: TextScaler.noScaling,
+              ),
+            ),
+            theme: theme,
+          ),
+        );
+        await tester.pumpAndSettle();
+        return tester
+            .widget<Material>(
+              find.byKey(const Key('dates_agenda_event_surface')),
+            )
+            .color!;
+      }
+
+      double contrast(Color a, Color b) {
+        final x = a.computeLuminance() + 0.05;
+        final y = b.computeLuminance() + 0.05;
+        return x > y ? x / y : y / x;
+      }
+
+      final upcoming = await showCard(DateTime(2026, 1, 1));
+      final past = await showCard(DateTime(2026, 8, 1));
+      final row = find.byType(ImportantEventAgendaRow);
+      final surface = Theme.of(tester.element(row)).colorScheme.surface;
+      expect(contrast(past, surface), lessThan(contrast(upcoming, surface)));
+
+      final title = tester.widget<Text>(find.text('Algorithms exam'));
+      expect(title.style?.decoration, isNot(TextDecoration.lineThrough));
+      for (final text in tester.widgetList<RichText>(
+        find.descendant(
+          of: find.byKey(const Key('dates_agenda_event_surface')),
+          matching: find.byType(RichText),
+        ),
+      )) {
+        expect(contrast(text.text.style!.color!, past), greaterThan(4.5));
+      }
+    });
+  }
+
   testWidgets('uses approved dark exam surface tokens', (tester) async {
     final row = _eventRow();
     await tester.pumpWidget(
@@ -294,7 +344,7 @@ void main() {
     final card = tester.widget<Material>(
       find.byKey(const Key('dates_agenda_event_surface')),
     );
-    expect(card.color, const Color(0xFF3A1B1D));
+    expect(card.color, const Color(0xFF3A2A0C));
     expect(card.elevation, 0);
     expect(card.type, MaterialType.card);
     expect(card.clipBehavior, Clip.none);
@@ -310,6 +360,7 @@ void main() {
 ImportantEventAgendaRowRenderData _eventRow({
   String title = 'Algorithms exam',
   String professor = 'Prof. Ada Lovelace',
+  DateTime? now,
 }) {
   final event = ImportantEvent(
     title: title,
@@ -328,7 +379,7 @@ ImportantEventAgendaRowRenderData _eventRow({
     ],
     entries: const [],
     locale: 'en',
-    now: DateTime(2026, 1, 1),
+    now: now ?? DateTime(2026, 1, 1),
   );
   return renderData.raplaItems.single.row!;
 }

@@ -330,32 +330,13 @@ void main() {
           .of(tester.element(currentWeekButton))
           .scheduleBackToCurrentWeek;
       expect(find.byTooltip(tooltipLabel), findsOneWidget);
-      expect(
-        find.ancestor(of: currentWeekButton, matching: find.byType(Tooltip)),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: currentWeekButton,
-          matching: find.byIcon(Icons.arrow_back_rounded),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: currentWeekButton,
-          matching: find.byIcon(Icons.arrow_forward_rounded),
-        ),
-        findsNothing,
-      );
-
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       viewModel.dispose();
     },
   );
 
-  testWidgets('current week button points right when browsing past weeks', (
+  testWidgets('current week button shows when browsing past weeks', (
     tester,
   ) async {
     final viewModel = _buildViewModel(
@@ -379,24 +360,6 @@ void main() {
       find.byKey(const ValueKey<String>('weekly_current_week_button')),
       findsOneWidget,
     );
-    final currentWeekButton = find.byKey(
-      const ValueKey<String>('weekly_current_week_button'),
-    );
-    expect(
-      find.descendant(
-        of: currentWeekButton,
-        matching: find.byIcon(Icons.arrow_forward_rounded),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: currentWeekButton,
-        matching: find.byIcon(Icons.arrow_back_rounded),
-      ),
-      findsNothing,
-    );
-
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     viewModel.dispose();

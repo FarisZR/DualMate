@@ -73,13 +73,13 @@ To avoid frame drops while loading a new week:
 - The selected mensa remains the single active cache source for the page, widget, and background updater.
 
 ### Header, day strip, and filters
-The top app bar shows the selected mensa location (tapping opens the same location picker as Settings, applying on confirmation) with the current month as subtitle.
+The top app bar shows the selected mensa location (tapping opens the same location picker as Settings, which applies a tap at once) with the current month as subtitle.
 
-A horizontally scrollable day strip below the app bar lists every weekday with a menu and stays synced with the `PageView` below. Tapping a day centers it in the strip. Swiping the menu updates the selected day.
+A horizontally scrollable day strip below the app bar lists every weekday with a menu and stays synced with the `PageView` below. While no day has a menu, for example during holidays, it lists the weekdays of this week and the next. Tapping a day centers it in the strip. Swiping the menu updates the selected day.
 
 Three toggleable Material 3 `FilterChip`s (`No pork`, `Vegetarian`, `Vegan`) sit below the day strip and filter meals in memory without querying the network or database. Tapping an active chip deselects it to show all meals again, and changing a filter preserves the selected day.
 
-While a week refreshes, or after a refresh fails, the current menu stays visible. When an earlier week's menu finishes loading, the strip keeps the selected day in view even if its position changes.
+While a week refreshes, or after a refresh fails, the current menu stays visible. A failed refresh adds a notice with Retry above it. Meals keep the order of the canteen's own menu. When an earlier week's menu finishes loading, the strip keeps the selected day in view even if its position changes.
 
 Day chips grow with the text size. Meal cards wrap dietary badges on the left and move the price below the meal name when space is tight. The vegetarian marker uses 🥗 so Android 8 can display it.
 

@@ -1,5 +1,4 @@
 import 'package:dualmate/common/i18n/localizations.dart';
-import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/dualis/model/credentials.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -114,7 +113,7 @@ class _LoginFormState extends State<LoginForm> {
                 ],
                 decoration: InputDecoration(
                   enabled: !_isLoading,
-                  hintText: L.of(context).loginUsername,
+                  labelText: L.of(context).loginUsername,
                   prefixIcon: const Icon(Icons.alternate_email),
                   errorText: _usernameMissing
                       ? L.of(context).loginUsernameRequired
@@ -143,7 +142,7 @@ class _LoginFormState extends State<LoginForm> {
                 ],
                 decoration: InputDecoration(
                   enabled: !_isLoading,
-                  hintText: L.of(context).loginPassword,
+                  labelText: L.of(context).loginPassword,
                   prefixIcon: const Icon(Icons.lock_outline),
                   errorText: _passwordMissing
                       ? L.of(context).loginPasswordRequired
@@ -156,10 +155,10 @@ class _LoginFormState extends State<LoginForm> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(0, 24, 0, 0),
+          padding: const EdgeInsets.only(top: 12),
           child: CheckboxListTile(
             controlAffinity: ListTileControlAffinity.trailing,
-            dense: true,
+            contentPadding: EdgeInsets.zero,
             title: Text(L.of(context).dualisStoreCredentials),
             onChanged: (bool? value) {
               if (value == null) return;
@@ -174,12 +173,18 @@ class _LoginFormState extends State<LoginForm> {
         SizedBox(
           width: double.infinity,
           height: 52,
-          child: _isLoading
-              ? const Center(child: ExpressiveLoadingIndicator())
-              : FilledButton(
-                  onPressed: _submit,
-                  child: Text(L.of(context).loginButton),
-                ),
+          child: FilledButton(
+            onPressed: _isLoading ? null : _submit,
+            child: _isLoading
+                ? SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      semanticsLabel: L.of(context).loading,
+                    ),
+                  )
+                : Text(L.of(context).loginButton),
+          ),
         ),
       ],
     );

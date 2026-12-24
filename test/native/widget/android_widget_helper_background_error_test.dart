@@ -44,55 +44,16 @@ void main() {
     await helper.requestWidgetRefresh();
   });
 
-  test('canScheduleExactAlarms returns channel result and falls back to false on error', () async {
-    final helper = WidgetHelper(isAndroid: true);
-
+  test('non-Android WidgetHelper skips channel calls', () async {
+    final methods = <String>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(WidgetHelper.platform, (call) async {
-          expect(call.method, 'canScheduleExactAlarms');
-          return true;
+          methods.add(call.method);
+          return false;
         });
-    expect(await helper.canScheduleExactAlarms(), isTrue);
 
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(WidgetHelper.platform, (call) async {
-          throw PlatformException(code: 'unavailable');
-        });
-    expect(await helper.canScheduleExactAlarms(), isFalse);
+    final helper = WidgetHelper(isAndroid: false);
+    await helper.requestWidgetRefresh();
+    expect(methods, isEmpty);
   });
-
-  test(
-    'requestExactAlarmPermission invokes channel and ignores PlatformException',
-    () async {
-      final methods = <String>[];
-      final helper = WidgetHelper(isAndroid: true);
-
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(WidgetHelper.platform, (call) async {
-            methods.add(call.method);
-            throw PlatformException(code: 'unavailable');
-          });
-
-      await helper.requestExactAlarmPermission();
-      expect(methods, ['requestExactAlarmPermission']);
-    },
-  );
-
-  test(
-    'non-Android WidgetHelper skips channel calls and allows exact alarms',
-    () async {
-      final methods = <String>[];
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(WidgetHelper.platform, (call) async {
-            methods.add(call.method);
-            return false;
-          });
-
-      final helper = WidgetHelper(isAndroid: false);
-      await helper.requestWidgetRefresh();
-      expect(await helper.canScheduleExactAlarms(), isTrue);
-      await helper.requestExactAlarmPermission();
-      expect(methods, isEmpty);
-    },
-  );
 }

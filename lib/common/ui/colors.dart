@@ -35,8 +35,9 @@ Color colorScheduleEntryUnknown(BuildContext context) =>
     ? const Color(0xffcbcbcb)
     : const Color(0xff515151);
 
+// Neutral, so that it stands out on classes of every color.
 Color colorCurrentTimeIndicator(BuildContext context) =>
-    Theme.of(context).colorScheme.primary;
+    Theme.of(context).colorScheme.onSurface;
 
 class ColorPalettes {
   ColorPalettes._();
@@ -64,6 +65,8 @@ class ColorPalettes {
       dividerColor: divider,
       dividerTheme: DividerThemeData(color: divider),
       appBarTheme: AppBarThemeData(
+        // Flat, so the controls below it always match.
+        backgroundColor: colors.surface,
         foregroundColor: colors.onSurface,
         shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,

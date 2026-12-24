@@ -1,3 +1,4 @@
+import 'package:dualmate/common/ui/widgets/app_sheet.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/date_management/model/date_entry.dart';
 import 'package:flutter/material.dart';
@@ -29,17 +30,11 @@ class DateDetailBottomSheet extends StatelessWidget {
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        padding: sheetPadding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(
-              header: true,
-              child: Text(
-                dateEntry.description,
-                style: theme.textTheme.headlineSmall,
-              ),
-            ),
+            SheetTitle(dateEntry.description),
             const SizedBox(height: 12),
             Text(
               details,

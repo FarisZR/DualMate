@@ -98,8 +98,23 @@ void main() {
       );
       expect(weeklyViewModel.isDisposed, isFalse);
 
+      // The schedule keeps loading, so the page itself never settles.
+      Future<void> settleDialog() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
       await tester.tap(find.byIcon(Icons.logout_rounded));
-      await tester.pump();
+      await settleDialog();
+      expect(dualisService.logoutCalls, 0);
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await settleDialog();
+      expect(gradesViewModel.loginState, LoginState.LoggedIn);
+
+      await tester.tap(find.byIcon(Icons.logout_rounded));
+      await settleDialog();
+      await tester.tap(find.text('Log out').last);
+      await settleDialog();
 
       expect(dualisService.logoutCalls, 1);
       expect(gradesViewModel.loginState, LoginState.LoggedOut);

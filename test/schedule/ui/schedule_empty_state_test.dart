@@ -26,7 +26,7 @@ void main() {
     expect(find.textContaining("link can't be opened"), findsOneWidget);
     expect(find.text('Check link'), findsOneWidget);
     expect(
-      find.textContaining('Add a timetable to see your classes here.'),
+      find.textContaining('Add a schedule to see your classes here.'),
       findsNothing,
     );
   });
@@ -35,7 +35,7 @@ void main() {
     await tester.pumpWidget(_app(const ScheduleEmptyState()));
 
     expect(
-      find.textContaining('Add a timetable to see your classes here.'),
+      find.textContaining('Add a schedule to see your classes here.'),
       findsOneWidget,
     );
     expect(find.text('Configure'), findsOneWidget);

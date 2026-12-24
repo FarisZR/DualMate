@@ -65,7 +65,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Configure'));
     await tester.pumpAndSettle();
     expect(find.byType(TimetableCustomizationPage), findsOneWidget);
-    expect(find.text('Choose a timetable source.'), findsOneWidget);
+    expect(find.text('Choose a schedule source.'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byType(ScheduleEmptyState), findsOneWidget);
@@ -262,7 +262,7 @@ void main() {
   });
 
   testWidgets(
-    'tall tablets keep one pinned progress line and stable rows during paging',
+    'tall tablets keep one pinned indicator and stable rows during paging',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(900, 1600));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -280,9 +280,10 @@ void main() {
       expect(model.initializeCalls, 1);
       expect(model.isLoadingNextRaplaPage, isTrue);
       final first = tester.getTopLeft(find.text('Exam A'));
-      final line = find.byType(LinearProgressIndicator);
-      expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
-      expect(tester.getTopLeft(line).dy, 0);
+      final indicator = find.byType(ExpressiveLoadingIndicator);
+      expect(indicator, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
+      final pinned = tester.getCenter(indicator);
       final start = DateTime.now().add(const Duration(days: 100));
       page.complete([
         ImportantEvent(
@@ -295,10 +296,10 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text('Exam B'), findsOneWidget);
-      expect(tester.getTopLeft(line).dy, 0);
+      expect(tester.getCenter(indicator), pinned);
       expect(tester.getTopLeft(find.text('Exam A')), first);
       await tester.pumpAndSettle();
-      expect(line, findsNothing);
+      expect(indicator, findsNothing);
       expect(tester.getTopLeft(find.text('Exam A')), first);
       await tester.pumpWidget(const SizedBox());
       model.dispose();
@@ -552,17 +553,16 @@ void main() {
       await tester.pumpWidget(_wrapWithApp(viewModel));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
-      expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
+      expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
       expect(find.text('Exam A'), findsNothing);
       loading.complete();
       await tester.pump();
       await tester.pump();
       expect(find.text('Exam A'), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
       final top = tester.getTopLeft(find.text('Exam A'));
       await tester.pumpAndSettle();
-      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
       expect(tester.getTopLeft(find.text('Exam A')), top);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -809,9 +809,7 @@ class _FakeRaplaImportantEventsProvider extends RaplaImportantEventsProvider {
     DateTime start,
     DateTime end,
     CancellationToken cancellationToken,
-  ) async {
-    return null;
-  }
+  ) async => ScheduleQueryResult(Schedule(), const []);
 }
 
 class _FakeScheduleProvider extends ScheduleProvider {

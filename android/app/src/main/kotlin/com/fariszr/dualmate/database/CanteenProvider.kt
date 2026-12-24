@@ -52,6 +52,6 @@ class CanteenProvider(context: Context) {
                 "FROM \n" +
                 "    canteen_meals\n" +
                 "WHERE date >= ? AND date < ?\n" +
-                "ORDER BY date ASC, category ASC, name ASC;\n"
+                "ORDER BY date ASC, id ASC;\n"
     }
 }

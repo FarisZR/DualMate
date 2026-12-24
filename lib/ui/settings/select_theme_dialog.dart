@@ -1,6 +1,7 @@
 import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/viewmodels/root_view_model.dart';
+import 'package:dualmate/common/ui/widgets/app_sheet.dart';
 import 'package:dualmate/common/ui/widgets/grouped_list.dart';
 import 'package:flutter/material.dart';
 
@@ -11,13 +12,7 @@ String themeLabel(L l, AppTheme theme) => switch (theme) {
 };
 
 Future<void> showThemePicker(BuildContext context, RootViewModel model) async {
-  await showModalBottomSheet<void>(
-    context: context,
-    useSafeArea: true,
-    isScrollControlled: true,
-    enableDrag: false,
-    builder: (_) => _ThemePicker(model: model),
-  );
+  await showAppSheet<void>(context, builder: (_) => _ThemePicker(model: model));
 }
 
 class _ThemePicker extends StatefulWidget {
@@ -61,16 +56,14 @@ class _ThemePickerState extends State<_ThemePicker> {
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: sheetPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                l.selectThemeDialogTitle,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
+              SheetTitle(l.selectThemeDialogTitle),
               const SizedBox(height: 20),
               GroupedList(
+                color: sheetCardColor(context),
                 children: [
                   for (final (theme, icon) in const [
                     (AppTheme.System, Icons.brightness_auto_outlined),

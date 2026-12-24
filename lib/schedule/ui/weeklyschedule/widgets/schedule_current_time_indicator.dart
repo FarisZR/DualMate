@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+/// Thin line with a dot on the left edge of today, like in Google Calendar.
 class ScheduleCurrentTimeIndicator extends StatelessWidget {
   static const Key lineKey = ValueKey('schedule-current-time-line');
   static const Key markerKey = ValueKey('schedule-current-time-marker');
@@ -18,7 +21,7 @@ class ScheduleCurrentTimeIndicator extends StatelessWidget {
     required this.yOffset,
     required this.color,
     this.strokeWidth = 2,
-    this.markerDiameter = 8,
+    this.markerDiameter = 10,
   });
 
   @override
@@ -47,7 +50,8 @@ class ScheduleCurrentTimeIndicator extends StatelessWidget {
                 ),
               ),
               Positioned(
-                left: left,
+                // The week pager would cut off half of the dot on a Monday.
+                left: math.max(0, left - markerDiameter / 2),
                 top: markerTop,
                 width: markerDiameter,
                 height: markerDiameter,

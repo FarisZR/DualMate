@@ -4,19 +4,17 @@ import 'package:dualmate/dualis/model/exam.dart';
 import 'package:dualmate/dualis/model/exam_grade.dart';
 import 'package:dualmate/dualis/model/semester.dart';
 import 'package:dualmate/dualis/ui/viewmodels/study_grades_view_model.dart';
+import 'package:dualmate/dualis/ui/widgets/dualis_refresh_list.dart';
 import 'package:dualmate/dualis/ui/widgets/dualis_sliver_content_transition.dart';
 import 'package:dualmate/dualis/ui/widgets/result_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:property_change_notifier/property_change_notifier.dart';
-import 'package:provider/provider.dart';
 
 class ExamResultsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final viewModel = Provider.of<StudyGradesViewModel>(context, listen: false);
-
-    return RefreshIndicator(
-      onRefresh: () => viewModel.refreshData(force: true),
+    return DualisRefreshList(
+      hasContent: (model) => model.currentSemester.modules.isNotEmpty,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: <Widget>[
@@ -38,7 +36,7 @@ class ExamResultsPage extends StatelessWidget {
                       model.currentSemester.modules.isEmpty;
                   return DualisSliverContentTransition(
                     showLoading: showLoading,
-                    contentKey: model.currentSemester,
+                    contentKey: model.currentSemesterName,
                     loadingKey: const ValueKey<String>(
                       'dualis_semester_loading',
                     ),
@@ -69,7 +67,7 @@ class _SemesterSelector extends StatelessWidget {
                   leadingIcon: name == model.currentSemesterName
                       ? const Icon(Icons.check_rounded)
                       : null,
-                  onPressed: () => model.loadSemester(name),
+                  onPressed: () => model.selectSemester(name),
                   child: Text(name),
                 ),
             ],

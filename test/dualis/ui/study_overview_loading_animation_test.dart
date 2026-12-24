@@ -218,6 +218,46 @@ void main() {
     expect(find.byType(DataTable), findsNothing);
   });
 
+  testWidgets('refreshing a semester keeps its grades on screen', (
+    tester,
+  ) async {
+    final dualisService = _BlockingDualisService();
+    final preferences = PreferencesProvider(
+      InMemoryPreferencesAccess(),
+      InMemorySecureStorageAccess(),
+    );
+    final viewModel = StudyGradesViewModel(
+      preferences,
+      dualisService,
+      ScheduleSourceProvider(preferences, true, TestTimetables()),
+    );
+    addTearDown(viewModel.dispose);
+    await tester.pumpWidget(_wrapWithExamResultsApp(viewModel));
+
+    Semester semester(String module) => Semester('WS2026', [
+      Module(const <Exam>[], 'M2', module, '5', '2.0', ExamState.Passed),
+    ]);
+    unawaited(viewModel.loadSemester('WS2026'));
+    await tester.pump();
+    dualisService.completeSemester('WS2026', semester('Databases'));
+    await tester.pumpAndSettle();
+    expect(find.text('Databases'), findsOneWidget);
+
+    dualisService.forgetSemester('WS2026');
+    unawaited(viewModel.loadSemester('WS2026', force: true));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(viewModel.isLoadingCurrentSemester, isTrue);
+    expect(find.text('Databases'), findsOneWidget);
+    expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
+
+    dualisService.completeSemester('WS2026', semester('Databases II'));
+    await tester.pumpAndSettle();
+    expect(find.text('Databases II'), findsOneWidget);
+    expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
+  });
+
   testWidgets('exam rows do not overflow with long wrapped labels', (
     tester,
   ) async {
@@ -387,6 +427,8 @@ class _BlockingDualisService extends DualisService {
 
   Completer<StudyGrades> get _nextStudyGradesRequest =>
       _studyGradesRequests.firstWhere((request) => !request.isCompleted);
+
+  void forgetSemester(String name) => _semesterCompleters.remove(name);
 
   void completeSemester(String name, Semester semester) {
     final completer = _semesterCompleters.putIfAbsent(

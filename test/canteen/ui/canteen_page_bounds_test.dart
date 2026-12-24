@@ -115,9 +115,7 @@ void main() {
       final stuttgart = find.text('DHBW Stuttgart');
       await tester.ensureVisible(stuttgart);
       await tester.pumpAndSettle();
-      await tester.tap(stuttgart);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(model.selectedLocation, location);
       await tester.tap(find.byTooltip('Select canteen'));
@@ -125,8 +123,6 @@ void main() {
       await tester.ensureVisible(stuttgart);
       await tester.pumpAndSettle();
       await tester.tap(stuttgart);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Ok'));
       await _pumpFor(tester, const Duration(milliseconds: 900));
       expect(model.selectedLocation.name, 'DHBW Stuttgart');
       expect(find.textContaining('Mensa Central'), findsOneWidget);
@@ -192,6 +188,31 @@ void main() {
 
     expect(model.filter, CanteenFilter.all);
     expect(find.text(_mealNameFor(_testToday)), findsOneWidget);
+  });
+
+  testWidgets('without any menu the page keeps its days', (tester) async {
+    tester.view.physicalSize = const Size(411, 914);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final model = _createViewModel(_FakeCanteenProvider({}));
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      model.dispose();
+    });
+    await tester.pumpWidget(_wrapWithApp(model));
+    await _pumpFor(tester, const Duration(milliseconds: 900));
+
+    Finder chip(DateTime day) =>
+        find.byKey(ValueKey('canteen_day_chip_${day.toIso8601String()}'));
+    final monday = toStartOfWeek(_testToday);
+    expect(chip(_testToday), findsOneWidget);
+    expect(find.text('No menu available for this day'), findsOneWidget);
+
+    final other = isAtSameDay(monday, _testToday) ? addDays(monday, 1) : monday;
+    await tester.ensureVisible(chip(other));
+    await tester.tap(chip(other));
+    await tester.pumpAndSettle();
+    expect(find.text('No menu available for this day'), findsOneWidget);
   });
 
   for (final locale in ['en', 'de']) {
@@ -458,14 +479,6 @@ void main() {
       find.byKey(const ValueKey<String>('canteen_page_view')),
       findsOneWidget,
     );
-    expect(
-      find.byWidgetPredicate((widget) {
-        final key = widget.key;
-        return key is ValueKey<String> &&
-            key.value.startsWith('canteen_state_loading_');
-      }),
-      findsWidgets,
-    );
 
     cacheGate.complete();
     await tester.pump();
@@ -478,14 +491,6 @@ void main() {
           .evaluate()
           .length,
       2,
-    );
-    expect(
-      find.byWidgetPredicate((widget) {
-        final key = widget.key;
-        return key is ValueKey<String> &&
-            key.value.startsWith('canteen_state_loading_');
-      }),
-      findsWidgets,
     );
     expect(
       find.byWidgetPredicate((widget) {

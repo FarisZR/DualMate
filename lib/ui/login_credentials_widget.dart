@@ -51,7 +51,7 @@ class _LoginCredentialsWidgetState extends State<LoginCredentialsWidget> {
           TextField(
             controller: _usernameEditingController,
             decoration: InputDecoration(
-              hintText: L.of(context).loginUsername,
+              labelText: L.of(context).loginUsername,
               prefixIcon: const Icon(Icons.alternate_email),
             ),
             autofillHints: const [
@@ -69,7 +69,7 @@ class _LoginCredentialsWidgetState extends State<LoginCredentialsWidget> {
             controller: _passwordEditingController,
             obscureText: true,
             decoration: InputDecoration(
-              hintText: L.of(context).loginPassword,
+              labelText: L.of(context).loginPassword,
               prefixIcon: const Icon(Icons.lock_outline),
             ),
             autofillHints: const [

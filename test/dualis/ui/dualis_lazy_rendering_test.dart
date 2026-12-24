@@ -58,6 +58,43 @@ void main() {
     },
   );
 
+  testWidgets('results do not blink when a refresh finishes', (tester) async {
+    Module module() => Module(
+      [Exam('Klausur', ExamGrade.graded('1,7'), 'SoSe 2026')],
+      'M1',
+      'Datenbanken',
+      '5',
+      '1,7',
+      ExamState.Passed,
+    );
+    double opacity() => tester
+        .widget<SliverFadeTransition>(find.byType(SliverFadeTransition))
+        .opacity
+        .value;
+    final service = _ImmediateDualisService(
+      modules: [module()],
+      semester: Semester('SoSe 2026', [module()]),
+    );
+    final viewModel = _buildViewModel(service);
+    addTearDown(viewModel.dispose);
+    await viewModel.loadAllModules();
+    await viewModel.loadSemester('SoSe 2026');
+
+    await tester.pumpWidget(_wrapOverview(viewModel));
+    await tester.pumpAndSettle();
+    service.modules = [module()];
+    await viewModel.loadAllModules();
+    await tester.pump();
+    expect(opacity(), 1);
+
+    await tester.pumpWidget(_wrapExamResults(viewModel));
+    await tester.pumpAndSettle();
+    service.semester = Semester('SoSe 2026', [module()]);
+    await viewModel.loadSemester('SoSe 2026', force: true);
+    await tester.pump();
+    expect(opacity(), 1);
+  });
+
   testWidgets('overview module rows are built lazily', (tester) async {
     final viewModel = _buildViewModel(
       _ImmediateDualisService(
@@ -288,8 +325,8 @@ Widget _wrapPage(StudyGradesViewModel viewModel, Widget page) {
 }
 
 class _ImmediateDualisService extends DualisService {
-  final List<Module> modules;
-  final Semester? semester;
+  List<Module> modules;
+  Semester? semester;
   List<String> semesterNames = [];
 
   _ImmediateDualisService({this.modules = const [], this.semester});

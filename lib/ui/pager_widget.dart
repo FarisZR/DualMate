@@ -120,10 +120,10 @@ class _PagerWidgetState extends State<PagerWidget>
           minimumSize: const Size(0, kMinInteractiveDimension),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           backgroundColor: selected
-              ? colors.secondaryContainer
+              ? colors.primaryContainer
               : colors.surfaceContainerHigh,
           foregroundColor: selected
-              ? colors.onSecondaryContainer
+              ? colors.onPrimaryContainer
               : colors.onSurfaceVariant,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.horizontal(
@@ -140,7 +140,10 @@ class _PagerWidgetState extends State<PagerWidget>
           _controller.animateTo(index);
         },
         icon: icon == null ? null : Icon(icon, size: 18),
-        label: Text(page.text, textAlign: TextAlign.center),
+        label: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(page.text, maxLines: 1, softWrap: false),
+        ),
       ),
     );
   }

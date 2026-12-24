@@ -12,6 +12,15 @@ class DatesAgendaCategoryColors {
     required this.foreground,
     required this.accent,
   });
+
+  /// Past dates step back behind the ones still to come. Only the card fades,
+  /// because faded text would be too faint to read.
+  DatesAgendaCategoryColors past(ColorScheme colors) =>
+      DatesAgendaCategoryColors(
+        container: Color.lerp(colors.surface, container, 0.5)!,
+        foreground: colors.onSurfaceVariant,
+        accent: colors.onSurfaceVariant,
+      );
 }
 
 @immutable
@@ -34,10 +43,11 @@ class DatesAgendaTheme extends ThemeExtension<DatesAgendaTheme> {
     required this.divider,
   });
 
+  // Exams are amber, like in the weekly schedule.
   static const light = DatesAgendaTheme(
-    examContainer: Color(0xFFFBE9E9),
-    examForeground: Color(0xFF3B0A0A),
-    examAccent: Color(0xFFB3261E),
+    examContainer: Color(0xFFFFEFD1),
+    examForeground: Color(0xFF3D2800),
+    examAccent: Color(0xFF7A5300),
     specialEventContainer: Color(0xFFE9F2FF),
     specialEventForeground: Color(0xFF0B1F3A),
     specialEventAccent: Color(0xFF2E5FA8),
@@ -45,9 +55,9 @@ class DatesAgendaTheme extends ThemeExtension<DatesAgendaTheme> {
   );
 
   static const dark = DatesAgendaTheme(
-    examContainer: Color(0xFF3A1B1D),
-    examForeground: Color(0xFFFFDAD6),
-    examAccent: Color(0xFFFFB4AB),
+    examContainer: Color(0xFF3A2A0C),
+    examForeground: Color(0xFFFFE0A8),
+    examAccent: Color(0xFFF5BF57),
     specialEventContainer: Color(0xFF172A45),
     specialEventForeground: Color(0xFFD7E3FF),
     specialEventAccent: Color(0xFFA9C7FF),

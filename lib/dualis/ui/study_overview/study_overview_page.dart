@@ -3,21 +3,20 @@ import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/dualis/model/module.dart';
 import 'package:dualmate/dualis/model/study_grades.dart';
 import 'package:dualmate/dualis/ui/viewmodels/study_grades_view_model.dart';
+import 'package:dualmate/dualis/ui/widgets/dualis_refresh_list.dart';
 import 'package:dualmate/dualis/ui/widgets/dualis_sliver_content_transition.dart';
 import 'package:dualmate/dualis/ui/widgets/result_tile.dart';
 import 'package:dualmate/common/ui/motion.dart';
+import 'package:dualmate/common/ui/text_styles.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:property_change_notifier/property_change_notifier.dart';
-import 'package:provider/provider.dart';
 
 class StudyOverviewPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final viewModel = Provider.of<StudyGradesViewModel>(context, listen: false);
-
-    return RefreshIndicator(
-      onRefresh: () => viewModel.refreshData(force: true),
+    return DualisRefreshList(
+      hasContent: (model) => model.hasStudyGrades,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: <Widget>[
@@ -27,7 +26,7 @@ class StudyOverviewPage extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
               child: Text(
                 L.of(context).dualisOverviewModuleGrades,
-                style: Theme.of(context).textTheme.titleLarge,
+                style: sectionTitleStyle(context),
               ),
             ),
           ),
@@ -56,7 +55,7 @@ class StudyOverviewPage extends StatelessWidget {
                       model.isLoadingAllModules && model.allModules.isEmpty;
                   return DualisSliverContentTransition(
                     showLoading: showLoading,
-                    contentKey: model.allModules,
+                    contentKey: 'modules',
                     loadingKey: const ValueKey<String>(
                       'dualis_modules_loading',
                     ),
@@ -91,6 +90,10 @@ class StudyOverviewPage extends StatelessWidget {
                 duration: contentTransitionDuration(context),
                 switchInCurve: Curves.easeOut,
                 switchOutCurve: Curves.easeIn,
+                // The default builder keys by child. A refresh that fails at
+                // once would then put the same key in the stack twice.
+                transitionBuilder: (child, animation) =>
+                    FadeTransition(opacity: animation, child: child),
                 child: model.isLoadingStudyGrades && !model.hasStudyGrades
                     ? const Padding(
                         padding: EdgeInsets.symmetric(vertical: 48),
@@ -102,6 +105,8 @@ class StudyOverviewPage extends StatelessWidget {
                           ),
                         ),
                       )
+                    : !model.hasStudyGrades
+                    ? const SizedBox.shrink()
                     : _OverviewSummary(
                         key: const ValueKey<String>('dualis_overview_summary'),
                         grades: model.studyGrades,
@@ -139,8 +144,8 @@ class _OverviewSummary extends StatelessWidget {
         ? _GpaMetric(
             label: l.dualisOverviewGpaMainModules,
             value: mainGpaText,
-            background: colors.tertiaryContainer,
-            foreground: colors.onTertiaryContainer,
+            background: colors.secondaryContainer,
+            foreground: colors.onSecondaryContainer,
           )
         : null;
     return Column(

@@ -1,14 +1,13 @@
-import 'package:dualmate/common/data/preferences/app_theme_enum.dart';
-import 'package:dualmate/common/ui/colors.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../weekly_schedule_fixture.dart';
 
 void main() {
-  for (final clearBy in ['navigation', 'recovery', 'timeout']) {
-    testWidgets('the schedule snackbar dismisses on $clearBy', (tester) async {
+  for (final clearBy in ['navigation', 'recovery']) {
+    testWidgets('the incomplete-week banner clears on $clearBy', (
+      tester,
+    ) async {
       final provider =
           TestScheduleProvider([classEntry(DateTime(2026, 12, 1), 'Math')])
             ..remoteDelay = Duration.zero
@@ -18,7 +17,7 @@ void main() {
       await tester.pumpWidget(weeklyTestApp(model));
       await tester.runAsync(model.refreshVisibleWeek);
       await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
 
       switch (clearBy) {
         case 'navigation':
@@ -28,11 +27,9 @@ void main() {
         case 'recovery':
           provider.incomplete = false;
           await tester.runAsync(model.refreshVisibleWeek);
-        case 'timeout':
-          await tester.pump(const Duration(seconds: 16));
       }
       await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsNothing);
+      expect(find.text('Retry'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       model.dispose();
     });
@@ -55,7 +52,7 @@ void main() {
       await tester.runAsync(model.refreshVisibleWeek);
       await tester.pumpAndSettle();
 
-      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
       expect(
         find.text('View in browser'),
         offersBrowser ? findsOneWidget : findsNothing,
@@ -66,34 +63,26 @@ void main() {
     });
   }
 
-  for (final mode in [AppTheme.Light, AppTheme.Dark]) {
-    testWidgets('browser action matches Retry on the $mode snackbar', (
-      tester,
-    ) async {
-      final provider = TestScheduleProvider([])
-        ..remoteDelay = Duration.zero
-        ..online = true
-        ..incomplete = true
-        ..url = 'https://rapla.example/week';
-      final model = weeklyModel(provider);
-      final theme = ColorPalettes.buildTheme(mode);
-      await tester.pumpWidget(weeklyTestApp(model, theme: theme));
-      await tester.runAsync(model.refreshVisibleWeek);
-      await tester.pumpAndSettle();
+  testWidgets('a week that failed without any classes offers the browser', (
+    tester,
+  ) async {
+    final provider = TestScheduleProvider([])
+      ..remoteDelay = Duration.zero
+      ..online = true
+      ..incomplete = true
+      ..url = 'https://rapla.example/week';
+    final model = weeklyModel(provider);
+    await tester.pumpWidget(weeklyTestApp(model));
+    await tester.runAsync(model.refreshVisibleWeek);
+    await tester.pumpAndSettle();
 
-      for (final label in ['View in browser', 'Retry']) {
-        final action = find.descendant(
-          of: find.byType(SnackBar),
-          matching: find.text(label),
-        );
-        final paragraph = tester.renderObject<RenderParagraph>(action);
-        expect(paragraph.text.style?.color, theme.colorScheme.inversePrimary);
-      }
+    expect(model.visibleWeekLoadFailed, isTrue);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('View in browser'), findsOneWidget);
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      model.dispose();
-    });
-  }
+    await tester.pumpWidget(const SizedBox.shrink());
+    model.dispose();
+  });
 
   for (final (partial, noticeText) in [
     (false, "Couldn't load this week. Check your connection."),

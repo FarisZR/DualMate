@@ -20,7 +20,7 @@ void main() {
         expect(custom.colorScheme.primary, isNot(standard.colorScheme.primary));
         expect(custom.scaffoldBackgroundColor, custom.colorScheme.surface);
         expect(custom.brightness, standard.brightness);
-        expect(custom.appBarTheme.backgroundColor, isNull);
+        expect(custom.appBarTheme.backgroundColor, custom.colorScheme.surface);
         expect(custom.appBarTheme.scrolledUnderElevation, isNull);
       }
     },

@@ -153,10 +153,4 @@ class _FakeWidgetHelper implements WidgetHelper {
       throw Exception('Widget refresh failed');
     }
   }
-
-  @override
-  Future<bool> canScheduleExactAlarms() async => true;
-
-  @override
-  Future<void> requestExactAlarmPermission() async {}
 }

@@ -15,24 +15,25 @@ class L {
 
   String get loading => _text('Loading', 'Wird geladen');
   String get timetableCustomize =>
-      _text('Customize timetable', 'Stundenplan anpassen');
+      _text('Customize schedule', 'Vorlesungsplan anpassen');
   String get timetableMainCourse => _text('Main course', 'Hauptkurs');
   String get timetableAdditional =>
-      _text('Additional timetable', 'Zusätzlicher Stundenplan');
+      _text('Additional schedule', 'Zusätzlicher Vorlesungsplan');
   String get timetableSelectedCount => _text(
     '{selected} of {total} selected',
     '{selected} von {total} ausgewählt',
   );
-  String get timetableAdd => _text('Add timetable', 'Stundenplan hinzufügen');
+  String get timetableAdd => _text('Add schedule', 'Vorlesungsplan hinzufügen');
   String get timetableAddDescription => _text(
-    'Choose a timetable source.',
-    'Wähle die Quelle für deinen Stundenplan.',
+    'Choose a schedule source.',
+    'Wähle die Quelle für deinen Vorlesungsplan.',
   );
   String get timetableSave => _text('Save changes', 'Änderungen speichern');
   String get timetableDone => _text('Done', 'Fertig');
-  String get timetableEdit => _text('Edit timetable', 'Stundenplan bearbeiten');
+  String get timetableEdit =>
+      _text('Edit schedule', 'Vorlesungsplan bearbeiten');
   String get timetableRemove =>
-      _text('Remove timetable', 'Stundenplan entfernen');
+      _text('Remove schedule', 'Vorlesungsplan entfernen');
   String get timetableRemoveTitle =>
       _text('Remove {name}?', '{name} entfernen?');
   String get timetableRemoveMessage => _text(
@@ -40,15 +41,15 @@ class L {
     'Die zugehörigen Lehrveranstaltungen und Erinnerungen werden beim Speichern entfernt.',
   );
   String get timetableOptions =>
-      _text('Timetable options', 'Stundenplanoptionen');
+      _text('Schedule options', 'Vorlesungsplan-Optionen');
   String get timetableRefresh => _text('Load modules', 'Module laden');
   String get timetableNoModules => _text(
     'No modules cached yet. Load the next three months to choose modules.',
     'Noch keine Module gespeichert. Lade die nächsten drei Monate, um Module auszuwählen.',
   );
   String get timetableLoadError => _text(
-    'Could not load the timetable. Check the source or try again when online.',
-    'Der Stundenplan konnte nicht geladen werden. Prüfe die Quelle oder versuche es erneut, sobald du online bist.',
+    'Could not load the schedule. Check the source or try again when online.',
+    'Der Vorlesungsplan konnte nicht geladen werden. Prüfe die Quelle oder versuche es erneut, sobald du online bist.',
   );
   String get timetableLoadingLessons =>
       _text('Loading lessons…', 'Lehrveranstaltungen werden geladen…');
@@ -57,25 +58,24 @@ class L {
     'Speichern konnte nicht abgeschlossen werden. Bitte versuche es erneut.',
   );
   String get timetableDuplicate => _text(
-    'This timetable has already been added.',
-    'Dieser Stundenplan wurde bereits hinzugefügt.',
+    'This schedule has already been added.',
+    'Dieser Vorlesungsplan wurde bereits hinzugefügt.',
   );
-  String get timetableRetry => _text('Try again', 'Erneut versuchen');
   String get timetableDiscardTitle =>
       _text('Discard changes?', 'Änderungen verwerfen?');
   String get timetableDiscardMessage => _text(
-    'Your timetable has unsaved changes.',
-    'Dein Stundenplan enthält ungespeicherte Änderungen.',
+    'Your schedule has unsaved changes.',
+    'Dein Vorlesungsplan enthält ungespeicherte Änderungen.',
   );
   String get timetableDiscard => _text('Discard', 'Verwerfen');
   String get timetableClassName => _text('Class name', 'Kursname');
   String get timetableSource => _text('Source', 'Quelle');
-  String get timetableUrl => _text('Timetable URL', 'Stundenplan-URL');
+  String get timetableUrl => _text('Schedule link', 'Link zum Vorlesungsplan');
   String get timetableRequired =>
       _text('Enter a class name.', 'Gib einen Kursnamen ein.');
   String get timetableInvalidUrl => _text(
-    'Enter a valid timetable URL.',
-    'Gib eine gültige Stundenplan-URL ein.',
+    'Enter a valid schedule link.',
+    'Gib einen gültigen Link zum Vorlesungsplan ein.',
   );
   String get scheduleEntryDetailHideClass =>
       _text('Hide class', 'Kurs ausblenden');
@@ -92,7 +92,7 @@ class L {
       _text('No classes selected', 'Keine Vorlesungen ausgewählt');
   String get timetableNoClassesSelectedMessage => _text(
     'You haven\'t selected any classes from {names}, so none of them will appear in your schedule.',
-    'Du hast keine Vorlesungen aus {names} ausgewählt, daher erscheinen sie nicht in deinem Stundenplan.',
+    'Du hast keine Vorlesungen aus {names} ausgewählt, daher erscheinen sie nicht in deinem Vorlesungsplan.',
   );
   String get timetableIncludeAllClasses =>
       _text('Include all classes', 'Alle Vorlesungen übernehmen');
@@ -111,26 +111,27 @@ class L {
       _text('Allergens and additives', 'Allergene und Zusatzstoffe');
   String get canteenMealDetailsHint =>
       _text('Show details', 'Details anzeigen');
-  String get scheduleQueryIncompleteMessage => _text(
-    'Some classes couldn\'t be updated, so this week may be incomplete. DualMate will keep trying.',
-    'Einige Vorlesungen konnten nicht aktualisiert werden, daher ist diese Woche eventuell unvollständig. DualMate versucht es weiter.',
-  );
   String get onboardingIcalUrlInvalid => _text(
     'Enter a calendar link that starts with https:// or webcal://',
     'Gib einen Kalenderlink ein, der mit https:// oder webcal:// beginnt',
   );
   String get scheduleInvalidSourceBannerMessage => _text(
-    'Your timetable link can\'t be opened. Check the link in your timetables.',
-    'Dein Stundenplan-Link kann nicht geöffnet werden. Prüfe den Link in deinen Stundenplänen.',
+    'Your schedule link can\'t be opened. Check it under Customize schedule.',
+    'Dein Vorlesungsplan-Link kann nicht geöffnet werden. Prüfe ihn unter „Vorlesungsplan anpassen“.',
   );
   String get scheduleInvalidSourceFix => _text('Check link', 'Link prüfen');
   String get scheduleWeekLoadFailed => _text(
     'Couldn\'t load this week. Check your connection.',
     'Diese Woche konnte nicht geladen werden. Prüfe deine Verbindung.',
   );
-  String get scheduleRetry => _text('Retry', 'Erneut versuchen');
-  String get noConnectionMessage =>
-      _text('No connection!', 'Keine Verbindung!');
+  String get refreshFailedShowingSaved => _text(
+    'Couldn\'t update. Showing what was saved last.',
+    'Aktualisierung fehlgeschlagen. Zuletzt gespeicherter Stand.',
+  );
+  String get loadFailedCheckConnection => _text(
+    'Couldn\'t load. Check your connection.',
+    'Laden fehlgeschlagen. Prüfe deine Verbindung.',
+  );
   String get settingsViewSourceCode =>
       _text('View the source code on GitHub', 'Quellcode auf GitHub ansehen');
   String get settingsPrivacyPolicy =>
@@ -233,13 +234,13 @@ class L {
   String get onboardingNextButton => _text('Next', 'Weiter');
   String get onboardingSkipButton => _text('Skip', 'Überspringen');
   String get onboardingBackButton => _text('Back', 'Zurück');
-  String get onboardingRaplaPageTitle => _text('Rapla url', 'Rapla Link');
+  String get onboardingRaplaPageTitle => _text('Rapla link', 'Rapla-Link');
   String get onboardingRaplaPageDescription => _text(
-    'Here you can insert the url to the Rapla online schedule. Normally you get this link from the secretariat at the beginning of the semester.',
+    'Here you can insert the link to the Rapla online schedule. Normally you get this link from the secretariat at the beginning of the semester.',
     'Hier kannst Du den Link zum Rapla Vorlesungsplan eingeben. Diesen bekommst Du üblicherweise am Anfang des Semesters aus dem Sekretariat.',
   );
   String get onboardingRaplaUrlInvalid =>
-      _text('The url is invalid', 'Der Link ist nicht gültig');
+      _text('This link is not valid', 'Der Link ist nicht gültig');
   String get onboardingRaplaUrlHint => _text(
     'https://rapla.dhbw-stuttgart.de/rapla?key=7tfKQX7jOZcKnAU',
     'https://rapla.dhbw-stuttgart.de/rapla?key=7tfKQX7jOZcKnAU',
@@ -249,7 +250,7 @@ class L {
     'Here you can insert the login credentials for Dualis to see your schedule and your grades from within the app. This step is optional and can be done later',
     'Hier kannst Du die Dualis Zugangsdaten eingeben um deine Noten in der App abzurufen. Dieser Schritt ist optional und kann auch zu einem späteren Zeitpunkt durchgeführt werden',
   );
-  String get onboardingDualisPageTitle => _text('Dualis Login', 'Dualis Login');
+  String get onboardingDualisPageTitle => _text('Dualis login', 'Dualis Login');
   String get onboardingDualisTestButton => _text('Test', 'Testen');
   String get onboardingDualisWrongCredentials =>
       _text('Wrong password or username', 'Passwort oder Benutzername falsch');
@@ -262,16 +263,16 @@ class L {
   String get dateManagementDropDownDatabase =>
       _text('Database', 'Termindatenbank');
   String get dialogOk => _text('Ok', 'Ok');
-  String get dialogCancel => _text('Cancel', 'Cancel');
+  String get dialogCancel => _text('Cancel', 'Abbrechen');
   String get scheduleEmptyStateSetUrl => _text('Configure', 'Konfigurieren');
   String get scheduleEmptyStateBannerMessage => _text(
-    'Add a timetable to see your classes here.',
-    'Füge einen Stundenplan hinzu, um deine Vorlesungen zu sehen.',
+    'Add a schedule to see your classes here.',
+    'Füge einen Vorlesungsplan hinzu, um deine Vorlesungen zu sehen.',
   );
   String get helpButtonTooltip => _text('Help', 'Hilfe');
-  String get logoutButtonTooltip => _text('Logout', 'Abmelden');
+  String get logoutButtonTooltip => _text('Log out', 'Abmelden');
   String get scheduleHelpDialogContent => _text(
-    'Here you can view your schedule if you get it from Rapla or Dualis.\nNormally you get the url for Rapla at the beginning of the semester via email.',
+    'Here you can view your schedule if you get it from Rapla or Dualis.\nNormally you get the link for Rapla at the beginning of the semester via email.',
     'Du kannst deinen Vorlesungsplan hier anzeigen lassen, falls Du ihn über Rapla oder Dualis bekommst.\nDen Link zum Rapla Vorlesungsplan bekommst Du üblicherweise zu Beginn deines Studiums per Email.',
   );
   String get scheduleHelpDialogTitle => _text('Schedule', 'Vorlesungsplan');
@@ -279,7 +280,7 @@ class L {
     'With your Dualis credentials you can view the exam results and course results from within the app.\n\nIf you cannot login check your internet connection and login credentials',
     'Mit den Dualis Zugangsdaten kannst Du deine Prüfungsergebnisse und Kursnoten in der App ansehen.\n\nFalls Du dich nicht anmelden kannst, prüfe die Internetverbindung und Zugangsdaten.',
   );
-  String get dualisHelpDialogTitle => _text('Dualis Login', 'Dualis Anmeldung');
+  String get dualisHelpDialogTitle => _text('Dualis login', 'Dualis Anmeldung');
   String get dateManagementHelpDialogContent => _text(
     'The dates page shows important Rapla events like exams, test weeks, and holidays. \nYou can switch to DHmine dates in Settings. DHmine is only available for DHBW Stuttgart.',
     'Auf der Termine-Seite siehst Du die wichtigsten anstehenden Termine und Ereignisse wie Klausuren, Klausurwochen und Feiertage. \nIn den Einstellungen kannst Du auf DHmine umschalten. DHmine ist nur für die DHBW Stuttgart verfügbar.',
@@ -294,8 +295,8 @@ class L {
     'Wähle den Kalender aus, in den die Termine übertragen werden sollen:',
   );
   String get dateManagementEmptyStateBannerMessage => _text(
-    'Add a timetable to see exams and other important dates.',
-    'Füge einen Stundenplan hinzu, um Prüfungen und andere wichtige Termine zu sehen.',
+    'Add a schedule to see exams and other important dates.',
+    'Füge einen Vorlesungsplan hinzu, um Prüfungen und andere wichtige Termine zu sehen.',
   );
   String get dateManagementRaplaEmpty => _text(
     'No Rapla events found for this period.',
@@ -303,11 +304,13 @@ class L {
   );
   String get dateManagementAgendaRangeConnector => _text('to', 'bis');
   String get dateManagementAgendaPast => _text('past', 'vergangen');
-  String get scheduleQueryFailedMessage => _text(
-    'Oops, something went wrong. It is possible that the schedule is incomplete. To ensure that you do not miss something, view the schedule in the browser.',
-    'Ups, da ist etwas schief gelaufen. Möglicherweise wird nicht der gesamte Plan angezeigt. Schaue Dir daher den Plan im Browser an um sicher zu gehen, dass Du nichts verpasst.',
-  );
   String get retry => _text('Retry', 'Erneut versuchen');
+  String get dualisLogoutTitle =>
+      _text('Log out of Dualis?', 'Von Dualis abmelden?');
+  String get dualisLogoutMessage => _text(
+    'You need to log in again to see your grades.',
+    'Um deine Noten zu sehen, musst du dich erneut anmelden.',
+  );
   String get noMoreEvents => _text('No more events', 'Keine weiteren Termine');
   String get scheduleQueryFailedOpenInBrowser =>
       _text('View in browser', 'Im Browser öffnen');
@@ -328,11 +331,10 @@ class L {
     'Um den Vorlesungsplan aus Dualis anzuzeigen kannst Du hier deine Dualis Anmeldedaten eingeben:',
   );
   String get onboardingIcalPageDescription => _text(
-    'Here you can insert the url to the iCal online calendar:',
+    'Here you can insert the link to the iCal online calendar:',
     'Hier kannst Du den Link zum iCal online Kalender eingeben:',
   );
   String get onboardingIcalPageTitle => _text('iCal Calendar', 'iCal Kalender');
-  String get onboardingIcalUrlHint => _text('URL', 'URL');
   String get scheduleSourceTypeIcal => _text('iCal Calendar', 'iCal Kalender');
   String get settingsPrettifySchedule =>
       _text('Improve schedule entries', 'Texte im Vorlesungsplan verschönern');
@@ -341,16 +343,6 @@ class L {
     'Platziere ein Widget auf deinen Startbildschirm um einen schnellen Blick auf deinen täglichen Vorlesungsplan zu bekommen.',
   );
   String get widgetHelpDialogTitle => _text('Did you know?', 'Schon gewusst?');
-  String get exactAlarmPermissionTitle => _text(
-    'Allow reliable reminders and widgets',
-    'Zuverlässige Erinnerungen und Widgets erlauben',
-  );
-  String get exactAlarmPermissionMessage => _text(
-    'To keep class reminders and schedule widgets working on time, allow exact alarms for DualMate.',
-    'Damit Klassenerinnerungen und Stundenplan-Widgets pünktlich funktionieren, erlaube genaue Alarme für DualMate.',
-  );
-  String get exactAlarmPermissionAllow => _text('Allow', 'Erlauben');
-  String get exactAlarmPermissionLater => _text('Later', 'Später');
   String get classReminderTooltipAdd =>
       _text('Add reminder', 'Erinnerung hinzufügen');
   String get classReminderTooltipEdit =>

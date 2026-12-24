@@ -75,7 +75,13 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   int displayStartHour = 7;
   int displayEndHour = 17;
 
-  void Function(DateTime? weekStart, String? browserUrl)? _queryFailureCallback;
+  /// Set while the visible week may lack classes its source still has. The
+  /// link opens the same week online, when the source offers one.
+  ({String? browserUrl})? _queryFailure;
+  bool get visibleWeekMayMissClasses =>
+      visibleWeekIncomplete || _queryFailure != null;
+  String? get visibleWeekBrowserUrl => _queryFailure?.browserUrl;
+
   ScheduleRenamesCallback? _autoKeptRenamesCallback;
   List<PendingTimetableRename> pendingRenames = const [];
   int _pendingRenamesRequestId = 0;
@@ -102,7 +108,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
   int _visibleRetryAttempt = 0;
   bool _isScheduleVisible = true;
   bool _isInForeground = true;
-  bool _queryFailureAnnounced = false;
 
   bool isUpdating = false;
   final ScheduleUpdateRequestGate _updateRequestGate =
@@ -136,7 +141,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     return _needsInitialFetchForWindow(currentDateStart, currentDateEnd);
   }
 
-  Timer? _errorResetTimer;
   Timer? _updateNowTimer;
   Timer? _visibleRefreshTimer;
   Timer? _initialRefreshTimer;
@@ -307,7 +311,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _cancelVisibleRetry(resetAttempts: true);
     _clearQueryFailure();
     if (updateFailed) {
-      _errorResetTimer?.cancel();
       updateFailed = false;
       notifyIfMounted("updateFailed");
     }
@@ -378,15 +381,17 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _cancelVisibleRetry(resetAttempts: true);
     _clearQueryFailure();
     if (previousFailure != null) notifyIfMounted(visibleWeekNoticeProperty);
+    if (updateFailed) {
+      updateFailed = false;
+      notifyIfMounted("updateFailed");
+    }
     if (!setupSuccess) {
       _updateMutex.cancel();
       _initialRefreshTimer?.cancel();
-      _errorResetTimer?.cancel();
       _queuedVisibleScheduleResult = null;
       _isVisiblePaging = false;
       _visibleStateRequestId++;
       isUpdating = false;
-      updateFailed = false;
       _pendingRenamesRequestId++;
       pendingRenames = const [];
       notifyIfMounted('pendingRenames');
@@ -697,7 +702,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         if (applyToVisibleState) {
           updateFailed = true;
           notifyIfMounted("updateFailed");
-          _cancelErrorInFuture();
         }
         _updateMutex.cancel();
         return;
@@ -848,7 +852,7 @@ class WeeklyScheduleViewModel extends BaseViewModel {
         );
       }
       _reportVisibleRefreshOutcome(result);
-      if (result != null) _announceQueryErrors(start, result);
+      if (result != null) _recordQueryErrors(start, result);
     } on OperationCancelledException {
       return;
     } catch (error, trace) {
@@ -863,19 +867,19 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     }
   }
 
-  void _announceQueryErrors(DateTime start, ScheduleQueryResult result) {
+  void _recordQueryErrors(DateTime start, ScheduleQueryResult result) {
     if (!result.affectsRequestedSchedule) {
       _clearQueryFailure();
-    } else if (!_queryFailureAnnounced && _queryFailureCallback != null) {
-      _queryFailureAnnounced = true;
-      _queryFailureCallback!(start, result.browserFallbackUrl);
+    } else if (_queryFailure == null) {
+      _queryFailure = (browserUrl: result.browserFallbackUrl);
+      notifyIfMounted(visibleWeekNoticeProperty);
     }
   }
 
   void _clearQueryFailure() {
-    if (!_queryFailureAnnounced) return;
-    _queryFailureAnnounced = false;
-    _queryFailureCallback?.call(null, null);
+    if (_queryFailure == null) return;
+    _queryFailure = null;
+    notifyIfMounted(visibleWeekNoticeProperty);
   }
 
   Future<ScheduleQueryResult?> _readScheduleFromServiceDeduped(
@@ -964,7 +968,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       updateFailed = failed;
       notifyIfMounted("updateFailed");
     }
-    if (failed) _cancelErrorInFuture();
 
     if (_visibleWindow?.failure == null) {
       _cancelVisibleRetry(resetAttempts: true);
@@ -1089,16 +1092,6 @@ class WeeklyScheduleViewModel extends BaseViewModel {
       currentDateEnd,
       automatic: false,
     );
-  }
-
-  void _cancelErrorInFuture() {
-    _errorResetTimer?.cancel();
-
-    _errorResetTimer = Timer(const Duration(seconds: 5), () {
-      if (_isDisposed) return;
-      updateFailed = false;
-      notifyIfMounted("updateFailed");
-    });
   }
 
   void ensureUpdateNowTimerRunning() {
@@ -1326,17 +1319,10 @@ class WeeklyScheduleViewModel extends BaseViewModel {
     _initialRefreshTimer?.cancel();
     _visibleRetryTimer?.cancel();
 
-    _errorResetTimer?.cancel();
     _prefetchInFlight.clear();
     _refreshInFlightByWindow.clear();
 
     super.dispose();
-  }
-
-  void setQueryFailureCallback(
-    void Function(DateTime? weekStart, String? browserUrl)? callback,
-  ) {
-    _queryFailureCallback = callback;
   }
 
   void setAutoKeptRenamesCallback(ScheduleRenamesCallback? callback) =>

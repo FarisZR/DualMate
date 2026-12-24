@@ -1,5 +1,6 @@
 import 'package:dualmate/canteen/model/meal.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/widgets/app_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -13,11 +14,16 @@ class MealCard extends StatelessWidget {
   final bool first;
   final bool last;
 
+  /// Reserves the type column, so names line up when only some meals of the
+  /// day have a type.
+  final bool showTypes;
+
   const MealCard({
     Key? key,
     required this.meal,
     this.first = true,
     this.last = true,
+    this.showTypes = true,
   }) : super(key: key);
 
   @override
@@ -36,7 +42,7 @@ class MealCard extends StatelessWidget {
     const inner = Radius.circular(4);
     final price = priceFormatter.format(meal.price);
     return Card.filled(
-      color: colors.surfaceContainerLow,
+      color: colors.surfaceContainer,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
@@ -54,19 +60,13 @@ class MealCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Row(
               children: [
-                if (meal.mealTypes.isNotEmpty) ...[
-                  _Pill(
-                    color: colors.surfaceContainerHigh,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 64),
-                      child: Text(
-                        meal.mealTypes.map((type) => type.emoji).join(" "),
-                        style: const TextStyle(fontSize: 20),
-                      ),
+                if (showTypes) ...[
+                  SizedBox(
+                    width: MediaQuery.textScalerOf(context).scale(32),
+                    child: Text(
+                      meal.mealTypes.map((type) => type.emoji).join('\n'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 20),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -83,12 +83,8 @@ class MealCard extends StatelessWidget {
   }
 
   Future<void> _showDetails(BuildContext context, String price) {
-    return showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      isScrollControlled: true,
+    return showAppSheet<void>(
+      context,
       builder: (context) => _MealDetailsSheet(meal: meal, price: price),
     );
   }
@@ -200,13 +196,13 @@ class _MealDetailsSheet extends StatelessWidget {
         ),
         child: ListView(
           shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: sheetPadding,
           children: [
             _MealHeader(meal: meal, price: price, details: true),
             const SizedBox(height: 20),
             DecoratedBox(
               decoration: BoxDecoration(
-                color: colors.surfaceContainerLow,
+                color: sheetCardColor(context),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Padding(
@@ -227,7 +223,7 @@ class _MealDetailsSheet extends StatelessWidget {
                       children: [
                         for (final note in meal.notes)
                           _Pill(
-                            color: colors.surfaceContainerHigh,
+                            color: colors.surfaceContainerHighest,
                             child: Text(note),
                           ),
                       ],
@@ -244,21 +240,19 @@ class _MealDetailsSheet extends StatelessWidget {
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill({
-    required this.color,
-    required this.child,
-    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-  });
+  const _Pill({required this.color, required this.child});
 
   final Color color;
-  final EdgeInsetsGeometry padding;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
-      child: Padding(padding: padding, child: child),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: child,
+      ),
     );
   }
 }
