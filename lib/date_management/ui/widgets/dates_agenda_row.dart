@@ -30,10 +30,11 @@ class ImportantEventAgendaRow extends StatelessWidget {
         (theme.brightness == Brightness.dark
             ? DatesAgendaTheme.dark
             : DatesAgendaTheme.light);
-    final categoryColors = agendaTheme.colorsFor(
-      data.event.event.type,
-      theme.colorScheme,
-    );
+    final scheme = theme.colorScheme;
+    final typeColors = agendaTheme.colorsFor(data.event.event.type, scheme);
+    final categoryColors = data.event.isPast
+        ? typeColors.past(scheme)
+        : typeColors;
     final showCategoryIcon = !isInExamWeek
         ? layoutSpec.showCategoryIcon
         : layoutSpec.showCategoryIcon &&
@@ -239,9 +240,6 @@ Widget _buildEventSurface({
                     style: textTheme.titleMedium?.copyWith(
                       color: colors.foreground,
                       fontWeight: FontWeight.w600,
-                      decoration: event.isPast
-                          ? TextDecoration.lineThrough
-                          : null,
                     ),
                   ),
                   if (event.timeText != null) ...<Widget>[

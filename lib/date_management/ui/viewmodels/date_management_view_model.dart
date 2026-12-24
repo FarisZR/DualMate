@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/common/appstart/performance_fixture_mode.dart';
-import 'package:dualmate/common/logging/app_diagnostics.dart';
 import 'package:dualmate/common/ui/viewmodels/base_view_model.dart';
 import 'package:dualmate/common/util/cancelable_mutex.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
@@ -70,8 +69,6 @@ class DateManagementViewModel extends BaseViewModel {
 
   final CancelableMutex _updateMutex = CancelableMutex();
   bool _isDisposed = false;
-
-  Timer? _errorResetTimer;
 
   final List<String> _years = [];
   List<String> get years => _years;
@@ -266,6 +263,7 @@ class DateManagementViewModel extends BaseViewModel {
     }
   }
 
+  /// Shows what is saved, then completes once the source answered or failed.
   Future<void> updateDates() async {
     await _updateMutex.acquireAndCancelOther();
 
@@ -322,10 +320,6 @@ class DateManagementViewModel extends BaseViewModel {
     // result does not indicate a failure.  The cached data rendered above is
     // the successful state the harness intends to measure.
     _updateFailed = loadedDateEntries == null && !isPerformanceFixtureMode;
-    if (updateFailed) {
-      _cancelErrorInFuture();
-    }
-
     notifyIfMounted("updateFailed");
   }
 
@@ -341,18 +335,24 @@ class DateManagementViewModel extends BaseViewModel {
       _setImportantEvents(raplaEvents);
     }
 
-    if (_raplaUrlValid) await _prefetchRaplaUntilFilled();
+    final refreshed =
+        raplaEvents != null &&
+        (isPerformanceFixtureMode ||
+            await _refreshRaplaWindow(
+              _raplaWindowFrom(_today()),
+              _updateMutex.token,
+            ));
+    if (_isDisposed) return;
+    _updateMutex.token.throwIfCancelled();
+
+    if (refreshed) await _prefetchRaplaUntilFilled();
     if (_isDisposed) return;
 
-    _updateFailed = _raplaUrlValid && raplaEvents == null;
-    if (updateFailed) {
-      _cancelErrorInFuture();
-    }
-
+    _updateFailed = _raplaUrlValid && !refreshed;
     notifyIfMounted("updateFailed");
 
-    if (raplaEvents != null && !isPerformanceFixtureMode) {
-      _refreshRaplaEventsInBackground();
+    if (refreshed && !isPerformanceFixtureMode) {
+      unawaited(_refreshRaplaWindowsInBackground());
     }
   }
 
@@ -375,27 +375,7 @@ class DateManagementViewModel extends BaseViewModel {
       advanceWindow: true,
       refresh: false,
     );
-    if (_isDisposed) return null;
-    if (!isPerformanceFixtureMode) {
-      _refreshRaplaWindowInBackground(window);
-    }
     return loaded;
-  }
-
-  Future<void> _refreshRaplaEventsInBackground() async {
-    try {
-      if (_updateMutex.isLocked) {
-        return;
-      }
-
-      final configured = await _hasTimetable();
-      if (_isDisposed) return;
-      if (!configured) {
-        return;
-      }
-
-      await _refreshRaplaWindowsInBackground();
-    } catch (_) {}
   }
 
   Future<void> _prefetchRaplaUntilFilled() async {
@@ -699,9 +679,7 @@ class DateManagementViewModel extends BaseViewModel {
         );
       }
 
-      if (refresh) {
-        await _refreshRaplaWindow(window, token);
-      }
+      if (refresh && !await _refreshRaplaWindow(window, token)) return null;
 
       if (advanceWindow) {
         var next = _raplaWindowFrom(window.end);
@@ -722,7 +700,8 @@ class DateManagementViewModel extends BaseViewModel {
     }
   }
 
-  Future<void> _refreshRaplaWindow(
+  /// Returns whether [window] is up to date.
+  Future<bool> _refreshRaplaWindow(
     DateRange window,
     CancellationToken token,
   ) async {
@@ -730,7 +709,7 @@ class DateManagementViewModel extends BaseViewModel {
       _raplaWindowFetchedAt[window],
       DateTime.now(),
     )) {
-      return;
+      return true;
     }
 
     var updated = await _raplaImportantEventsProvider.refreshImportantEvents(
@@ -739,10 +718,10 @@ class DateManagementViewModel extends BaseViewModel {
       token,
     );
 
-    if (updated != null) {
-      _raplaWindowFetchedAt[window] = DateTime.now();
-      _replaceImportantEvents(window, await _readCachedRaplaWindow(window));
-    }
+    if (updated == null) return false;
+    _raplaWindowFetchedAt[window] = DateTime.now();
+    _replaceImportantEvents(window, await _readCachedRaplaWindow(window));
+    return updated.isComplete;
   }
 
   Future<void> _recordRaplaWindowEnd(DateRange window) async {
@@ -757,29 +736,6 @@ class DateManagementViewModel extends BaseViewModel {
       );
       _cachedRaplaWindowEnd = clampedEnd;
     }
-  }
-
-  void _refreshRaplaWindowInBackground(DateRange window) {
-    Future.microtask(() async {
-      try {
-        await _refreshRaplaWindow(window, CancellationToken());
-      } catch (error, trace) {
-        print(error);
-        print(trace);
-        await AppDiagnostics.instance.reportCaughtException(
-          error,
-          trace,
-          message: 'Rapla important-events window refresh failed',
-          tags: {'feature': 'date_management'},
-          contexts: {
-            'important_events': {
-              'start': window.start.toIso8601String(),
-              'end': window.end.toIso8601String(),
-            },
-          },
-        );
-      }
-    });
   }
 
   Future<void> _refreshRaplaWindowsInBackground() async {
@@ -856,15 +812,6 @@ class DateManagementViewModel extends BaseViewModel {
     );
   }
 
-  void _cancelErrorInFuture() {
-    _errorResetTimer?.cancel();
-
-    _errorResetTimer = Timer(const Duration(seconds: 5), () {
-      _updateFailed = false;
-      notifyIfMounted("updateFailed");
-    });
-  }
-
   @override
   void dispose() {
     timetableSourceProvider.removeDidChangeScheduleSourceCallback(
@@ -873,7 +820,6 @@ class DateManagementViewModel extends BaseViewModel {
     _isDisposed = true;
     unawaited(_dateSourceSubscription.cancel());
     _updateMutex.cancel();
-    _errorResetTimer?.cancel();
     super.dispose();
   }
 }

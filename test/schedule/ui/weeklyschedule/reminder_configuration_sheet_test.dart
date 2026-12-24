@@ -75,9 +75,15 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('30 minutes before'));
-    await tester.tap(find.text('Every occurrence'));
-    await tester.tap(find.text('Save reminder'));
+    for (final label in [
+      '30 minutes before',
+      'Every occurrence',
+      'Save reminder',
+    ]) {
+      await tester.ensureVisible(find.text(label));
+      await tester.tap(find.text(label));
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
 
     expect(savedOffset, const Duration(minutes: 30));

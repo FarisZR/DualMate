@@ -1,17 +1,15 @@
 import 'package:dualmate/common/application_constants.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/widgets/app_mark.dart';
+import 'package:dualmate/common/ui/widgets/app_sheet.dart';
 import 'package:dualmate/common/ui/widgets/grouped_list.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 Future<void> showAboutSheet(BuildContext context) {
   final version = ApplicationVersion;
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    useSafeArea: true,
-    isScrollControlled: true,
+  return showAppSheet<void>(
+    context,
     builder: (context) {
       final theme = Theme.of(context);
       final l = L.of(context);
@@ -19,7 +17,7 @@ Future<void> showAboutSheet(BuildContext context) {
       return SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          padding: sheetPadding,
           child: Column(
             children: [
               const AppMark(size: 80),
@@ -54,6 +52,7 @@ Future<void> showAboutSheet(BuildContext context) {
                 ),
               ),
               GroupedList(
+                color: sheetCardColor(context),
                 children: [
                   ListTile(
                     leading: const Icon(Icons.privacy_tip_outlined),

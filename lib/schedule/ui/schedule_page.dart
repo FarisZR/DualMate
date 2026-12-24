@@ -128,7 +128,14 @@ class _SchedulePageState extends State<SchedulePage> {
     final container = KiwiContainer();
     if (!container.isRegistered<ClassReminderController>()) return child;
     final controller = container.resolve<ClassReminderController>();
-    return ClassReminderPauseAwareContent(controller: controller, child: child);
+    // Also behind the status bar.
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      child: ClassReminderPauseAwareContent(
+        controller: controller,
+        child: child,
+      ),
+    );
   }
 
   @override

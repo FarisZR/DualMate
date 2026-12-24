@@ -32,7 +32,7 @@ class DhMineDatesTable extends StatelessWidget {
               horizontal: 16,
               vertical: 6,
             ),
-            tileColor: colors.surfaceContainerLow,
+            tileColor: colors.surfaceContainer,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.vertical(
                 top: Radius.circular(index == 0 ? 20 : 4),
@@ -42,10 +42,7 @@ class DhMineDatesTable extends StatelessWidget {
             title: Text(
               entry.entry.description,
               style: entry.isPast
-                  ? TextStyle(
-                      decoration: TextDecoration.lineThrough,
-                      color: colors.onSurfaceVariant,
-                    )
+                  ? TextStyle(color: colors.onSurfaceVariant)
                   : null,
             ),
             subtitle: Text([entry.dateText, ?entry.timeText].join(' · ')),

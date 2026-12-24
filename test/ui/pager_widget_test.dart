@@ -2,6 +2,7 @@ import 'package:dualmate/common/data/preferences/preferences_access.dart';
 import 'package:dualmate/common/data/preferences/preferences_provider.dart';
 import 'package:dualmate/ui/pager_widget.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kiwi/kiwi.dart';
 
@@ -110,6 +111,45 @@ void main() {
       expect(find.text('overview_content'), findsNothing);
     },
   );
+
+  testWidgets('labels stay on one line with equal buttons at 200%', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    KiwiContainer().registerInstance<PreferencesProvider>(
+      PreferencesProvider(
+        _TrackingPreferencesAccess(),
+        InMemorySecureStorageAccess(),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery.withClampedTextScaling(
+          minScaleFactor: 2,
+          child: PagerWidget(
+            pages: [
+              for (final label in ['Notenübersicht', 'Prüfungen'])
+                PageDefinition(
+                  text: label,
+                  icon: Icons.school,
+                  builder: (_) => const SizedBox(),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final first = tester.getSize(find.byKey(const ValueKey('page_tab_0')));
+    expect(first, tester.getSize(find.byKey(const ValueKey('page_tab_1'))));
+    for (final label in ['Notenübersicht', 'Prüfungen']) {
+      final text = tester.renderObject<RenderParagraph>(find.text(label));
+      expect(text.size.height, lessThan(2 * text.text.style!.fontSize! * 2));
+    }
+  });
 
   testWidgets('pending tab selection persists when pager is disposed', (
     tester,

@@ -253,6 +253,10 @@ class CanteenDayContentState {
       (!day.hasWeekData ||
           (day.isLoading && day.lastUpdated == null && day.error == null));
 
+  /// A failed refresh is worth a notice even while saved meals are shown, and
+  /// so is a retry of it. Other loads stay invisible behind the meals.
+  bool get isRetrying => day.isLoading && day.error != null;
+
   bool get isFilteredEmpty =>
       meals.isEmpty && filter != CanteenFilter.all && day.meals.isNotEmpty;
 
@@ -270,7 +274,8 @@ class CanteenDayContentState {
         otherDay.hasWeekData == day.hasWeekData &&
         other.isFilteredEmpty == isFilteredEmpty &&
         (hasVisibleMeals || otherDay.isLoading == day.isLoading) &&
-        (hasVisibleMeals || otherDay.error == day.error) &&
+        other.isRetrying == isRetrying &&
+        otherDay.error == day.error &&
         (hasVisibleMeals || otherDay.lastUpdated == day.lastUpdated);
   }
 
@@ -280,7 +285,8 @@ class CanteenDayContentState {
     day.hasWeekData,
     isFilteredEmpty,
     meals.isNotEmpty ? null : day.isLoading,
-    meals.isNotEmpty ? null : day.error,
+    isRetrying,
+    day.error,
     meals.isNotEmpty ? null : day.lastUpdated,
     filter,
     identityHashCode(meals),

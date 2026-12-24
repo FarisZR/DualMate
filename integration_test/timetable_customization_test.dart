@@ -155,11 +155,11 @@ void main() {
     await tester.tap(find.text('Computer Networks'));
     await demoPause();
     await tester.scrollUntilVisible(
-      find.text('Add timetable'),
+      find.text('Add schedule'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('Add timetable'));
+    await tester.tap(find.text('Add schedule'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), 'B6');
     await tester.pump();
@@ -265,7 +265,7 @@ void main() {
     await capture('dark');
     locale.value = const Locale('de');
     await tester.pumpAndSettle();
-    expect(find.text('Stundenplan anpassen'), findsOneWidget);
+    expect(find.text('Vorlesungsplan anpassen'), findsOneWidget);
     await capture('dark-de');
     expect(tester.takeException(), isNull);
     semantics.dispose();

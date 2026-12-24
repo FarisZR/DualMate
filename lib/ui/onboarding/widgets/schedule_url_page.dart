@@ -57,9 +57,8 @@ class _ScheduleUrlPageState extends State<ScheduleUrlPage> {
                           ? l.onboardingRaplaUrlInvalid
                           : l.onboardingIcalUrlInvalid)
                     : null,
-                hintText: isRapla
-                    ? l.onboardingRaplaUrlHint
-                    : l.onboardingIcalUrlHint,
+                labelText: l.timetableUrl,
+                hintText: isRapla ? l.onboardingRaplaUrlHint : null,
               ),
               onChanged: viewModel.setUrl,
             ),

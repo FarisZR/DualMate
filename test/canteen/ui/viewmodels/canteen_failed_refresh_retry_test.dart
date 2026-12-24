@@ -32,7 +32,7 @@ void main() {
       await model.loadWeek(day, forceRefresh: true);
       expect(model.dayContentStateFor(day).day.error, isNotNull);
       expect(model.visibleContentDays, [day]);
-      expect(model.dayContentStateFor(day), before);
+      expect(model.dayContentStateFor(day).meals, same(before.meals));
     },
   );
 
@@ -56,6 +56,38 @@ void main() {
     expect(sawCache, isTrue);
     expect(before.meals.single.name, 'Pasta');
     expect(model.dayContentStateFor(day), before);
+  });
+
+  test('refreshWeek reports whether the network answered', () async {
+    final provider = _OfflineThenOnlineProvider();
+    final model = CanteenViewModel(provider, TestCanteenLocationService());
+    addTearDown(model.dispose);
+    final day = DateTime(2026, 11, 30);
+
+    expect(await model.refreshWeek(day), isFalse);
+    provider.online = true;
+    expect(await model.refreshWeek(day), isTrue);
+    expect(model.dayContentStateFor(day).day.error, isNull);
+  });
+
+  test('a retry shows that it is running above the saved meals', () async {
+    final provider = _OfflineThenOnlineProvider()..online = true;
+    final model = CanteenViewModel(provider, TestCanteenLocationService());
+    addTearDown(model.dispose);
+    final day = DateTime(2026, 11, 30);
+    await model.loadWeek(day);
+    provider.online = false;
+    await model.refreshWeek(day);
+
+    final retrying = <bool>[];
+    model.addListener(
+      (String? _) => retrying.add(model.dayContentStateFor(day).isRetrying),
+      const [CanteenViewModel.weekStateProperty],
+    );
+    provider.online = true;
+    await model.refreshWeek(day);
+    expect(retrying.first, isTrue);
+    expect(retrying.last, isFalse);
   });
 
   test('reopening a week retries after a failed refresh', () async {

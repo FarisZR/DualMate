@@ -71,6 +71,11 @@ class StudyGradesViewModel extends BaseViewModel {
 
   bool _pageActivationInFlight = false;
   bool _refreshInFlight = false;
+
+  /// Whether the last request failed; what is on screen may be outdated.
+  bool _refreshFailed = false;
+  bool get refreshFailed => _refreshFailed;
+
   bool _autoRestoreSuppressed = false;
 
   StudyGradesViewModel(
@@ -196,9 +201,12 @@ class StudyGradesViewModel extends BaseViewModel {
 
     await _preferencesProvider.setLastViewedSemester(semesterName);
 
+    // Refreshing the shown semester keeps its grades readable meanwhile.
+    if (_currentSemesterName != semesterName) {
+      _currentSemester = Semester("", []);
+    }
     _currentSemesterName = semesterName;
     _currentSemesterLoad.isLoading = true;
-    _currentSemester = Semester("", []);
     notifyListeners("currentSemesterName");
     notifyListeners("currentSemester");
 
@@ -287,12 +295,30 @@ class StudyGradesViewModel extends BaseViewModel {
     return loaded;
   }
 
-  Future<void> refreshData({bool force = false}) async {
-    if (_loginState != LoginState.LoggedIn || _refreshInFlight) {
+  /// Loads a semester the student picked. Picking the shown one again only
+  /// does something if its grades are missing, such as after a failed load.
+  Future<void> selectSemester(String semesterName) async {
+    if (semesterName == _currentSemesterName &&
+        _currentSemester.modules.isNotEmpty) {
       return;
     }
+    try {
+      await loadSemester(semesterName, force: true);
+      _setRefreshFailed(false);
+    } catch (error, stackTrace) {
+      _setRefreshFailed(true);
+      if (!shouldSuppressDiagnosticsException(error)) {
+        Error.throwWithStackTrace(error, stackTrace);
+      }
+    }
+  }
+
+  /// Returns whether everything could be loaded.
+  Future<bool> refreshData({bool force = false}) async {
+    if (_loginState != LoginState.LoggedIn || _refreshInFlight) return false;
 
     _refreshInFlight = true;
+    var succeeded = false;
     try {
       if (force) {
         _dualisService.clearCache();
@@ -311,6 +337,7 @@ class StudyGradesViewModel extends BaseViewModel {
 
       if (await studyGradesLoad) {
         await _preferencesProvider.setDualisLastRefreshAt(DateTime.now());
+        succeeded = true;
       }
     } catch (error, stackTrace) {
       if (!shouldSuppressDiagnosticsException(error)) {
@@ -318,7 +345,16 @@ class StudyGradesViewModel extends BaseViewModel {
       }
     } finally {
       _refreshInFlight = false;
+      // Logging out cancels the loads, which is not a failure to report.
+      _setRefreshFailed(!succeeded && _loginState == LoginState.LoggedIn);
     }
+    return succeeded;
+  }
+
+  void _setRefreshFailed(bool failed) {
+    if (_refreshFailed == failed) return;
+    _refreshFailed = failed;
+    notifyIfMounted("refreshFailed");
   }
 
   Future<void> _loadInitialSemester({
@@ -360,6 +396,7 @@ class StudyGradesViewModel extends BaseViewModel {
     await _dualisService.logout();
 
     _loginState = LoginState.LoggedOut;
+    _refreshFailed = false;
     _studyGrades = null;
     _allModules = [];
     _semesterNames = [];

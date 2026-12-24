@@ -12,13 +12,13 @@ void main() {
     final dark = ColorPalettes.buildTheme(AppTheme.Dark)
         .extension<DatesAgendaTheme>()!;
 
-    expect(light.examContainer, const Color(0xFFFBE9E9));
-    expect(light.examForeground, const Color(0xFF3B0A0A));
-    expect(light.examAccent, const Color(0xFFB3261E));
+    expect(light.examContainer, const Color(0xFFFFEFD1));
+    expect(light.examForeground, const Color(0xFF3D2800));
+    expect(light.examAccent, const Color(0xFF7A5300));
     expect(light.specialEventContainer, const Color(0xFFE9F2FF));
     expect(light.divider, const Color(0xFFD8D8D8));
-    expect(dark.examContainer, const Color(0xFF3A1B1D));
-    expect(dark.examAccent, const Color(0xFFFFB4AB));
+    expect(dark.examContainer, const Color(0xFF3A2A0C));
+    expect(dark.examAccent, const Color(0xFFF5BF57));
     expect(dark.specialEventAccent, const Color(0xFFA9C7FF));
     expect(dark.divider, const Color(0xFF3A3A3A));
   });

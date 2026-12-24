@@ -4,6 +4,8 @@ import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:kiwi/kiwi.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
 import 'package:dualmate/common/ui/notification_api.dart';
+import 'package:dualmate/common/ui/text_styles.dart';
+import 'package:dualmate/common/ui/widgets/grouped_list.dart';
 import 'package:dualmate/native/widget/widget_helper.dart';
 import 'package:dualmate/schedule/business/schedule_source_identity.dart';
 import 'package:dualmate/schedule/model/schedule_source_type.dart';
@@ -207,7 +209,10 @@ class _TimetableCustomizationPageState
         },
         child: Scaffold(
           appBar: AppBar(
-            title: Text(l.timetableCustomize),
+            title: Text(
+              l.timetableCustomize,
+              style: sectionTitleStyle(context),
+            ),
             leading: IconButton(
               onPressed: _close,
               icon: const Icon(Icons.arrow_back),
@@ -224,10 +229,7 @@ class _TimetableCustomizationPageState
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(l.timetableLoadError),
-                        TextButton(
-                          onPressed: model.load,
-                          child: Text(l.timetableRetry),
-                        ),
+                        TextButton(onPressed: model.load, child: Text(l.retry)),
                       ],
                     ),
                   )
@@ -268,7 +270,7 @@ class _TimetableCustomizationPageState
                               SliverPadding(
                                 padding: const EdgeInsets.fromLTRB(
                                   20,
-                                  4,
+                                  8,
                                   20,
                                   24,
                                 ),
@@ -278,12 +280,16 @@ class _TimetableCustomizationPageState
                                           .length,
                                   itemBuilder: (context, index) {
                                     final source = model.sources[i];
-                                    final title =
-                                        model.modules[source.id]![index];
+                                    final modules = model.modules[source.id]!;
+                                    final title = modules[index];
                                     return Padding(
                                       key: ValueKey('${source.id}/$title'),
-                                      padding: const EdgeInsets.only(top: 4),
+                                      padding: EdgeInsets.only(
+                                        top: index == 0 ? 0 : 2,
+                                      ),
                                       child: TimetableModuleTile(
+                                        first: index == 0,
+                                        last: index == modules.length - 1,
                                         title: title,
                                         subtitle:
                                             model.isModuleInSchedule(
@@ -307,38 +313,20 @@ class _TimetableCustomizationPageState
                           SliverPadding(
                             padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                             sliver: SliverToBoxAdapter(
-                              child: Card.filled(
-                                margin: EdgeInsets.zero,
-                                color: Theme.of(context).colorScheme.onSurface
-                                    .withValues(alpha: .045),
-                                clipBehavior: Clip.antiAlias,
-                                child: ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 20,
-                                    vertical: 10,
-                                  ),
-                                  leading: Icon(
-                                    Icons.add,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .primary,
-                                    size: 30,
-                                  ),
-                                  title: Text(
-                                    l.timetableAdd,
-                                    style: TextStyle(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .primary,
-                                      fontWeight: FontWeight.w600,
+                              child: GroupedList(
+                                children: [
+                                  ListTile(
+                                    leading: const Icon(Icons.add_rounded),
+                                    title: Text(l.timetableAdd),
+                                    subtitle: Text(l.timetableAddDescription),
+                                    trailing: const Icon(
+                                      Icons.chevron_right_rounded,
                                     ),
+                                    onTap: model.saving
+                                        ? null
+                                        : () => _configure(),
                                   ),
-                                  subtitle: Text(l.timetableAddDescription),
-                                  trailing: const Icon(Icons.chevron_right),
-                                  onTap: model.saving
-                                      ? null
-                                      : () => _configure(),
-                                ),
+                                ],
                               ),
                             ),
                           ),
@@ -475,11 +463,7 @@ class _TimetableGroupHeaderState extends State<_TimetableGroupHeader> {
               backgroundColor: colors.primary.withValues(alpha: .10),
               child: Icon(Icons.calendar_today_outlined, color: colors.primary),
             ),
-            title: Text(
-              widget.source.label,
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
+            title: Text(widget.source.label, style: sectionTitleStyle(context)),
             subtitle: Text(
               '${widget.primary ? l.timetableMainCourse : l.timetableAdditional} · ${_sourceName(l, widget.source.type)}\n${l.timetableSelectedCount.replaceAll('{selected}', '$selected').replaceAll('{total}', '${widget.modules.length}')}',
             ),
@@ -515,7 +499,11 @@ class _TimetableGroupHeaderState extends State<_TimetableGroupHeader> {
             ),
           ),
         ),
-        if (refreshing) const LinearProgressIndicator(),
+        if (refreshing)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Center(child: ExpressiveLoadingIndicator()),
+          ),
         if (widget.expanded && widget.modules.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),

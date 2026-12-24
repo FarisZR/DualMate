@@ -189,6 +189,12 @@ class CanteenViewModel extends BaseViewModel {
     return nearest;
   }
 
+  /// Fetches a week the student asked for and returns whether that worked.
+  Future<bool> refreshWeek(DateTime weekStart) async {
+    await loadWeek(weekStart, forceRefresh: true);
+    return _weeklyRenderStates[weekStart]?.error == null;
+  }
+
   Future<void> loadWeek(
     DateTime weekStart, {
     bool forceRefresh = false,
@@ -209,9 +215,7 @@ class CanteenViewModel extends BaseViewModel {
         final hadContentBeforeLoad = _hasWeekContent(weekStart);
         _loadingWeeks[weekStart] = requestGeneration;
         _setWeekLoading(weekStart, isLoading: true);
-        if (!hadContentBeforeLoad) {
-          notifyIfMounted(weekStateProperty);
-        }
+        notifyIfMounted(weekStateProperty);
 
         try {
           final shouldReloadFromDatabase =

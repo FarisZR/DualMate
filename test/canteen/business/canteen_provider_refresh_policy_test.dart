@@ -40,6 +40,29 @@ void main() {
     ),
   );
 
+  test('cached meals keep the order of the canteen menu', () async {
+    final monday = DateTime(2026, 2, 9);
+    const names = ['Schnitzel', 'Curry', 'Pasta', 'Apfelstrudel'];
+    final revision = (await repository.initializeLocation(null, null)).revision;
+    await repository.replaceWeek(monday, addDays(monday, 7), revision, [
+      for (final (index, name) in names.indexed)
+        Meal(
+          date: monday,
+          name: name,
+          category: 'Linie ${names.length - index}',
+          price: 3.5,
+          notes: const [],
+          mealTypes: const [],
+        ),
+    ]);
+    final meals = await repository.queryMealsBetween(
+      monday,
+      addDays(monday, 7),
+      revision: revision,
+    );
+    expect(meals.map((meal) => meal.name), names);
+  });
+
   test('refreshWeekIfStale skips network when refreshed recently', () async {
     final scraper = _FakeCanteenScraper();
     final provider = CanteenProvider(

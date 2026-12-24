@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/widgets/app_sheet.dart';
 import 'package:dualmate/schedule/model/pending_timetable_rename.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -103,9 +104,7 @@ class _TimetableRenameReviewSheetState
             width: pane.width,
             child: Material(
               key: const ValueKey<String>('timetable_rename_review_sheet'),
-              color: isDark
-                  ? colors.surfaceContainerHighest
-                  : colors.surfaceContainerLow,
+              color: colors.surfaceContainerLow,
               surfaceTintColor: Colors.transparent,
               elevation: 3,
               shadowColor: Colors.black.withValues(alpha: isDark ? 0.55 : 0.18),
@@ -204,16 +203,7 @@ class _TimetableRenameReviewSheetState
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 32,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurfaceVariant.withValues(
-                      alpha: 0.4,
-                    ),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+                const SheetDragHandle(),
                 const SizedBox(height: 10),
                 Row(
                   children: [

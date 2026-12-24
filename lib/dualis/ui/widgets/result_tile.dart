@@ -33,16 +33,15 @@ class ResultTile extends StatelessWidget {
       null => null,
     };
     final failed = state == ExamState.Failed;
-    final foreground = failed
-        ? colors.onErrorContainer
-        : colors.onSecondaryContainer;
+    // Solid, because on a red phone theme both containers are the same pink.
+    final foreground = failed ? colors.onError : colors.onSecondaryContainer;
     const outer = Radius.circular(20);
     const inner = Radius.circular(4);
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, last ? 16 : 2),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
+          color: colors.surfaceContainer,
           borderRadius: BorderRadius.vertical(
             top: first ? outer : inner,
             bottom: last ? outer : inner,
@@ -69,16 +68,17 @@ class ResultTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              Flexible(
-                flex: 2,
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.45,
+                ),
                 child: Align(
                   alignment: Alignment.centerRight,
+                  widthFactor: 1,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(20),
-                      color: failed
-                          ? colors.errorContainer
-                          : colors.secondaryContainer,
+                      color: failed ? colors.error : colors.secondaryContainer,
                     ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(

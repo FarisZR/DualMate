@@ -1,15 +1,9 @@
 package com.fariszr.dualmate.widgetbridge
 
-import android.app.AlarmManager
 import android.appwidget.AppWidgetManager
-import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import android.util.Log
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -41,28 +35,6 @@ class DualmateWidgetBridgePlugin : FlutterPlugin, MethodChannel.MethodCallHandle
                 refreshAllWidgets(ctx)
                 result.success(null)
             }
-            "canScheduleExactAlarms" -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val alarmManager = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                    result.success(alarmManager.canScheduleExactAlarms())
-                } else {
-                    result.success(true)
-                }
-            }
-            "requestExactAlarmPermission" -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val intent = Intent(
-                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                        Uri.parse("package:${ctx.packageName}"),
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    try {
-                        ctx.startActivity(intent)
-                    } catch (exception: ActivityNotFoundException) {
-                        Log.w(TAG, "Exact alarm permission screen unavailable", exception)
-                    }
-                }
-                result.success(null)
-            }
             else -> {
                 result.notImplemented()
             }
@@ -88,6 +60,5 @@ class DualmateWidgetBridgePlugin : FlutterPlugin, MethodChannel.MethodCallHandle
             "com.fariszr.dualmate.widget.now.ScheduleNowWidget",
             "com.fariszr.dualmate.widget.canteen.CanteenTodayWidget",
         )
-        private const val TAG = "DualmateWidgetBridge"
     }
 }

@@ -125,33 +125,29 @@ void main() {
     });
   });
 
-  test('an incomplete result is shown, retried, and announced once', () {
+  test('an incomplete result keeps its notice until a retry completes it', () {
     fakeAsync((async) {
       final provider = TestScheduleProvider([classEntry(weekStart, 'Math')])
         ..online = true
         ..incomplete = true;
       final model = weeklyModel(provider);
-      var notices = 0;
-      model.setQueryFailureCallback((week, _) {
-        if (week != null) notices++;
-      });
-
       unawaited(model.openWeekContaining(weekStart));
       async.elapse(const Duration(milliseconds: 200));
 
       expect(model.weekSchedule!.entries.single.title, 'Math');
       expect(model.visibleWeekIncomplete, isTrue);
       expect(model.visibleWeekLoadFailed, isFalse);
-      expect(notices, 1);
+      expect(model.visibleWeekMayMissClasses, isTrue);
 
       async.elapse(const Duration(seconds: 20));
       expect(provider.fetches, greaterThan(2));
       expect(model.visibleWeekIncomplete, isTrue);
-      expect(notices, 1);
+      expect(model.visibleWeekMayMissClasses, isTrue);
 
       provider.incomplete = false;
       async.elapse(const Duration(seconds: 31));
       expect(model.visibleWeekIncomplete, isFalse);
+      expect(model.visibleWeekMayMissClasses, isFalse);
       final fetchesWhenComplete = provider.fetches;
       async.elapse(const Duration(minutes: 2));
       expect(provider.fetches, fetchesWhenComplete);

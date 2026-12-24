@@ -74,7 +74,13 @@ class _SettingsPageState extends State<SettingsPage> {
         value: settingsViewModel,
         child: CustomScrollView(
           slivers: [
-            SliverAppBar.large(pinned: true, title: Text(l.settingsPageTitle)),
+            SliverAppBar.large(
+              pinned: true,
+              title: Text(
+                l.settingsPageTitle,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
             SliverSafeArea(
               top: false,
               sliver: SliverToBoxAdapter(

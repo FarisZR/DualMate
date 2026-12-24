@@ -209,7 +209,7 @@ void main() {
     expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
 
     expect(find.byType(WeeklySchedulePage), findsOneWidget);
-    expect(find.text('No connection!'), findsOneWidget);
+    expect(find.text("Couldn't load. Check your connection."), findsOneWidget);
 
     await _disposeHarness(tester, scheduleViewModel);
   });

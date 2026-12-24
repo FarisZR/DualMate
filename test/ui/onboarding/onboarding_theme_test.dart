@@ -74,7 +74,7 @@ void main() {
             format: ui.ImageByteFormat.rawRgba,
           ))!;
           // Empty space within the active page, below the radio fields.
-          final offset = (600 * image.width + 195) * 4;
+          final offset = (690 * image.width + 195) * 4;
           final color = Color.fromARGB(
             255,
             pixels.getUint8(offset),

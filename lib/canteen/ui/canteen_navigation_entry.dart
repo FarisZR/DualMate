@@ -2,6 +2,7 @@ import 'package:dualmate/canteen/ui/canteen_page.dart';
 import 'package:dualmate/canteen/ui/viewmodels/canteen_view_model.dart';
 import 'package:dualmate/canteen/ui/widgets/canteen_help_dialog.dart';
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/widgets/content_width.dart';
 import 'package:dualmate/ui/navigation/navigation_entry.dart';
 import 'package:flutter/material.dart';
 import 'package:kiwi/kiwi.dart';
@@ -37,7 +38,7 @@ class CanteenNavigationEntry extends NavigationEntry<CanteenViewModel> {
 
   @override
   Widget build(BuildContext context) {
-    return CanteenPage();
+    return ContentWidth(child: CanteenPage());
   }
 
   @override

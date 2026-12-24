@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:ui' show FramePhase;
 
+import 'package:dualmate/common/ui/expressive_loading_indicator.dart';
 import 'package:dualmate/canteen/ui/canteen_page.dart';
 import 'package:dualmate/canteen/ui/widgets/meal_card.dart';
 import 'package:dualmate/common/appstart/performance_fixture_mode.dart';
@@ -1512,11 +1513,10 @@ Future<_ScenarioEvidence> _waitForCanteenContentWithProgression(
     description: 'Canteen page construction',
   );
 
-  final loading = find.byWidgetPredicate((widget) {
-    final key = widget.key;
-    return key is ValueKey<String> &&
-        key.value.startsWith('canteen_state_loading_');
-  }, description: 'Canteen loading state');
+  final loading = find.descendant(
+    of: find.byType(CanteenPage),
+    matching: find.byType(ExpressiveLoadingIndicator),
+  );
   final ready = find.byWidgetPredicate((widget) {
     final key = widget.key;
     return key is ValueKey<String> &&
@@ -1569,7 +1569,10 @@ Future<_ScenarioEvidence> _waitForDateRowsWithProgression(
   bool settle = true,
 }) async {
   final sections = find.byKey(const Key('dates_rapla_first_item'));
-  final loading = find.byType(LinearProgressIndicator);
+  final loading = find.descendant(
+    of: find.byType(DateManagementPage),
+    matching: find.byType(ExpressiveLoadingIndicator),
+  );
   var sawLoading = false;
   var sawRows = false;
   var sawOverlap = false;

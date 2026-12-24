@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/text_styles.dart';
+import 'package:dualmate/common/ui/widgets/app_sheet.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 import 'package:dualmate/native/widget/widget_helper.dart';
 import 'package:dualmate/schedule/business/schedule_source_provider.dart';
@@ -22,11 +24,8 @@ Future<bool?> showScheduleEntryDetailSheet(
 }) => showModalBottomSheet<bool>(
   useRootNavigator: true,
   context: context,
+  useSafeArea: true,
   isScrollControlled: true,
-  clipBehavior: Clip.antiAlias,
-  shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(28.0)),
-  ),
   builder: (_) => ScheduleEntryDetailBottomSheet(
     scheduleEntry: entry,
     reminderController: reminderController,
@@ -352,16 +351,13 @@ class _ScheduleEntryDetailBottomSheetState
         minChildSize: _minChildSize,
         maxChildSize: _maxChildSize,
         snap: false,
-        builder: (context, scrollController) => ColoredBox(
-          color: Theme.of(context).colorScheme.surface,
-          child: SingleChildScrollView(
-            controller: scrollController,
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-                child: _buildContent(context),
-              ),
+        builder: (context, scrollController) => SingleChildScrollView(
+          controller: scrollController,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: sheetPadding,
+              child: _buildContent(context),
             ),
           ),
         ),
@@ -389,27 +385,15 @@ class _ScheduleEntryDetailBottomSheetState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: Container(
-            width: 32,
-            height: 4,
-            decoration: BoxDecoration(
-              color: colors.onSurfaceVariant.withValues(alpha: 0.4),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
+        // Inside the scrollable, so dragging it resizes the sheet.
+        const SizedBox(height: 44, child: SheetDragHandle()),
         ScheduleEntryDetailHeaderLayout(
           leading: const SizedBox.shrink(),
           trailingExtent: actions.isEmpty ? 0 : actions.length * 48.0 + 8.0,
           title: Text(
             entry.title,
             softWrap: true,
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w600,
-              height: 1.25,
-            ),
+            style: sectionTitleStyle(context)?.copyWith(height: 1.25),
           ),
           trailing: actions.isEmpty
               ? null
@@ -505,13 +489,9 @@ class _ScheduleEntryDetailBottomSheetState
   }
 
   Widget _sectionCard(BuildContext context, Widget child) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: theme.colorScheme.onSurface.withValues(
-          alpha: isDark ? 0.06 : 0.045,
-        ),
+        color: sheetCardColor(context),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Padding(
@@ -604,11 +584,8 @@ class _ScheduleEntryDetailBottomSheetState
     ClassReminderRule? existingRule,
   ) async {
     final controller = _reminderController!;
-    await showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      showDragHandle: false,
+    await showAppSheet<void>(
+      context,
       builder: (sheetContext) => ReminderConfigurationSheet(
         existingRule: existingRule,
         onSave: (offset, scope) async {

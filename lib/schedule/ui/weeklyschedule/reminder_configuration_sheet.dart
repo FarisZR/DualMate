@@ -1,4 +1,6 @@
 import 'package:dualmate/common/i18n/localizations.dart';
+import 'package:dualmate/common/ui/widgets/app_sheet.dart';
+import 'package:dualmate/common/ui/widgets/grouped_list.dart';
 import 'package:dualmate/schedule/reminders/class_reminder.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -50,32 +52,15 @@ class _ReminderConfigurationSheetState
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          24,
-          12,
-          24,
-          24 + MediaQuery.viewInsetsOf(context).bottom,
+        padding: sheetPadding.copyWith(
+          bottom: sheetPadding.bottom + MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 32,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
+            SheetTitle(strings.classReminderSheetTitle),
             const SizedBox(height: 16),
-            Text(
-              strings.classReminderSheetTitle,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 12),
             RadioGroup<int>(
               groupValue: _custom ? -1 : _minutes,
               onChanged: (value) {
@@ -85,16 +70,15 @@ class _ReminderConfigurationSheetState
                   if (!_custom) _minutes = value!;
                 });
               },
-              child: Column(
+              child: GroupedList(
+                color: sheetCardColor(context),
                 children: [
                   for (final minutes in _presetMinutes)
                     RadioListTile<int>(
-                      contentPadding: EdgeInsets.zero,
                       value: minutes,
                       title: Text(_offsetLabel(strings, minutes)),
                     ),
                   RadioListTile<int>(
-                    contentPadding: EdgeInsets.zero,
                     value: -1,
                     title: Text(strings.classReminderCustom),
                   ),
@@ -103,7 +87,7 @@ class _ReminderConfigurationSheetState
             ),
             if (_custom)
               Padding(
-                padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12),
+                padding: const EdgeInsets.only(top: 12),
                 child: TextField(
                   controller: _customController,
                   autofocus: true,
@@ -116,24 +100,26 @@ class _ReminderConfigurationSheetState
                   ),
                 ),
               ),
-            const Divider(height: 24),
-            SegmentedButton<ClassReminderScope>(
-              segments: [
-                ButtonSegment(
-                  value: ClassReminderScope.oneTime,
-                  label: Text(strings.classReminderThisOccurrence),
-                  icon: const Icon(Icons.event_outlined),
-                ),
-                ButtonSegment(
-                  value: ClassReminderScope.recurring,
-                  label: Text(strings.classReminderEveryOccurrence),
-                  icon: const Icon(Icons.event_repeat_outlined),
-                ),
-              ],
-              selected: {_scope},
-              onSelectionChanged: _saving
-                  ? null
-                  : (selection) => setState(() => _scope = selection.first),
+            const SizedBox(height: 16),
+            RadioGroup<ClassReminderScope>(
+              groupValue: _scope,
+              onChanged: (value) {
+                if (_saving || value == null) return;
+                setState(() => _scope = value);
+              },
+              child: GroupedList(
+                color: sheetCardColor(context),
+                children: [
+                  RadioListTile(
+                    value: ClassReminderScope.oneTime,
+                    title: Text(strings.classReminderThisOccurrence),
+                  ),
+                  RadioListTile(
+                    value: ClassReminderScope.recurring,
+                    title: Text(strings.classReminderEveryOccurrence),
+                  ),
+                ],
+              ),
             ),
             if (_scope == ClassReminderScope.recurring) ...[
               const SizedBox(height: 16),
