@@ -9,7 +9,7 @@ Run these commands from this directory with Node.js 22.19 or newer.
 - `npm test` builds the static export in `out/` and checks both languages, metadata, crawler files, and redirects.
 - `npm run deploy` publishes the tested export to Cloudflare Workers Static Assets.
 
-The Website workflow deploys changes on `v2` using the repository secret `CLOUDFLARE_API_TOKEN` with Individual Workers Editor permission for `dualmate-website` only. The custom domain is attached directly to the Worker in Cloudflare so routine deployments need no DNS permissions.
+The Website workflow deploys changes on `main` using the repository secret `CLOUDFLARE_API_TOKEN` with Individual Workers Editor permission for `dualmate-website` only. The custom domain is attached directly to the Worker in Cloudflare so routine deployments need no DNS permissions.
 
 ## Pull request previews
 

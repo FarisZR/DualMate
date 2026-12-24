@@ -32,43 +32,23 @@ The app is designed to feel fast, clean, and easy to glance at. Instead of jumpi
 ## Screenshots
 
 <p align="center">
-  <!-- Phone (light mode) screenshots -->
-  <img src="screenshots/phone-light-schedule.png" alt="Phone - schedule (light)" width="200" />
-  <img src="screenshots/phone-light-reminder-setup.png" alt="Phone - Reminder seutp (light)" width="200" />
-  <img src="screenshots/phone-light-canteen.png" alt="Phone - canteen (light)" width="200" />
-  <img src="screenshots/phone-light-dates.png" alt="Phone - dates (light)" width="200" />
-  <img src="screenshots/phone-light-dualis.png" alt="Phone - dualis (light)" width="200" />
-  <img src="screenshots/phone-light-exams.png" alt="Phone - exams (light)" width="200" />
+  <!-- Phone screenshots, shared with the website -->
+  <img src="website/public/app/en/schedule.webp" alt="Phone - schedule" width="200" />
+  <img src="website/public/app/en/customize.webp" alt="Phone - customize schedule" width="200" />
+  <img src="website/public/app/en/reminders.webp" alt="Phone - class reminder" width="200" />
+  <img src="website/public/app/en/canteen.webp" alt="Phone - canteen" width="200" />
+  <img src="website/public/app/en/dates.webp" alt="Phone - dates" width="200" />
+  <img src="website/public/app/en/dualis.webp" alt="Phone - Dualis grades" width="200" />
+  <img src="website/public/app/en/exams.webp" alt="Phone - Dualis exams" width="200" />
 </p>
 
 <p align="center">
-  <!-- Timetable customization, captured in German -->
-  <img src="screenshots/phone-light-timetable-customization.png" alt="Stundenplan anpassen: Module aus mehreren Kursen kombinieren (hell)" width="250" />
-  <img src="screenshots/phone-dark-timetable-customization.png" alt="Stundenplan anpassen: Hauptkurs und zusätzlichen Stundenplan auswählen (dunkel)" width="250" />
+  <!-- Tablet designs, hosted as attachments of PR #179 -->
+  <img src="https://github.com/user-attachments/assets/6786c959-9a07-487c-81bc-ee9060c69e49" alt="Tablet - schedule" width="380" />
+  <img src="https://github.com/user-attachments/assets/f8301d27-255c-4a95-9f1b-86e18457d1a4" alt="Tablet - customize schedule" width="380" />
+  <img src="https://github.com/user-attachments/assets/c9e157c7-7929-444b-9c41-a834c1ede23e" alt="Tablet - Dualis grades" width="380" />
+  <img src="https://github.com/user-attachments/assets/3daa7f9c-75f7-496b-8db9-3e1afb79413a" alt="Tablet - canteen" width="380" />
 </p>
-
-<p align="center">
-  <img src="screenshots/tablet-light-timetable-customization.png" alt="Tablet: Module mehrerer Kurse zu einem Stundenplan kombinieren (Deutsch, hell)" width="380" />
-  <img src="screenshots/tablet-dark-timetable-customization.png" alt="Tablet: Hauptkurs und zusätzlichen Stundenplan anpassen (Deutsch, dunkel)" width="380" />
-</p>
-
-German captures of timetable customization are also available in the
-[Play Store screenshot project](store-assets/play-store-screenshots/README.md),
-including ready-to-upload German slides for
-[phones](store-assets/play-store-screenshots/exports/de/timetable-customization.png)
-and [tablets](store-assets/play-store-screenshots/exports/de/timetable-customization-tablet.png).
-
-<p align="center">
-  <!-- Tablet (dark mode) screenshots -->
-  <img src="screenshots/tablet-schedule.jpg" alt="Tablet - schedule (dark)" width="760" />
-  <img src="screenshots/tablet-reminder-setup.jpg" alt="Tablet - Reminder setup (dark)" width="380" />
-  <img src="screenshots/tablet-canteen.jpg" alt="Tablet - canteen (dark)" width="380" />
-  <img src="screenshots/tablet-dates.jpg" alt="Tablet - dates (dark)" width="380" />
-  <img src="screenshots/tablet-dualis.jpg" alt="Tablet - dualis (dark)" width="380" />
-  <img src="screenshots/tablet-exams.jpg" alt="Tablet - exams (dark)" width="380" />
-  
-</p>
-
 
 ## Core features
 
@@ -92,7 +72,7 @@ The canteen page helps you decide where and what to eat without leaving the app.
 - Switch between supported DHBW canteen locations.
 - See meal names, categories, prices, notes, and allergens when available.
 - Filter meals, including vegetarian, vegan, and no-pork options.
-- Jump back to today when browsing other days.
+- Pick a day from the strip at the top or swipe between days.
 
 Supported canteen locations include DHBW Karlsruhe, DHBW CAS / Heilbronn, DHBW Mannheim, DHBW Mosbach, DHBW Stuttgart, DHBW Ravensburg, DHBW Villingen-Schwenningen, DHBW Lörrach, DHBW Horb, DHBW Heidenheim, and DHBW Friedrichshafen.
 
