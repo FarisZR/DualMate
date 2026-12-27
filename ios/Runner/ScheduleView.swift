@@ -6,6 +6,7 @@ struct ScheduleView: View {
     @State private var showingWeek = false
     @State private var selected: CampusEvent?
     @State private var editing = false
+    @State private var showingSettings = false
     private var day: Date { campus.scheduleDay }
     private var week: Week? {
         guard let week = campus.week, week.start.sameDay(day.monday) else { return nil }
@@ -52,8 +53,8 @@ struct ScheduleView: View {
                         Label("Week", systemImage: "list.bullet")
                     }
                 }
-                NavigationLink {
-                    SettingsView()
+                Button {
+                    showingSettings = true
                 } label: {
                     Label("Settings", systemImage: "gearshape")
                 }
@@ -66,6 +67,17 @@ struct ScheduleView: View {
             if configured { campus.perform("week", ["day": day.millis]) }
         }
         .refreshable { if settings.configured { await campus.send("refreshWeek") } }
+        .sheet(isPresented: $showingSettings) {
+            NavigationStack {
+                SettingsView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showingSettings = false }
+                        }
+                    }
+            }
+            .campusAlerts(campus)
+        }
         .sheet(isPresented: $editing) { TimetablesView() }
         .sheet(item: $selected) { event in
             EventDetail(event: event, allowReminder: true).presentationDetents([.medium, .large])

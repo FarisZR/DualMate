@@ -50,6 +50,7 @@ final class CampusUITests: XCTestCase {
         capture("modul")
         tap(app.tabBars.buttons["Stundenplan"])
         tap(app.buttons["Einstellungen"])
+        XCTAssertTrue(app.buttons["Stundenpläne"].waitForExistence(timeout: 8), app.debugDescription)
         capture("einstellungen")
     }
 
