@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ScheduleView: View {
     let settings: CampusSettings
+    @Environment(\.horizontalSizeClass) private var widthClass
     @EnvironmentObject private var campus: CampusService
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var selected: CampusEvent?
@@ -36,7 +37,7 @@ struct ScheduleView: View {
                                     Button {
                                         selected = event
                                     } label: {
-                                        EventRow(event: event, dateFirst: true)
+                                        EventRow(event: event)
                                     }
                                     .buttonStyle(.plain)
                                     Divider()
@@ -71,7 +72,7 @@ struct ScheduleView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if settings.configured {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: widthClass == .regular ? .topBarTrailing : .topBarLeading) {
                     Button("Today") { campus.scheduleDay = Date() }
                 }
             }
@@ -166,7 +167,6 @@ extension CampusEvent {
 
 struct EventRow: View {
     let event: CampusEvent
-    var dateFirst = false
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -174,24 +174,26 @@ struct EventRow: View {
             size.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
         layout {
-            VStack(alignment: .trailing, spacing: 4) {
-                if dateFirst {
-                    Text(event.start, format: .dateTime.day()).font(.title2.bold())
-                    Text(event.start, format: .dateTime.weekday(.abbreviated)).font(.subheadline).foregroundStyle(
-                        .secondary)
-                } else if event.marker {
-                    Text("All day").font(.caption)
+            if size.isAccessibilitySize {
+                Text(event.start, format: .dateTime.weekday(.wide).day().month(.wide))
+                if event.marker {
+                    Text("All day")
                 } else {
-                    Text(event.start, style: .time).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                    Text(event.end, style: .time).font(.subheadline).foregroundStyle(.secondary)
+                    Text(event.start..<event.end, format: .interval.hour().minute())
                 }
+            } else {
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(event.start, format: .dateTime.day()).font(.title2.bold())
+                    Text(event.start, format: .dateTime.weekday(.abbreviated))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                .monospacedDigit().frame(minWidth: 38, alignment: .trailing)
             }
-            .monospacedDigit().frame(minWidth: dateFirst ? 38 : 64, alignment: .trailing)
             VStack(alignment: .leading, spacing: 5) {
                 Text(event.title).font(.headline).foregroundStyle(.primary)
                 if !event.room.isEmpty { Label(event.room, systemImage: "mappin.and.ellipse") }
                 if !event.professor.isEmpty { Label(event.professor, systemImage: "person") }
-                if dateFirst && !event.start.sameDay(event.end) {
+                if !event.start.sameDay(event.end) {
                     Text(event.start..<event.end, format: .interval.day().month())
                 }
             }

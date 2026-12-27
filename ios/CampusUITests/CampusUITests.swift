@@ -17,12 +17,8 @@ final class CampusUITests: XCTestCase {
         tap(app.buttons["Done"])
         let range = app.staticTexts["weekRange"]
         let current = range.label
-        #if ISIM
-            tap(app.buttons["Next week"])
-        #else
-            app.swipeLeft()
-            settle()
-        #endif
+        app.swipeLeft()
+        settle()
         XCTAssertNotEqual(range.label, current)
         XCTAssertTrue(row.waitForExistence(timeout: 12))
         tap(app.buttons["Today"])
@@ -44,6 +40,18 @@ final class CampusUITests: XCTestCase {
         XCTAssertTrue(meal.exists)
         XCTAssertFalse(button(containing: "Grill").exists)
         capture("vegan")
+        #if ISIM
+            // isim exposes the entire date picker row as one accessibility element.
+            let dates = button(containing: "Next week")
+            let previous = dates.label
+            dates.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.19)).tap()
+            settle()
+            XCTAssertNotEqual(dates.label, previous)
+        #else
+            tap(app.buttons["Next week"])
+        #endif
+        XCTAssertTrue(meal.waitForExistence(timeout: 12))
+        XCTAssertFalse(button(containing: "Grill").exists)
     }
 
     func testStudy() {

@@ -24,7 +24,7 @@ struct DatesView: View {
                             Button {
                                 selected = event
                             } label: {
-                                EventRow(event: event, dateFirst: true)
+                                EventRow(event: event)
                             }
                             .buttonStyle(.plain)
                         }

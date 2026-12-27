@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CanteenView: View {
     let settings: CampusSettings
+    @Environment(\.horizontalSizeClass) private var widthClass
     @EnvironmentObject private var campus: CampusService
     @State private var selected: Meal?
     private var day: Date { campus.menuDay }
@@ -52,7 +53,9 @@ struct CanteenView: View {
         }
         .navigationTitle("Canteen")
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { Button("Today") { campus.menuDay = Date() } }
+            ToolbarItem(placement: widthClass == .regular ? .topBarTrailing : .topBarLeading) {
+                Button("Today") { campus.menuDay = Date() }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Filter", selection: Binding(get: { menu?.filter ?? "all" }, set: filter)) {

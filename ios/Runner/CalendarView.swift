@@ -97,17 +97,10 @@ struct TimeGrid: View {
         Button {
             pickEvent(event)
         } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(event.title).font(.caption.bold()).fontWidth(.condensed)
-                    .lineLimit(3).allowsTightening(true).minimumScaleFactor(0.86)
-                    .foregroundStyle(Color.primary)
-                if !event.room.isEmpty && height > 46 {
-                    Text(event.room).font(.caption2).lineLimit(1).foregroundStyle(Color.secondary)
-                }
-                if height > 72 {
-                    Text(event.start, style: .time).font(.caption2.monospacedDigit())
-                        .lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Color.secondary)
-                }
+            ViewThatFits(in: .vertical) {
+                contents(event, room: true, time: true)
+                contents(event, room: true, time: false)
+                contents(event, room: false, time: false)
             }
             .padding(.leading, 5).padding(.trailing, 2).padding(.vertical, 4)
             .frame(width: max(1, width), height: max(14, height), alignment: .topLeading)
@@ -120,6 +113,21 @@ struct TimeGrid: View {
         .accessibilityLabel(
             Text(event.title) + Text(", ") + Text(event.start, format: .dateTime.weekday(.wide).hour().minute())
                 + Text(", " + event.room))
+    }
+
+    private func contents(_ event: CampusEvent, room: Bool, time: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(event.title).font(.caption.bold()).fontWidth(.condensed)
+                .lineLimit(3).allowsTightening(true).minimumScaleFactor(0.86)
+                .foregroundStyle(Color.primary)
+            if room && !event.room.isEmpty {
+                Text(event.room).font(.caption2).lineLimit(1).foregroundStyle(Color.secondary)
+            }
+            if time {
+                Text(event.start, style: .time).font(.caption2.monospacedDigit())
+                    .lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(Color.secondary)
+            }
+        }
     }
 
     private func position(_ date: Date) -> CGFloat {

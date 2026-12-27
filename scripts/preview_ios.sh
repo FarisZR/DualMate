@@ -36,7 +36,7 @@ if [[ ${1:-} == --test ]]; then
     -resultBundlePath "$output/results" "$@"
 fi
 isim build "${settings[@]}"
-for screen in Schedule Canteen Grades Dates Settings; do
+for screen in Schedule AccessibleSchedule Canteen Grades Dates Settings; do
   ISIM_DATA="$output/device-$screen" isim preview build/Campus.app "$screen" "$@" -o "$output/$screen.png" &
   pids+=("$!")
 done

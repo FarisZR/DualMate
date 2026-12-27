@@ -30,7 +30,9 @@ final class CampusService: ObservableObject {
     @Published var error: CampusError?
     @Published var tab = CampusTab.schedule
     @Published var scheduleDay = Date()
-    @Published var menuDay = Date()
+    @Published var menuDay = Date() {
+        didSet { pickedMenuDay = true }
+    }
     private var pickedMenuDay = false
     @Published var startupFailed = false
 
@@ -49,7 +51,6 @@ final class CampusService: ObservableObject {
                 let suggested = value.suggested
             {
                 menuDay = suggested
-                pickedMenuDay = true
             }
             menu = value
         case "dates": dates = try decoder.decode(Dates.self, from: data)
@@ -92,7 +93,6 @@ final class CampusService: ObservableObject {
             scheduleDay = day
             tab = .schedule
         case "canteen":
-            pickedMenuDay = true
             menuDay = day
             tab = .canteen
         default: return
