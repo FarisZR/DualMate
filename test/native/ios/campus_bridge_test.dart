@@ -44,7 +44,15 @@ void main() {
       final snapshot = eventSnapshot(entry);
       expect(snapshot['marker'], true);
       final widget =
-          (widgetSnapshot([entry], [])['events'] as List).single as Map;
+          (widgetSnapshot(
+                        [entry],
+                        [],
+                        start: DateTime(2026, 10, 26),
+                        end: DateTime(2026, 11, 9),
+                      )['events']
+                      as List)
+                  .single
+              as Map;
       expect(
         widget.keys,
         unorderedEquals(['id', 'start', 'title', 'room', 'marker']),
@@ -134,12 +142,32 @@ void main() {
         'title': 'Datenbanken',
         'selected': false,
       });
+      await session.handle('edit', {
+        'action': 'rename',
+        'id': source['id'],
+        'label': 'TINF',
+      });
+      final renamed = (states['editor']!['sources'] as List).first;
+      expect(renamed['name'], 'TINF');
+      expect(renamed['id'], source['id']);
+      expect(
+        (renamed['modules'] as List).firstWhere(
+          (m) => m['title'] == 'Datenbanken',
+        )['selected'],
+        false,
+      );
       expect(states['editor']!['dirty'], true);
       expect(session.sources.timetables.first.includes('Datenbanken'), true);
       final day = DateTime.now().millisecondsSinceEpoch;
       await session.handle('week', {'day': day});
       await session.updateWidgets();
       expect((states['widgets']!['events'] as List).first['room'], isNotEmpty);
+      final today = toStartOfDay(DateTime.now());
+      expect(states['widgets']!['start'], today.millisecondsSinceEpoch);
+      expect(
+        states['widgets']!['end'],
+        addDays(today, 14).millisecondsSinceEpoch,
+      );
       final meals = states['widgets']!['meals'] as List;
       expect(meals, isNotEmpty);
       expect(
@@ -169,13 +197,21 @@ void main() {
           states['week.${start.millisecondsSinceEpoch}'] = visible;
       }
       if (isPerformanceFixtureMode) {
-        for (final filter in ['noPork', 'vegetarian', 'vegan']) {
-          await session.handle('menu', {'day': day, 'filter': filter});
-          states['menu.$filter'] = states['menu']!;
+        for (final offset in [-7, 7, 0]) {
+          final start = addDays(monday, offset).millisecondsSinceEpoch;
+          for (final filter in ['noPork', 'vegetarian', 'vegan', 'all']) {
+            await session.handle('menu', {'day': start, 'filter': filter});
+            final menu = states['menu']!;
+            expect(menu['start'], start);
+            expect(menu['filter'], filter);
+            expect((menu['meals'] as List).length, switch (filter) {
+              'vegan' => 5,
+              'vegetarian' => 10,
+              _ => 15,
+            });
+            states['menu.$start.$filter'] = menu;
+          }
         }
-        expect((states['menu.vegan']!['meals'] as List).length, 5);
-        expect((states['menu.vegetarian']!['meals'] as List).length, 10);
-        await session.handle('menu', {'day': day, 'filter': 'all'});
         await session.handle('dates', {});
         expect(states['dates']!['events'], isNotEmpty);
       }

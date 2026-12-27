@@ -27,6 +27,6 @@ On Android the schedule and canteen widgets are native Kotlin. They read the app
 
 ## iOS
 
-The schedule and canteen widgets use WidgetKit. The Dart session writes the next two weeks of filtered classes and the corresponding cached menu weeks through the Runner. The Runner replaces `campus.json` atomically in `group.com.fariszr.dualmate` and asks WidgetKit to refresh. Each timeline switches days at local midnight. A missing snapshot prompts the student to open the app.
+The schedule and canteen widgets use WidgetKit. The Dart session writes the next two weeks of filtered classes and the corresponding cached menu weeks through the Runner. The Runner replaces `campus.json` atomically in `group.com.fariszr.dualmate` and asks WidgetKit to refresh. Each timeline switches days at local midnight. A missing snapshot or a date outside its two-week window prompts the student to open the app.
 
 Both widgets support medium and large sizes. A tap opens the corresponding day using `dualmate://schedule/<milliseconds>` or `dualmate://canteen/<milliseconds>`. WidgetKit does not open the database or query any campus server.

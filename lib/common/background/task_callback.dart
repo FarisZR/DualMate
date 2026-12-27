@@ -7,3 +7,13 @@ abstract class TaskCallback {
 
   String getName();
 }
+
+/// Hosts such as BGTaskScheduler need the outcome of the refresh.
+abstract class RefreshTask extends TaskCallback {
+  Future<bool> refresh();
+
+  @override
+  Future<void> run() async {
+    await refresh();
+  }
+}

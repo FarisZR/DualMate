@@ -76,7 +76,7 @@ private struct DailyView: View {
                 Image(systemName: schedule ? "calendar" : "fork.knife").foregroundStyle(.red)
                 Text(entry.date, format: .dateTime.weekday(.wide).day().month(.abbreviated)).font(.headline)
             }
-            if let data = entry.data {
+            if let data = entry.data, (data.start..<data.end).contains(entry.date) {
                 if schedule { classes(data) } else { meals(data) }
             } else {
                 Text("Open DualMate to refresh")

@@ -176,8 +176,11 @@ class CampusSession {
       case 'activity':
         await _activity(args);
       case 'background':
-        await runRegisteredTask(BackgroundScheduleUpdate.name);
-        await runRegisteredTask(BackgroundCanteenUpdate.name);
+        final success = await runRegisteredRefreshes([
+          BackgroundScheduleUpdate.name,
+          BackgroundCanteenUpdate.name,
+        ]);
+        if (!success) throw PlatformException(code: 'unavailable');
       default:
         throw MissingPluginException();
     }
@@ -465,7 +468,10 @@ class CampusSession {
         .expand((week) => week)
         .where((day) => !day.date.isBefore(start) && day.date.isBefore(end))
         .expand((day) => day.meals);
-    await publish('widgets', widgetSnapshot(entries, meals));
+    await publish(
+      'widgets',
+      widgetSnapshot(entries, meals, start: start, end: end),
+    );
     if (await preferences.getNotifyAboutNextDay()) await previews.sync(entries);
   }
 

@@ -10,7 +10,7 @@ import 'package:dualmate/schedule/service/schedule_source.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
 import 'package:kiwi/kiwi.dart';
 
-class BackgroundScheduleUpdate extends TaskCallback {
+class BackgroundScheduleUpdate extends RefreshTask {
   static const String name = 'BackgroundScheduleUpdate';
   static const Duration _updateInterval = Duration(hours: 4);
   final ScheduleProvider scheduleProvider;
@@ -27,10 +27,11 @@ class BackgroundScheduleUpdate extends TaskCallback {
     this.reminderController,
   });
 
-  Future updateSchedule() async {
+  @override
+  Future<bool> refresh() async {
     if (!scheduleSource.currentScheduleSource.canQuery()) {
       print("Cancelled update due to an invalid schedule source configuration");
-      return;
+      return true;
     }
 
     var today = toStartOfWeek(DateTime.now());
@@ -38,13 +39,15 @@ class BackgroundScheduleUpdate extends TaskCallback {
 
     var cancellationToken = CancellationToken();
 
+    final bool complete;
     try {
-      await scheduleProvider.getUpdatedSchedule(
+      final result = await scheduleProvider.getUpdatedSchedule(
         today,
         end,
         cancellationToken,
         origin: ScheduleRefreshOrigin.backgroundPeriodic,
       );
+      complete = !result.affectsRequestedSchedule;
       final controller =
           reminderController ??
           (KiwiContainer().isRegistered<ClassReminderController>()
@@ -75,7 +78,7 @@ class BackgroundScheduleUpdate extends TaskCallback {
       print(
         "Background schedule update next: retry in ${_updateInterval.inHours}h",
       );
-      return;
+      return false;
     }
 
     try {
@@ -96,12 +99,10 @@ class BackgroundScheduleUpdate extends TaskCallback {
     }
 
     print("Finished updating schedule");
-    print("Background schedule update status: success");
-  }
-
-  @override
-  Future<void> run() async {
-    await updateSchedule();
+    print(
+      "Background schedule update status: ${complete ? 'success' : 'partial'}",
+    );
+    return complete;
   }
 
   @override

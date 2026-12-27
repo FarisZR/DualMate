@@ -130,6 +130,11 @@ struct TimetablesView: View {
 private struct EditSource: View {
     let primary: Bool
     var replacing: Editor.Source?
+    private var nameOnly: Bool {
+        guard let replacing else { return false }
+        return source.type == replacing.type && source.label != replacing.name
+            && source.url.isEmpty && source.username.isEmpty && source.password.isEmpty
+    }
     @EnvironmentObject private var campus: CampusService
     @Environment(\.dismiss) private var dismiss
     @State private var source = SourceForm()
@@ -153,14 +158,14 @@ private struct EditSource: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") {
                     var args = source.arguments
-                    args["action"] = "put"
+                    args["action"] = nameOnly ? "rename" : "put"
                     args["id"] = replacing?.id
                     busy = true
                     Task {
                         if await campus.send("edit", args) { dismiss() }
                         busy = false
                     }
-                }.disabled(!source.complete || busy)
+                }.disabled((!source.complete && !nameOnly) || busy)
             }
         }
     }

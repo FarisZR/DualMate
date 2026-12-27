@@ -98,6 +98,7 @@ struct WidgetData: Decodable {
         let name: String
         let price: Double
     }
+    let start, end: Date
     let events: [ClassRow]
     let meals: [MealRow]
 

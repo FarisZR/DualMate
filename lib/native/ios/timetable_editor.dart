@@ -40,6 +40,22 @@ class TimetableEditor {
         draft.remove(selected());
       case 'refresh':
         await draft.refreshModules(selected());
+      case 'rename':
+        final old = selected();
+        final label = (args['label'] as String).trim();
+        await draft.put(
+          TimetableConfiguration(
+            id: old.id,
+            label: label.isEmpty
+                ? TimetableRepository.labelFor(old.type, old.value)
+                : label,
+            type: old.type,
+            value: old.value,
+            includeAll: old.includeAll,
+            exceptions: old.exceptions,
+          ),
+          replacingId: old.id,
+        );
       case 'put':
         await _put(draft, args);
       case 'save':

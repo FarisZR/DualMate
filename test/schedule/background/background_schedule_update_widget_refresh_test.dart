@@ -25,7 +25,7 @@ void main() {
       widgetHelper,
     );
 
-    await update.updateSchedule();
+    expect(await update.refresh(), true);
 
     expect(scheduleProvider.updatedCalls, 1);
     expect(
@@ -50,7 +50,7 @@ void main() {
       widgetHelper,
     );
 
-    await update.updateSchedule();
+    expect(await update.refresh(), true);
 
     expect(scheduleProvider.updatedCalls, 1);
     expect(
@@ -75,7 +75,7 @@ void main() {
       widgetHelper,
     );
 
-    await update.updateSchedule();
+    expect(await update.refresh(), true);
 
     expect(scheduleProvider.updatedCalls, 0);
     expect(widgetHelper.refreshCalls, 0);
@@ -96,7 +96,7 @@ void main() {
       widgetHelper,
     );
 
-    await expectLater(update.updateSchedule(), completes);
+    expect(await update.refresh(), false);
     expect(widgetHelper.refreshCalls, 0);
   });
 }

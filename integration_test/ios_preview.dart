@@ -48,7 +48,7 @@ Future<void> seedCampus() async {
     CancellationToken(),
   );
   final location = await c.resolve<CanteenLocationService>().readSelection();
-  for (final monday in [start, addDays(start, 7)]) {
+  for (final monday in [addDays(start, -7), start, addDays(start, 7)]) {
     await c.resolve<CanteenMealRepository>().replaceWeek(
       monday,
       addDays(monday, 7),
