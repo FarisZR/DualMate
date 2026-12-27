@@ -6,7 +6,9 @@ struct CanteenView: View {
     @State private var selected: Meal?
     private var day: Date { campus.menuDay }
     private var menu: MenuWeek? {
-        guard let menu = campus.menu, menu.location == settings.location, menu.start.sameDay(day.monday) else { return nil }
+        guard let menu = campus.menu, menu.location == settings.location, menu.start.sameDay(day.monday) else {
+            return nil
+        }
         return menu
     }
 
@@ -21,20 +23,28 @@ struct CanteenView: View {
                 let meals = menu.meals.filter { $0.date.sameDay(day) }
                 Section {
                     ForEach(meals) { meal in
-                        Button { selected = meal } label: { MealRow(meal: meal) }
-                            .buttonStyle(.plain)
+                        Button {
+                            selected = meal
+                        } label: {
+                            MealRow(meal: meal)
+                        }
+                        .buttonStyle(.plain)
                     }
                     if meals.isEmpty && !menu.failed {
-                        if menu.loading { ProgressView().frame(maxWidth: .infinity) }
-                        else if menu.filter != "all" {
+                        if menu.loading {
+                            ProgressView().frame(maxWidth: .infinity)
+                        } else if menu.filter != "all" {
                             Button("Clear filter") { filter("all") }
                         } else {
                             Label("No menu for this day", systemImage: "fork.knife").foregroundStyle(.secondary)
                         }
                     }
                 } header: {
-                    if menu.filter == "all" { Text(day, format: .dateTime.weekday(.wide).day().month(.wide)) }
-                    else { Text(filterName(menu.filter)) }
+                    if menu.filter == "all" {
+                        Text(day, format: .dateTime.weekday(.wide).day().month(.wide))
+                    } else {
+                        Text(filterName(menu.filter))
+                    }
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity)
@@ -51,7 +61,10 @@ struct CanteenView: View {
                         }
                     }
                 } label: {
-                    Label("Filter", systemImage: menu?.filter == "all" ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                    Label(
+                        "Filter",
+                        systemImage: menu?.filter == "all"
+                            ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
                 }
             }
         }
@@ -94,7 +107,10 @@ private struct MealRow: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(meal.category).font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                if meal.price > 0 { Text(meal.price, format: .currency(code: "EUR")).font(.headline).foregroundStyle(.primary).fixedSize() }
+                if meal.price > 0 {
+                    Text(meal.price, format: .currency(code: "EUR")).font(.headline).foregroundStyle(.primary)
+                        .fixedSize()
+                }
             }
             Text(meal.name).font(.headline).foregroundStyle(.primary)
             ForEach(meal.types, id: \.self) { type in

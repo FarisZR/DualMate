@@ -30,7 +30,8 @@ struct ScheduleView: View {
                 }
             } else {
                 Section {
-                    ContentUnavailableView("Add a timetable", systemImage: "calendar.badge.plus",
+                    ContentUnavailableView(
+                        "Add a timetable", systemImage: "calendar.badge.plus",
                         description: Text("Connect Rapla, iCal or Dualis to see your classes."))
                     Button("Set up timetable") { editing = true }.frame(maxWidth: .infinity)
                 }
@@ -42,11 +43,20 @@ struct ScheduleView: View {
                 Button("Today") { campus.scheduleDay = Date() }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { showingWeek.toggle() } label: {
-                    if showingWeek { Label("Day", systemImage: "calendar") }
-                    else { Label("Week", systemImage: "list.bullet") }
+                Button {
+                    showingWeek.toggle()
+                } label: {
+                    if showingWeek {
+                        Label("Day", systemImage: "calendar")
+                    } else {
+                        Label("Week", systemImage: "list.bullet")
+                    }
                 }
-                Button { editing = true } label: { Label("Timetables", systemImage: "slider.horizontal.3") }
+                NavigationLink {
+                    SettingsView()
+                } label: {
+                    Label("Settings", systemImage: "gearshape")
+                }
             }
         }
         .task(id: day.monday) {
@@ -66,16 +76,27 @@ struct ScheduleView: View {
     private func agenda(_ week: Week) -> some View {
         let days = showingWeek ? (0..<7).map { week.start.adding(days: $0) } : [day]
         ForEach(days, id: \.self) { date in
-            let events = week.events.filter { $0.start.sameDay(date) || ($0.start < Calendar.current.startOfDay(for: date) && $0.end > Calendar.current.startOfDay(for: date)) }
+            let events = week.events.filter {
+                $0.start.sameDay(date)
+                    || ($0.start < Calendar.current.startOfDay(for: date)
+                        && $0.end > Calendar.current.startOfDay(for: date))
+            }
             if !events.isEmpty || !showingWeek {
                 Section {
                     ForEach(events) { event in
-                        Button { selected = event } label: { EventRow(event: event) }
-                            .buttonStyle(.plain)
+                        Button {
+                            selected = event
+                        } label: {
+                            EventRow(event: event)
+                        }
+                        .buttonStyle(.plain)
                     }
                     if events.isEmpty && !week.failed {
-                        if week.loading { ProgressView().frame(maxWidth: .infinity) }
-                        else { Label("No classes", systemImage: "sun.max").foregroundStyle(.secondary) }
+                        if week.loading {
+                            ProgressView().frame(maxWidth: .infinity)
+                        } else {
+                            Label("No classes", systemImage: "sun.max").foregroundStyle(.secondary)
+                        }
                     }
                 } header: {
                     Text(date, format: .dateTime.weekday(.wide).day().month(.wide))
@@ -129,12 +150,15 @@ struct EventRow: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        let layout =
+            size.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
         layout {
             VStack(alignment: .trailing, spacing: 4) {
                 if dateFirst {
                     Text(event.start, format: .dateTime.day()).font(.title2.bold())
-                    Text(event.start, format: .dateTime.weekday(.abbreviated)).font(.subheadline).foregroundStyle(.secondary)
+                    Text(event.start, format: .dateTime.weekday(.abbreviated)).font(.subheadline).foregroundStyle(
+                        .secondary)
                 } else if event.marker {
                     Text("All day").font(.caption)
                 } else {
@@ -183,7 +207,11 @@ struct EventDetail: View {
                     if !event.start.sameDay(event.end) {
                         Text(event.end, style: .date)
                     } else if !event.marker {
-                        HStack { Text(event.start, style: .time); Text("–"); Text(event.end, style: .time) }
+                        HStack {
+                            Text(event.start, style: .time)
+                            Text("–")
+                            Text(event.end, style: .time)
+                        }
                     }
                     if !event.room.isEmpty { Label(event.room, systemImage: "mappin.and.ellipse") }
                     if !event.professor.isEmpty { Label(event.professor, systemImage: "person") }
@@ -194,7 +222,8 @@ struct EventDetail: View {
                         Picker("Alert", selection: $minutes) {
                             Text("None").tag(0)
                             ForEach(Self.offsets, id: \.self) { value in
-                                Text(Duration.seconds(value * 60).formatted(.units(allowed: [.minutes]))).tag(value)
+                                Text(Duration.seconds(value * 60).formatted(.units(allowed: [.minutes]))).tag(
+                                    value)
                             }
                             Text("Custom").tag(-1)
                         }
@@ -204,14 +233,18 @@ struct EventDetail: View {
                             }
                         }
                         if minutes != 0 { Toggle("Every class with this title", isOn: $recurring) }
-                    } header: { Text("Remind me before class") }
+                    } header: {
+                        Text("Remind me before class")
+                    }
                 }
                 if allowReminder {
                     Button("Hide class", role: .destructive) { hiding = true }
                         .disabled(saving)
                 }
             }
-            .confirmationDialog("Hide all classes with this title?", isPresented: $hiding, titleVisibility: .visible) {
+            .confirmationDialog(
+                "Hide all classes with this title?", isPresented: $hiding, titleVisibility: .visible
+            ) {
                 if event.minutes != nil {
                     Button("Hide and keep reminder") { hide(removeReminder: false) }
                     Button("Hide and remove reminder", role: .destructive) { hide(removeReminder: true) }
@@ -245,10 +278,15 @@ struct EventDetail: View {
 
     private func save() {
         let offset = minutes == -1 ? customMinutes : minutes
-        guard offset != (event.minutes ?? 0) || recurring != event.recurring else { dismiss(); return }
+        guard offset != (event.minutes ?? 0) || recurring != event.recurring else {
+            dismiss()
+            return
+        }
         saving = true
         Task {
-            if await campus.send("reminder", ["id": event.id, "minutes": offset, "recurring": recurring]) { dismiss() }
+            if await campus.send("reminder", ["id": event.id, "minutes": offset, "recurring": recurring]) {
+                dismiss()
+            }
             saving = false
         }
     }

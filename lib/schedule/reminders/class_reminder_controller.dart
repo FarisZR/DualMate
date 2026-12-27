@@ -565,3 +565,17 @@ class ClassReminderController extends ChangeNotifier {
     super.dispose();
   }
 }
+
+// A configuration change can still be reloading the rules when the student
+// confirms a change to reminders. Wait before mutating or scheduling them.
+extension TimetableReminderUpdates on ClassReminderController {
+  Future<void> reconcileAfterSourceChange({ScheduleEntry? removeFor}) async {
+    await waitForSourceChange();
+    if (removeFor != null) {
+      await removeReminder(removeFor);
+      await queue.drain();
+    } else {
+      await reconcileUpcoming(waitForCompletion: true);
+    }
+  }
+}

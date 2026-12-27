@@ -1,24 +1,51 @@
 import SwiftUI
 
+// The Linux renderer can't load Flutter.framework. Replay only snapshots
+// captured by the Dart integration test, including the real filtered menu.
+@MainActor
+private final class Replay {
+    var snapshots: [String: Data] = [:]
+    weak var campus: CampusService?
+
+    func send(_ method: String, _ args: [String: Any]) async throws {
+        guard method == "menu", let filter = args["filter"] as? String,
+            let data = snapshots[filter == "all" ? "menu" : "menu." + filter]
+        else { return }
+        try campus?.receive("menu", data)
+    }
+}
+
 @main
 struct DualMatePreview: App {
-    var body: some Scene { WindowGroup { preview(.schedule) } }
+    @StateObject private var campus = service(.schedule)
+    var body: some Scene { WindowGroup { CampusView(campus: campus) } }
 }
 
 @MainActor
-private func preview(_ tab: CampusTab) -> some View {
-    let campus = CampusService { _,_ in }
-    let data = try! Data(contentsOf: Bundle.main.url(forResource: "states", withExtension: "json")!)
-    let states = try! JSONSerialization.jsonObject(with: data) as! [String: Any]
-    for (key, value) in states {
-        try! campus.receive(key, JSONSerialization.data(withJSONObject: value))
+private func service(_ tab: CampusTab) -> CampusService {
+    let replay = Replay()
+    let campus = CampusService(request: replay.send)
+    replay.campus = campus
+    do {
+        let url = Bundle.main.bundleURL.appendingPathComponent("states.json")
+        let data = try Data(contentsOf: url)
+        guard let states = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            fatalError("Expected a dictionary of Dart snapshots")
+        }
+        for (key, value) in states {
+            let payload = try JSONSerialization.data(withJSONObject: value)
+            replay.snapshots[key] = payload
+            try campus.receive(key, payload)
+        }
+    } catch {
+        fatalError("Could not read Dart snapshots: \(error)")
     }
     campus.tab = tab
-    if let date = campus.menu?.meals.first?.date { campus.menuDay = date }
-    return CampusView(campus: campus)
+    return campus
 }
-#Preview("Schedule") { preview(.schedule) }
-#Preview("Canteen") { preview(.canteen) }
-#Preview("Grades") { preview(.grades) }
-#Preview("Dates") { preview(.dates) }
-#Preview("Settings") { preview(.settings) }
+
+#Preview("Schedule") { CampusView(campus: service(.schedule)) }
+#Preview("Canteen") { CampusView(campus: service(.canteen)) }
+#Preview("Grades") { CampusView(campus: service(.grades)) }
+#Preview("Dates") { CampusView(campus: service(.dates)) }
+#Preview("Settings") { NavigationStack { SettingsView() }.environmentObject(service(.schedule)) }

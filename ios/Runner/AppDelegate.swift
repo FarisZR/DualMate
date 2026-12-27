@@ -25,8 +25,10 @@ import WidgetKit
         }
     }
 
-    override func application(_ application: UIApplication,
-                              didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+    override func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?
+    ) -> Bool {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshID, using: .main) { [weak self] task in
             guard let self, let refresh = task as? BGAppRefreshTask else {
                 task.setTaskCompleted(success: false)
@@ -104,8 +106,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private var app: AppDelegate? { UIApplication.shared.delegate as? AppDelegate }
 
-    func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
-               options connectionOptions: UIScene.ConnectionOptions) {
+    func scene(
+        _ scene: UIScene, willConnectTo session: UISceneSession,
+        options connectionOptions: UIScene.ConnectionOptions
+    ) {
         guard let scene = scene as? UIWindowScene, let app else { return }
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: CampusView(campus: app.campus))

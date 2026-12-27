@@ -33,7 +33,9 @@ struct GradesView: View {
         .task { await campus.send("grades") }
         .confirmationDialog("Sign out of Dualis?", isPresented: $confirming) {
             Button("Sign out", role: .destructive) { campus.perform("logout") }
-        } message: { Text("A Dualis timetable will keep using its saved login.") }
+        } message: {
+            Text("A Dualis timetable will keep using its saved login.")
+        }
     }
 
     private var signIn: some View {
@@ -41,8 +43,11 @@ struct GradesView: View {
             Section {
                 CredentialsFields(username: $username, password: $password)
                 Toggle("Remember login", isOn: $remember)
-            } header: { Text("Dualis") }
-            footer: { Text("Sign in to see your modules and exam results. Saved logins are stored in Keychain.") }
+            } header: {
+                Text("Dualis")
+            } footer: {
+                Text("Sign in to see your modules and exam results. Saved logins are stored in Keychain.")
+            }
             Button("Sign in") {
                 let args: [String: Any] = ["username": username, "password": password, "remember": remember]
                 password = ""
@@ -72,10 +77,15 @@ struct GradesView: View {
                 }
             }
             Section {
-                Picker("Semester", selection: Binding(get: { all ? "" : grades.semester }, set: { name in
-                    all = name.isEmpty
-                    if !all { campus.perform("semester", ["name": name]) }
-                })) {
+                Picker(
+                    "Semester",
+                    selection: Binding(
+                        get: { all ? "" : grades.semester },
+                        set: { name in
+                            all = name.isEmpty
+                            if !all { campus.perform("semester", ["name": name]) }
+                        })
+                ) {
                     Text("All modules").tag("")
                     ForEach(grades.semesters, id: \.self) { name in Text(name).tag(name) }
                 }
@@ -86,7 +96,8 @@ struct GradesView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(module.name).font(.headline)
-                                Text(module.id + " · " + module.credits + " ECTS").font(.caption).foregroundStyle(.secondary)
+                                Text(module.id + " · " + module.credits + " ECTS").font(.caption).foregroundStyle(
+                                    .secondary)
                             }
                             Spacer()
                             GradeValue(grade: module.grade, state: module.state)
@@ -99,7 +110,11 @@ struct GradesView: View {
         .refreshable { await campus.send("grades", ["force": true]) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { confirming = true } label: { Label("Sign out", systemImage: "person.crop.circle") }
+                Button {
+                    confirming = true
+                } label: {
+                    Label("Sign out", systemImage: "person.crop.circle")
+                }
             }
         }
     }
@@ -116,10 +131,15 @@ private struct GradeValue: View {
     let grade, state: String
     var body: some View {
         Group {
-            if !grade.isEmpty { Text(grade).font(.headline.monospacedDigit()) }
-            else if state == "Passed" { Text("Passed") }
-            else if state == "Failed" { Text("Failed") }
-            else { Text("Pending").foregroundStyle(.secondary) }
+            if !grade.isEmpty {
+                Text(grade).font(.headline.monospacedDigit())
+            } else if state == "Passed" {
+                Text("Passed")
+            } else if state == "Failed" {
+                Text("Failed")
+            } else {
+                Text("Pending").foregroundStyle(.secondary)
+            }
         }.font(.subheadline)
     }
 }
@@ -131,7 +151,11 @@ private struct ModuleDetail: View {
             Section {
                 Text(module.name).font(.title2.bold())
                 LabeledContent("Credits", value: module.credits)
-                HStack { Text("Grade"); Spacer(); GradeValue(grade: module.grade, state: module.state) }
+                HStack {
+                    Text("Grade")
+                    Spacer()
+                    GradeValue(grade: module.grade, state: module.state)
+                }
             }
             Section("Exams") {
                 ForEach(module.exams.indices, id: \.self) { index in

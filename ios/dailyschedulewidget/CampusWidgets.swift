@@ -78,7 +78,9 @@ private struct DailyView: View {
             }
             if let data = entry.data {
                 if schedule { classes(data) } else { meals(data) }
-            } else { Text("Open DualMate to refresh") }
+            } else {
+                Text("Open DualMate to refresh")
+            }
             Spacer(minLength: 0)
         }
         .font(.subheadline)

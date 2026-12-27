@@ -4,29 +4,40 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 output="$PWD/build/ios-preview"
-app="$output/DualMatePreview.app"
-mkdir -p "$app"
-export CAMPUS_SNAPSHOTS="$app/states.json" ISIM_OS_VERSION=26
-flutter test --dart-define=PERF_TEST_OFFLINE_FIXTURES=true \
-  --dart-define=ICAL_URL=https://example.org/sample.ics test/native/ios/campus_bridge_test.dart
+project="$output/Campus"
+mkdir -p "$output"
+export CAMPUS_SNAPSHOTS="$output/states.json" ISIM_OS_VERSION=26
+if [[ ${1:-} == --reuse-data && -s "$CAMPUS_SNAPSHOTS" ]]; then
+  echo "Reusing $CAMPUS_SNAPSHOTS"
+else
+  flutter test --dart-define=PERF_TEST_OFFLINE_FIXTURES=true \
+    --dart-define=ICAL_URL=https://example.org/sample.ics test/native/ios/campus_bridge_test.dart
+fi
+[[ ${1:-} != --reuse-data ]] || shift
 
-cat >"$app/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict>
-  <key>CFBundleExecutable</key><string>DualMatePreview</string>
-  <key>CFBundleIdentifier</key><string>com.fariszr.dualmate.preview</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>MinimumOSVersion</key><string>17.0</string>
-  <key>UILaunchScreen</key><dict/>
-</dict></plist>
-PLIST
-cp -r ios/Runner/{de,en}.lproj "$app/"
-# Let isim cc pick LLVM's Darwin linker. Swift's bundled lld rejects iOS.
-isim swiftc -Onone -wmo -emit-object -parse-as-library \
-  ios/Runner/{CampusModels,CampusService,*View}.swift ios/Preview/Preview.swift -o "$output/Campus.o"
-isim cc "$output/Campus.o" -framework Foundation -framework UIKit -lswiftSwiftUI -o "$app/DualMatePreview"
+# The generated project uses synchronized groups and isim's Darwin linker.
+# Keep it outside the shipping workspace so the replay can never be archived.
+if [[ ! -d "$project/Campus.xcodeproj" ]]; then
+  (cd "$output" && isim new Campus --tests)
+fi
+# Replace just the generated source groups. Preserve the incremental build.
+rm -rf "$project/Campus" "$project/CampusUITests"
+mkdir "$project/Campus"
+cp -pr ios/Runner/{CampusModels,CampusService,*View}.swift ios/Runner/{en,de}.lproj \
+  ios/Preview/Preview.swift "$CAMPUS_SNAPSHOTS" "$project/Campus/"
+cp -pr ios/CampusUITests "$project/"
+version=$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)
+cd "$project"
+settings=(-project Campus.xcodeproj -scheme Campus "MARKETING_VERSION=$version")
+if [[ ${1:-} == --test ]]; then
+  shift
+  export ISIM_DATA="$output/test-device"
+  exec isim test "${settings[@]}" -only-testing:CampusUITests OTHER_SWIFT_FLAGS=-DISIM \
+    -resultBundlePath "$output/results" "$@"
+fi
+isim build "${settings[@]}"
 for screen in Schedule Canteen Grades Dates Settings; do
-  ISIM_DATA="$output/device-$screen" isim preview "$app" "$screen" -o "$output/$screen.png" &
+  ISIM_DATA="$output/device-$screen" isim preview build/Campus.app "$screen" "$@" -o "$output/$screen.png" &
   pids+=("$!")
 done
 for pid in "${pids[@]}"; do wait "$pid"; done

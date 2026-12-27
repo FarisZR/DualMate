@@ -217,8 +217,7 @@ class TimetableCustomizationViewModel extends ChangeNotifier {
       _draftDualisCredentials = null;
       _previews.clear();
       await notifications?.cancelScheduleInformationNotifications();
-      await reminders?.waitForSourceChange();
-      await reminders?.reconcileUpcoming(waitForCompletion: true);
+      await reminders?.reconcileAfterSourceChange();
       await widgets?.requestWidgetRefresh();
       dirty = false;
     } finally {

@@ -11,7 +11,8 @@ struct DatesView: View {
                 if settings.dhMine { filters(dates) }
                 if dates.failed { RefreshNotice { campus.perform("dates") } }
                 if dates.events.isEmpty && !dates.loading && !dates.failed {
-                    ContentUnavailableView("No dates", systemImage: "calendar.badge.clock",
+                    ContentUnavailableView(
+                        "No dates", systemImage: "calendar.badge.clock",
                         description: Text("Choose a timetable or DHmine in Settings."))
                 }
                 let months = Dictionary(grouping: dates.events) {
@@ -20,14 +21,25 @@ struct DatesView: View {
                 ForEach(months.keys.sorted(), id: \.self) { month in
                     Section {
                         ForEach(months[month] ?? []) { event in
-                            Button { selected = event } label: { EventRow(event: event, dateFirst: true) }
-                                .buttonStyle(.plain)
+                            Button {
+                                selected = event
+                            } label: {
+                                EventRow(event: event, dateFirst: true)
+                            }
+                            .buttonStyle(.plain)
                         }
-                    } header: { Text(month, format: .dateTime.month(.wide).year()) }
+                    } header: {
+                        Text(month, format: .dateTime.month(.wide).year())
+                    }
                 }
-                if dates.loading { ProgressView().frame(maxWidth: .infinity) }
-                else if dates.more { Button("Load more dates") { campus.perform("dates", ["more": true]) } }
-            } else { ProgressView().frame(maxWidth: .infinity) }
+                if dates.loading {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if dates.more {
+                    Button("Load more dates") { campus.perform("dates", ["more": true]) }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
         }
         .navigationTitle("Dates")
         .task { await campus.send("dates") }

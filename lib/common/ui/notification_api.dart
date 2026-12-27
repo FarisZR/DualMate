@@ -205,6 +205,8 @@ class NotificationApi {
         false;
   }
 
+  static const int firstReservedNotificationId = 1 << 30;
+
   Future<void> showNotification(String title, String message, [int? id]) async {
     var androidPlatformChannelSpecifics = AndroidNotificationDetails(
       'Notifications',
@@ -231,7 +233,7 @@ class NotificationApi {
 
     await _localNotificationsPlugin.show(
       // TODO: This is a quick and dirty fix. Find a better solution in the future
-      id: id ?? Random().nextInt(1 << 30),
+      id: id ?? Random().nextInt(firstReservedNotificationId),
       title: title,
       body: message,
       notificationDetails: platformChannelSpecifics,
@@ -349,10 +351,21 @@ class NotificationApi {
 
   Future<void> cancelScheduleInformationNotifications() async {
     final active = await _localNotificationsPlugin.getActiveNotifications();
+    final isIOS =
+        _localNotificationsPlugin
+            .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin
+            >() !=
+        null;
     for (final notification in active) {
-      if (notification.channelId == 'Notifications' &&
-          notification.id != null) {
-        await cancelNotification(notification.id!);
+      final id = notification.id;
+      if (id == null) continue;
+      // iOS has no channels. Negative ids are class alarms, and high ids
+      // belong to repeating evening previews, which may have a pending alert.
+      if (isIOS
+          ? id >= 0 && id < firstReservedNotificationId
+          : notification.channelId == 'Notifications') {
+        await cancelNotification(id);
       }
     }
   }
@@ -413,6 +426,9 @@ class VoidNotificationApi extends NotificationApi {
 
   @override
   Future<void> cancelNotification(int id) => Future.value();
+
+  @override
+  Future<void> cancelScheduleInformationNotifications() async {}
 
   @override
   void selectNotification(NotificationResponse notificationResponse) {}

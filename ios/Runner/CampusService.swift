@@ -1,8 +1,8 @@
-import SwiftUI
 import Combine
+import SwiftUI
 
 enum CampusTab: Hashable {
-    case schedule, canteen, dates, grades, settings
+    case schedule, canteen, dates, grades
 }
 
 struct CampusError: Error, Identifiable {
@@ -46,7 +46,8 @@ final class CampusService: ObservableObject {
         case "menu":
             let value = try decoder.decode(MenuWeek.self, from: data)
             if !pickedMenuDay, menuDay.sameDay(Date()), menuDay.monday.sameDay(value.start),
-               let suggested = value.suggested {
+                let suggested = value.suggested
+            {
                 menuDay = suggested
                 pickedMenuDay = true
             }
@@ -56,7 +57,10 @@ final class CampusService: ObservableObject {
         case "editor": editor = try decoder.decode(Editor.self, from: data)
         case "openDay":
             let payload = try decoder.decode([String: Date].self, from: data)
-            if let day = payload["day"] { scheduleDay = day; tab = .schedule }
+            if let day = payload["day"] {
+                scheduleDay = day
+                tab = .schedule
+            }
         default: break
         }
     }
@@ -84,8 +88,13 @@ final class CampusService: ObservableObject {
         guard url.scheme == "dualmate", let milliseconds = Int64(url.lastPathComponent) else { return }
         let day = Date(timeIntervalSince1970: Double(milliseconds) / 1000)
         switch url.host {
-        case "schedule": scheduleDay = day; tab = .schedule
-        case "canteen": pickedMenuDay = true; menuDay = day; tab = .canteen
+        case "schedule":
+            scheduleDay = day
+            tab = .schedule
+        case "canteen":
+            pickedMenuDay = true
+            menuDay = day
+            tab = .canteen
         default: return
         }
     }

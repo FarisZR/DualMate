@@ -33,7 +33,7 @@ class EveningPreview {
     for (var i = 0; i < 7; i++) {
       final at = addDays(start, i);
       // Above the random 30-bit notice ids, separate from negative class alarms.
-      final id = (1 << 30) + at.weekday;
+      final id = NotificationApi.firstReservedNotificationId + at.weekday;
       final entry = NextDayInformationNotification.firstUpcoming(visible, at);
       if (!enabled || entry == null) {
         await api.cancelNotification(id);

@@ -124,8 +124,12 @@ void main() {
       );
       expect((states['week']!['events'] as List).first['title'], isNotEmpty);
       if (isPerformanceFixtureMode) {
-        await session.handle('menu', {'day': day, 'filter': 'vegan'});
-        expect((states['menu']!['meals'] as List).length, 5);
+        for (final filter in ['noPork', 'vegetarian', 'vegan']) {
+          await session.handle('menu', {'day': day, 'filter': filter});
+          states['menu.$filter'] = states['menu']!;
+        }
+        expect((states['menu.vegan']!['meals'] as List).length, 5);
+        expect((states['menu.vegetarian']!['meals'] as List).length, 10);
         await session.handle('menu', {'day': day, 'filter': 'all'});
         await session.handle('dates', {});
         expect(states['dates']!['events'], isNotEmpty);
@@ -155,6 +159,25 @@ void main() {
       await session.handle('logout', {});
       expect((await session.grades.loadCredentials()).allFieldsFilled(), false);
       expect(states['grades']!['all'], isEmpty);
+      final event = (states['week']!['events'] as List).first;
+      await session.handle('hide', {'id': event['id']});
+      expect(session.sources.timetables.first.includes(event['title']), false);
+      await session.updateWidgets();
+      expect(
+        (states['widgets']!['events'] as List).map((e) => e['title']),
+        isNot(contains(event['title'])),
+      );
+      await session.handle('edit', {'action': 'open'});
+      await session.handle('edit', {'action': 'remove', 'id': source['id']});
+      await session.handle('edit', {'action': 'save'});
+      expect(states['settings']!['configured'], false);
+      await session.handle('setup', {
+        'type': 'None',
+        'location': states['settings']!['location'],
+      });
+      expect(states['settings']!['onboarding'], false);
+      await session.handle('settings', {'theme': 'Dark'});
+      expect(states['settings']!['theme'], 'Dark');
       expect(
         toStartOfWeek(DateTime.now()).millisecondsSinceEpoch,
         states['week']!['start'],

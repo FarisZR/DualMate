@@ -17,10 +17,19 @@ void main() {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final calls = <String, dynamic>{};
+      final cancelled = <int>[];
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls[call.method] = call.arguments;
+        if (call.method == 'cancel') {
+          cancelled.add(call.arguments as int);
+        }
         return switch (call.method) {
           'initialize' || 'requestPermissions' => true,
+          'getActiveNotifications' => [
+            {'id': 77},
+            {'id': -99},
+            {'id': NotificationApi.firstReservedNotificationId + 3},
+          ],
           'checkPermissions' => {
             'isEnabled': calls.containsKey('requestPermissions'),
           },
@@ -44,6 +53,8 @@ void main() {
       expect(await api.canScheduleExactNotifications(), true);
       expect(calls['requestPermissions']['alert'], true);
       expect(calls['requestPermissions']['sound'], true);
+      await api.cancelScheduleInformationNotifications();
+      expect(cancelled, [77]);
     },
   );
 }

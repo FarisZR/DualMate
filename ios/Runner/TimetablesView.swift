@@ -63,8 +63,12 @@ struct TimetablesView: View {
                     }
                     NavigationLink {
                         EditSource(primary: editor.sources.isEmpty)
-                    } label: { Label("Add timetable", systemImage: "plus") }
-                } else { ProgressView().frame(maxWidth: .infinity) }
+                    } label: {
+                        Label("Add timetable", systemImage: "plus")
+                    }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
             }
             .disabled(busy)
             .navigationTitle("Timetables")
@@ -77,7 +81,11 @@ struct TimetablesView: View {
                 }
             }
             .task { opened = await campus.send("edit", ["action": "open"]) }
-            .alert("Remove timetable?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { source in
+            .alert(
+                "Remove timetable?",
+                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                presenting: removing
+            ) { source in
                 Button("Remove", role: .destructive) { act(["action": "remove", "id": source.id]) }
                 Button("Cancel", role: .cancel) {}
             }
@@ -90,17 +98,22 @@ struct TimetablesView: View {
         Section {
             NavigationLink {
                 EditSource(primary: primary, replacing: source)
-            } label: { Text(source.name).font(.headline) }
+            } label: {
+                Text(source.name).font(.headline)
+            }
             ForEach(source.modules, id: \.title) { module in
-                Toggle(module.title, isOn: Binding(get: { module.selected }, set: { enabled in
-                    act(["action": "toggle", "id": source.id, "title": module.title, "selected": enabled])
-                }))
+                Toggle(
+                    module.title,
+                    isOn: Binding(
+                        get: { module.selected },
+                        set: { enabled in
+                            act(["action": "toggle", "id": source.id, "title": module.title, "selected": enabled])
+                        }))
             }
             Button("Refresh classes") { act(["action": "refresh", "id": source.id]) }
             Button("Remove timetable", role: .destructive) { removing = source }
         } header: {
-            if primary { Text("Main timetable") }
-            else { Text("Additional timetable") }
+            if primary { Text("Main timetable") } else { Text("Additional timetable") }
         }
     }
 

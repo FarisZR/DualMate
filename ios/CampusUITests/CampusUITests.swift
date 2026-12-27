@@ -28,9 +28,9 @@ final class CampusUITests: XCTestCase {
         tap(app.buttons["Done"])
         tap(app.buttons["Filter"])
         #if ISIM
-        tap(app.buttons["menu-Vegan"])
+            tap(app.buttons["menu-Vegan"])
         #else
-        tap(app.buttons["Vegan"])
+            tap(app.buttons["Vegan"])
         #endif
         XCTAssertTrue(meal.exists)
         XCTAssertFalse(button(containing: "Grill").exists)
@@ -48,7 +48,8 @@ final class CampusUITests: XCTestCase {
         capture("noten")
         module.tap()
         capture("modul")
-        tap(app.tabBars.buttons["Einstellungen"])
+        tap(app.tabBars.buttons["Stundenplan"])
+        tap(app.buttons["Einstellungen"])
         capture("einstellungen")
     }
 
@@ -60,10 +61,10 @@ final class CampusUITests: XCTestCase {
         let locale = language == "de" ? "de_DE" : "en_GB"
         app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", locale]
         #if ISIM
-        app.launchEnvironment = [
-            "ISIM_LANGUAGES": language, "ISIM_LOCALE": locale,
-            "ISIM_APPEARANCE": language == "de" ? "dark" : "light",
-        ]
+            app.launchEnvironment = [
+                "ISIM_LANGUAGES": language, "ISIM_LOCALE": locale,
+                "ISIM_APPEARANCE": language == "de" ? "dark" : "light",
+            ]
         #endif
         app.launch()
     }
@@ -80,7 +81,12 @@ final class CampusUITests: XCTestCase {
     }
 
     private func capture(_ name: String) {
-        settle()
+        #if ISIM
+            // The software renderer can need more time for sheet transitions.
+            Thread.sleep(forTimeInterval: 2.25)
+        #else
+            settle()
+        #endif
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways

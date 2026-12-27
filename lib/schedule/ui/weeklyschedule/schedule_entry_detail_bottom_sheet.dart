@@ -84,12 +84,7 @@ void syncScheduleSideEffects({
           ? container.resolve<ClassReminderController>()
           : null);
   if (controller == null) return;
-  unawaited(
-    _sync('reminders', () async {
-      await controller.waitForSourceChange();
-      await controller.reconcileUpcoming(waitForCompletion: true);
-    }),
-  );
+  unawaited(_sync('reminders', controller.reconcileAfterSourceChange));
 }
 
 Future<bool> _setEntryHidden(

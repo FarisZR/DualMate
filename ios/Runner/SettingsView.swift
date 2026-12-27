@@ -42,7 +42,11 @@ struct SetupView: View {
                             saving = false
                         }
                     } label: {
-                        HStack { Spacer(); if saving { ProgressView() } else { Text("Continue").bold() }; Spacer() }
+                        HStack {
+                            Spacer()
+                            if saving { ProgressView() } else { Text("Continue").bold() }
+                            Spacer()
+                        }
                     }.disabled(!source.complete || saving)
                 }
             }
@@ -53,25 +57,37 @@ struct SetupView: View {
 }
 
 struct SettingsView: View {
-    let settings: CampusSettings
     @EnvironmentObject private var campus: CampusService
     @State private var editing = false
 
     var body: some View {
+        if let settings = campus.settings {
+            form(settings)
+        }
+    }
+
+    private func form(_ settings: CampusSettings) -> some View {
         Form {
             Section("Schedule") {
-                Button { editing = true } label: {
+                Button {
+                    editing = true
+                } label: {
                     Label("Timetables", systemImage: "calendar.badge.plus")
                 }
                 Toggle("Shorten class names", isOn: campus.preference("prettify", settings.prettify))
                 Toggle("Use DHmine for dates", isOn: campus.preference("dhMine", settings.dhMine))
             }
-            Section("Canteen") { LocationPicker(settings: settings, selection: campus.preference("location", settings.location)) }
+            Section("Canteen") {
+                LocationPicker(settings: settings, selection: campus.preference("location", settings.location))
+            }
             Section {
                 Toggle("Schedule changes", isOn: campus.preference("notify", settings.notify))
                 Toggle("Evening preview", isOn: campus.preference("summary", settings.summary))
-            } header: { Text("Notifications") }
-            footer: { Text("iOS decides when to refresh in the background. Set individual reminders in class details.") }
+            } header: {
+                Text("Notifications")
+            } footer: {
+                Text("iOS decides when to refresh in the background. Set individual reminders in class details.")
+            }
             Section {
                 Picker("Appearance", selection: campus.preference("theme", settings.theme)) {
                     Text("System").tag("System")
@@ -80,7 +96,9 @@ struct SettingsView: View {
                 }
             }
             Section("DualMate") {
-                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                LabeledContent(
+                    "Version",
+                    value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                 Link("Source code and licenses", destination: URL(string: "https://github.com/FarisZR/DualMate")!)
                 Link("Report a problem", destination: URL(string: "https://github.com/FarisZR/DualMate/issues")!)
             }

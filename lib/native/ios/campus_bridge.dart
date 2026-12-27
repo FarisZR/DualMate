@@ -316,8 +316,9 @@ class CampusSession {
           (e) => occurrenceKey(e) == args['id'],
         );
         if (await sources.setModuleIncluded(entry, false)) {
-          if (args['removeReminder'] == true)
-            await reminders.removeReminder(entry);
+          await reminders.reconcileAfterSourceChange(
+            removeFor: args['removeReminder'] == true ? entry : null,
+          );
           await c.resolve<WidgetHelper>().requestWidgetRefresh();
         }
       case 'reminder':
