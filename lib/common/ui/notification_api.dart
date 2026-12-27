@@ -205,6 +205,10 @@ class NotificationApi {
         false;
   }
 
+  // The iOS queue is shared by every timetable and the evening previews.
+  static const int iosPreviewSlots = 7;
+  static const int iosClassSlots = 64 - iosPreviewSlots;
+
   static const int firstReservedNotificationId = 1 << 30;
 
   Future<void> showNotification(String title, String message, [int? id]) async {

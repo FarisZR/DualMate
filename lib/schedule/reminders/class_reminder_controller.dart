@@ -55,6 +55,7 @@ class ClassReminderController extends ChangeNotifier {
     required ScheduleSourceProvider sourceProvider,
     required ClassReminderScheduler scheduler,
     required NotificationApi? Function() notificationApi,
+    ReminderCapacity? capacity,
     DateTime Function()? now,
   }) : _repository = repository,
        _scheduleProvider = scheduleProvider,
@@ -62,6 +63,7 @@ class ClassReminderController extends ChangeNotifier {
        _scheduler = scheduler,
        _coordinator = ClassReminderCoordinator(
          repository: repository,
+         capacity: capacity,
          scheduler: scheduler,
          now: now,
        ),

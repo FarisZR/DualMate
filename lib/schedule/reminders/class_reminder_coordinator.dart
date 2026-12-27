@@ -23,16 +23,33 @@ class ReminderReconciliationResult {
   });
 }
 
+/// The sync queue processes one source and date window at a time. Devices
+/// with a global limit also need to account for alarms from other windows.
+class ReminderCapacity {
+  final int slots;
+  final Future<List<ScheduledClassNotification>> Function(DateTime)
+  loadManifest;
+  final Future<Set<int>> Function() pendingIds;
+
+  const ReminderCapacity({
+    required this.slots,
+    required this.loadManifest,
+    required this.pendingIds,
+  });
+}
+
 class ClassReminderCoordinator {
   static const Duration _oneTimeMoveWindow = Duration(days: 3);
 
   final ClassReminderRepositoryApi _repository;
   final ClassReminderScheduler _scheduler;
   final DateTime Function() _now;
+  final ReminderCapacity? capacity;
 
   ClassReminderCoordinator({
     required ClassReminderRepositoryApi repository,
     required ClassReminderScheduler scheduler,
+    this.capacity,
     DateTime Function()? now,
   }) : _repository = repository,
        _scheduler = scheduler,
@@ -174,6 +191,7 @@ class ClassReminderCoordinator {
     final upserts = <ScheduledClassNotification>[];
     final requests = <ClassReminderNotificationRequest>[];
 
+    final pendingIds = await _limitAlarms(now, desired, existing, removals);
     for (final entry in existing.entries) {
       final wanted = desired[entry.key]?.manifest;
       if (wanted == null || !_manifestMatches(entry.value, wanted)) {
@@ -182,7 +200,9 @@ class ClassReminderCoordinator {
     }
     for (final entry in desired.entries) {
       final old = existing[entry.key];
-      if (old == null || !_manifestMatches(old, entry.value.manifest)) {
+      if (old == null ||
+          !_manifestMatches(old, entry.value.manifest) ||
+          pendingIds?.contains(old.notificationId) == false) {
         upserts.add(entry.value.manifest);
         requests.add(entry.value.request);
       }
@@ -215,6 +235,36 @@ class ClassReminderCoordinator {
       alarmsCancelled: removals.length,
       expiredRowsDeleted: expiredRowsDeleted,
     );
+  }
+
+  Future<Set<int>?> _limitAlarms(
+    DateTime now,
+    Map<String, _DesiredNotification> desired,
+    Map<String, ScheduledClassNotification> existing,
+    List<ScheduledClassNotification> removals,
+  ) async {
+    final limit = capacity;
+    if (limit == null || desired.isEmpty) return null;
+    final pending = await limit.pendingIds();
+    final all =
+        [
+          for (final row in await limit.loadManifest(now))
+            if (!existing.containsKey(_manifestKey(row)) &&
+                pending.contains(row.notificationId))
+              row,
+          for (final alarm in desired.values) alarm.manifest,
+        ]..sort((a, b) {
+          final time = a.scheduledTime.compareTo(b.scheduledTime);
+          return time == 0
+              ? a.notificationId.compareTo(b.notificationId)
+              : time;
+        });
+    for (final row in all.skip(limit.slots)) {
+      // Keep the rule. An alarm outside the budget can be scheduled when
+      // sooner alarms have fired and must never appear in the manifest.
+      if (desired.remove(_manifestKey(row)) == null) removals.add(row);
+    }
+    return pending;
   }
 
   Future<int> pauseWindow({

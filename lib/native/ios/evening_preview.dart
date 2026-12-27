@@ -30,7 +30,7 @@ class EveningPreview {
       ),
     );
     final start = toTimeOfDayInFuture(_now(), 20, 0);
-    for (var i = 0; i < 7; i++) {
+    for (var i = 0; i < NotificationApi.iosPreviewSlots; i++) {
       final at = addDays(start, i);
       // Above the random 30-bit notice ids, separate from negative class alarms.
       final id = NotificationApi.firstReservedNotificationId + at.weekday;

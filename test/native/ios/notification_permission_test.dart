@@ -6,6 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('a full week of previews leaves room for class alarms on iOS', () {
+    expect(NotificationApi.iosPreviewSlots, DateTime.daysPerWeek);
+    expect(NotificationApi.iosPreviewSlots + NotificationApi.iosClassSlots, 64);
+  });
+
   test(
     'iOS only requests alerts on opt-in and does not require Android channels',
     () async {
