@@ -125,3 +125,27 @@ Snapshot editorSnapshot(TimetableCustomizationViewModel editor) => {
   ],
   'dirty': editor.dirty,
 };
+
+/// Only include fields rendered on the home screen. The extension never needs
+/// access to accounts, the timetable configuration or the full database.
+Snapshot widgetSnapshot(List<ScheduleEntry> entries, Iterable<Meal> meals) => {
+  'events': [
+    for (final (index, e) in entries.indexed)
+      {
+        'id': index,
+        'start': e.start.millisecondsSinceEpoch,
+        'title': e.title,
+        'room': e.room,
+        'marker': ScheduleMarkerEvent.isMarkerEntry(e),
+      },
+  ],
+  'meals': [
+    for (final (index, m) in meals.indexed)
+      {
+        'id': index,
+        'date': m.date.millisecondsSinceEpoch,
+        'name': m.name,
+        'price': m.price,
+      },
+  ],
+};

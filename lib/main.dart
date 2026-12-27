@@ -1,8 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dualmate/native/ios/campus_bridge.dart';
-
-import 'dart:async';
 
 import 'package:dualmate/ui/root_page.dart';
 import 'package:dualmate/common/logging/app_diagnostics.dart';

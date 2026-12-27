@@ -22,7 +22,7 @@ jobs:
           flutter-version: '3.47.8'
           channel: stable
           cache: true
-      - name: Prepare simulator and plugins
+      - name: Boot iPhone simulator
         run: |
           xcodebuild -version
           device=$(xcrun simctl list devices available -j | python3 -c '
@@ -32,11 +32,10 @@ jobs:
               if ".iOS-2" in os for d in devices[os] if d["name"].startswith("iPhone") and d["name"].endswith(" Pro")))')
           echo "DEVICE=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device"
-          flutter pub get
+      - name: Prepare Flutter plugins
+        run: |
           flutter build ios --simulator --debug --config-only --target=integration_test/ios_preview.dart \
             --dart-define=PERF_TEST_OFFLINE_FIXTURES=true --dart-define=ICAL_URL=https://example.org/sample.ics
-          cd ios
-          pod install
       - name: Build SwiftUI, Flutter and WidgetKit
         run: |
           xcodebuild build-for-testing -quiet -workspace ios/Runner.xcworkspace -scheme Runner \
@@ -59,13 +58,9 @@ jobs:
             xcrun xcresulttool export attachments --path "build/$test.xcresult" --output-path "build/captures/$test"
           done
           exit "$result"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: ios-simulator
-          path: |
-            build/captures
-            ios/Podfile.lock
-            ios/Runner.xcodeproj/project.pbxproj
-            ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme
+          path: build/captures
           retention-days: 7

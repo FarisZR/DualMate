@@ -43,6 +43,12 @@ void main() {
       );
       final snapshot = eventSnapshot(entry);
       expect(snapshot['marker'], true);
+      final widget =
+          (widgetSnapshot([entry], [])['events'] as List).single as Map;
+      expect(
+        widget.keys,
+        unorderedEquals(['id', 'start', 'title', 'room', 'marker']),
+      );
       expect(snapshot['room'], 'B 3');
       expect(snapshot['title'], 'Klausurwoche');
       expect(snapshot['start'], entry.start.millisecondsSinceEpoch);
@@ -104,7 +110,12 @@ void main() {
       await session.handle('week', {'day': day});
       await session.updateWidgets();
       expect((states['widgets']!['events'] as List).first['room'], isNotEmpty);
-      expect((states['widgets']!['meals'] as List), isNotEmpty);
+      final meals = states['widgets']!['meals'] as List;
+      expect(meals, isNotEmpty);
+      expect(
+        (meals.first as Map).keys,
+        unorderedEquals(['id', 'date', 'name', 'price']),
+      );
       expect((states['week']!['events'] as List).first['title'], isNotEmpty);
       if (isPerformanceFixtureMode) {
         await session.handle('menu', {'day': day, 'filter': 'vegan'});
@@ -117,7 +128,9 @@ void main() {
       await pumpEventQueue();
       for (
         var attempt = 0;
-        attempt < 100 && !session.grades.hasStudyGrades;
+        attempt < 100 &&
+            (!session.grades.hasStudyGrades ||
+                session.grades.isLoadingCurrentSemester);
         attempt++
       ) {
         await Future<void>.delayed(const Duration(milliseconds: 50));

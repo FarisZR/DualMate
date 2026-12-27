@@ -29,3 +29,5 @@
 2. For Karlsruhe, check that the week number and the selectors in `CanteenParser` still match the page.
 3. Run `flutter test test/canteen`.
 4. If only older phones fail, compare the site's certificate with the roots in `RaplaHttpOverrides`.
+
+On iOS the menu uses the shared canteen view model. The first visit selects the nearest day with meals in the current week. The date strip keeps weekends available and the toolbar menu offers the same dietary filters. The location picker is also available in Settings.

@@ -98,7 +98,10 @@ struct TimetablesView: View {
             }
             Button("Refresh classes") { act(["action": "refresh", "id": source.id]) }
             Button("Remove timetable", role: .destructive) { removing = source }
-        } header: { Text(primary ? "Main timetable" : "Additional timetable") }
+        } header: {
+            if primary { Text("Main timetable") }
+            else { Text("Additional timetable") }
+        }
     }
 
     private func act(_ args: [String: Any]) {

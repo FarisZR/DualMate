@@ -170,6 +170,9 @@ struct EventDetail: View {
     @State private var minutes = 0
     @State private var recurring = false
     @State private var saving = false
+    @State private var hiding = false
+    @State private var customMinutes = 15
+    private static let offsets = [5, 10, 15, 20, 30, 45, 60]
 
     var body: some View {
         NavigationStack {
@@ -190,12 +193,30 @@ struct EventDetail: View {
                     Section {
                         Picker("Alert", selection: $minutes) {
                             Text("None").tag(0)
-                            ForEach([5, 10, 15, 20, 30, 45, 60], id: \.self) { value in
+                            ForEach(Self.offsets, id: \.self) { value in
                                 Text(Duration.seconds(value * 60).formatted(.units(allowed: [.minutes]))).tag(value)
                             }
+                            Text("Custom").tag(-1)
                         }
-                        if minutes > 0 { Toggle("Every class with this title", isOn: $recurring) }
+                        if minutes == -1 {
+                            Stepper(value: $customMinutes, in: 1...1440) {
+                                Text(Duration.seconds(customMinutes * 60).formatted(.units(allowed: [.minutes])))
+                            }
+                        }
+                        if minutes != 0 { Toggle("Every class with this title", isOn: $recurring) }
                     } header: { Text("Remind me before class") }
+                }
+                if allowReminder {
+                    Button("Hide class", role: .destructive) { hiding = true }
+                        .disabled(saving)
+                }
+            }
+            .confirmationDialog("Hide all classes with this title?", isPresented: $hiding, titleVisibility: .visible) {
+                if event.minutes != nil {
+                    Button("Hide and keep reminder") { hide(removeReminder: false) }
+                    Button("Hide and remove reminder", role: .destructive) { hide(removeReminder: true) }
+                } else {
+                    Button("Hide class", role: .destructive) { hide(removeReminder: false) }
                 }
             }
             .navigationTitle(event.kind).navigationBarTitleDisplayMode(.inline)
@@ -204,15 +225,30 @@ struct EventDetail: View {
                     Button("Done") { save() }.disabled(saving)
                 }
             }
-            .onAppear { minutes = event.minutes ?? 0; recurring = event.recurring }
+            .onAppear {
+                if let offset = event.minutes {
+                    minutes = Self.offsets.contains(offset) ? offset : -1
+                    customMinutes = offset
+                }
+                recurring = event.recurring
+            }
         }.campusAlerts(campus)
     }
 
-    private func save() {
-        guard minutes != (event.minutes ?? 0) || recurring != event.recurring else { dismiss(); return }
+    private func hide(removeReminder: Bool) {
         saving = true
         Task {
-            if await campus.send("reminder", ["id": event.id, "minutes": minutes, "recurring": recurring]) { dismiss() }
+            if await campus.send("hide", ["id": event.id, "removeReminder": removeReminder]) { dismiss() }
+            saving = false
+        }
+    }
+
+    private func save() {
+        let offset = minutes == -1 ? customMinutes : minutes
+        guard offset != (event.minutes ?? 0) || recurring != event.recurring else { dismiss(); return }
+        saving = true
+        Task {
+            if await campus.send("reminder", ["id": event.id, "minutes": offset, "recurring": recurring]) { dismiss() }
             saving = false
         }
     }

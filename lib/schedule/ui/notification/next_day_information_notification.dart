@@ -38,78 +38,50 @@ class NextDayInformationNotification extends TaskCallback {
       return;
     }
 
-    var now = _now();
-
-    var nextScheduleEntry = await _findNextNotifiableScheduleEntry(now);
-    if (nextScheduleEntry == null) {
-      return;
-    }
-
-    var format = DateFormat.Hm();
-    var daysToNextEntry = toStartOfDay(nextScheduleEntry.start)
-        .difference(toStartOfDay(now))
-        .inDays;
-
-    if (daysToNextEntry > 1) return;
-
-    final localization = await _loadLocalization();
-
-    var message = _getNotificationMessage(
-      daysToNextEntry,
-      nextScheduleEntry,
-      format,
-      localization,
+    final now = _now();
+    final cached = await _scheduleEntryRepository.queryScheduleBetweenDates(
+      now,
+      addDays(toStartOfDay(now), 2),
     );
-
+    final visible = await _scheduleFilter.filter(cached);
+    final next = firstUpcoming(visible.entries, now);
+    if (next == null) return;
+    final localization = await _loadLocalization();
     await _notificationApi.showNotification(
       localization.notificationNextClassTitle,
-      message,
+      messageFor(next, now, localization),
     );
   }
 
-  String _getNotificationMessage(
-    int daysToNextEntry,
-    ScheduleEntry nextScheduleEntry,
-    DateFormat format,
-    L localization,
+  static ScheduleEntry? firstUpcoming(
+    Iterable<ScheduleEntry> entries,
+    DateTime at,
   ) {
-    String message = "";
-    if (daysToNextEntry == 0) {
-      message = interpolate(
-        localization.notificationNextClassNextClassAtMessage,
-        [nextScheduleEntry.title, format.format(nextScheduleEntry.start)],
-      );
-    } else if (daysToNextEntry == 1) {
-      message = interpolate(localization.notificationNextClassTomorrow, [
-        nextScheduleEntry.title,
-        format.format(nextScheduleEntry.start),
-      ]);
+    final end = addDays(toStartOfDay(at), 2);
+    ScheduleEntry? next;
+    for (final entry in entries) {
+      if (!entry.start.isAfter(at) ||
+          !entry.start.isBefore(end) ||
+          ScheduleMarkerEvent.isMarkerEntry(entry))
+        continue;
+      if (next == null || entry.start.isBefore(next.start)) next = entry;
     }
-    return message;
+    return next;
+  }
+
+  static String messageFor(ScheduleEntry next, DateTime at, L localization) {
+    final template = isAtSameDay(next.start, at)
+        ? localization.notificationNextClassNextClassAtMessage
+        : localization.notificationNextClassTomorrow;
+    return interpolate(template, [
+      next.title,
+      DateFormat.Hm().format(next.start),
+    ]);
   }
 
   Future<L> _loadLocalization() async {
     final languageCode = await _preferencesProvider.getLastUsedLanguageCode();
     return L(Locale(languageCode ?? 'en'));
-  }
-
-  Future<ScheduleEntry?> _findNextNotifiableScheduleEntry(DateTime now) async {
-    var schedule = await _scheduleEntryRepository.queryScheduleBetweenDates(
-      now,
-      addDays(toStartOfDay(now), 2),
-    );
-    schedule = await _scheduleFilter.filter(schedule);
-
-    var upcomingEntries = schedule.entries.where((entry) {
-      return entry.start.isAfter(now) &&
-          !ScheduleMarkerEvent.isMarkerEntry(entry);
-    }).toList()..sort((a, b) => a.start.compareTo(b.start));
-
-    if (upcomingEntries.isEmpty) {
-      return null;
-    }
-
-    return upcomingEntries.first;
   }
 
   @override

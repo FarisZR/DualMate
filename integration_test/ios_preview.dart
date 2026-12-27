@@ -48,39 +48,41 @@ Future<void> seedCampus() async {
     CancellationToken(),
   );
   final location = await c.resolve<CanteenLocationService>().readSelection();
-  await c.resolve<CanteenMealRepository>().replaceWeek(
-    start,
-    addDays(start, 7),
-    location.revision,
-    [
-      for (int i = 0; i < 5; i++) ...[
-        Meal(
-          date: addDays(start, i),
-          name: 'Kichererbsencurry mit Basmatireis und frischem Koriander',
-          category: 'Linie 1',
-          price: 3.2,
-          notes: ['Senf', 'Sellerie'],
-          mealTypes: [MealType.vegan],
-        ),
-        Meal(
-          date: addDays(start, i),
-          name: 'Käsespätzle mit Röstzwiebeln und Salat',
-          category: 'Linie 2',
-          price: 3.8,
-          notes: ['Weizen', 'Milch/Laktose', 'Eier'],
-          mealTypes: [MealType.vegetarian],
-        ),
-        Meal(
-          date: addDays(start, i),
-          name: 'Hähnchenbrust mit Ofengemüse',
-          category: 'Grill',
-          price: 4.5,
-          notes: ['Senf'],
-          mealTypes: [MealType.poultry],
-        ),
+  for (final monday in [start, addDays(start, 7)]) {
+    await c.resolve<CanteenMealRepository>().replaceWeek(
+      monday,
+      addDays(monday, 7),
+      location.revision,
+      [
+        for (int i = 0; i < 5; i++) ...[
+          Meal(
+            date: addDays(monday, i),
+            name: 'Kichererbsencurry mit Basmatireis und frischem Koriander',
+            category: 'Linie 1',
+            price: 3.2,
+            notes: ['Senf', 'Sellerie'],
+            mealTypes: [MealType.vegan],
+          ),
+          Meal(
+            date: addDays(monday, i),
+            name: 'Käsespätzle mit Röstzwiebeln und Salat',
+            category: 'Linie 2',
+            price: 3.8,
+            notes: ['Weizen', 'Milch/Laktose', 'Eier'],
+            mealTypes: [MealType.vegetarian],
+          ),
+          Meal(
+            date: addDays(monday, i),
+            name: 'Hähnchenbrust mit Ofengemüse',
+            category: 'Grill',
+            price: 4.5,
+            notes: ['Senf'],
+            mealTypes: [MealType.poultry],
+          ),
+        ],
       ],
-    ],
-  );
+    );
+  }
 }
 
 class _CampusSchedule extends ScheduleSource {

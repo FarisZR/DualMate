@@ -58,3 +58,9 @@
 - Don't notify in a constructor or while building.
 - Read providers in `didChangeDependencies`, not from a timer. `mounted` doesn't make a late lookup safe.
 - Services for background work and notifications register after the first frame. A page may open before they exist.
+
+## iOS refresh and alerts
+
+The system grants background refresh time opportunistically. DualMate requests a refresh after four hours and runs the shared schedule and canteen tasks when iOS grants time. A student who disables Background App Refresh can still pull to refresh.
+
+Class reminders use the same rules and notification IDs as Android. iOS asks for notification access on the first opt-in. Change alerts and evening previews start off. Evening previews use seven local notification slots, updated from the filtered cache. The OS can then deliver the 20:00 message without waking DualMate at a precise time.

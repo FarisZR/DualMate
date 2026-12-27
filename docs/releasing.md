@@ -60,3 +60,11 @@ Sentry is on in normal builds, in the project `fariszr/dualmate`. `localrelease`
 - Never send grades, timetable content, calendar links, credentials or room names. `sentry_scrubber.dart` removes them, but don't rely on it for new data. Screenshots, session replay and user ids stay off.
 - The scrubber must leave Sentry's own typed contexts alone, or performance data is dropped silently.
 - A site being offline is expected and not reported (`ExpectedExternalFailure`). Parser errors are.
+
+## iOS development
+
+The iOS target supports iOS 17 and later. Build with Xcode 26 or later for the system Liquid Glass controls. The existing release workflow only publishes Android builds.
+
+- On a Mac with Flutter and CocoaPods installed, use `flutter build ios --simulator --debug` and open `ios/Runner.xcworkspace`. For a physical device select a signing team for Runner and the widget extension, and enable the app group `group.com.fariszr.dualmate` on both. The old upstream app and its group have different identifiers and separate storage.
+- On Linux with Flutter, isim and its Swift toolchain, run `scripts/preview_ios.sh`. The script runs the Dart services against a temporary SQLite database and renders each SwiftUI tab from those snapshots in `build/ios-preview`. The previews use isim’s controls. They cannot exercise Flutter’s iOS engine, plugins or Apple’s final glass rendering.
+- The iOS workflow uses an Apple simulator, a separate debug entry point in `integration_test/ios_preview.dart` and fake campus data. The tests switch between English and German, open details and filter meals. Download the captures from the workflow run for visual review. Keep the screenshots and recordings out of git.

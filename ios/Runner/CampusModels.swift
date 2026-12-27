@@ -11,7 +11,7 @@ struct CampusSettings: Decodable {
     var selected: Location? { locations.first { $0.id == location } }
 }
 
-struct CampusEvent: Codable, Identifiable {
+struct CampusEvent: Decodable, Identifiable {
     let id, title, type, details, professor, room: String
     let start, end: Date
     let marker, recurring: Bool
@@ -28,7 +28,7 @@ struct Week: Decodable {
     let loading, failed, paused: Bool
 }
 
-struct Meal: Codable, Identifiable {
+struct Meal: Decodable, Identifiable {
     let name, category: String
     let date: Date
     let price: Double
@@ -84,8 +84,20 @@ struct Editor: Decodable {
 }
 
 struct WidgetData: Decodable {
-    let events: [CampusEvent]
-    let meals: [Meal]
+    struct ClassRow: Decodable, Identifiable {
+        let id: Int
+        let start: Date
+        let title, room: String
+        let marker: Bool
+    }
+    struct MealRow: Decodable, Identifiable {
+        let id: Int
+        let date: Date
+        let name: String
+        let price: Double
+    }
+    let events: [ClassRow]
+    let meals: [MealRow]
 
     static var file: URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.fariszr.dualmate")?

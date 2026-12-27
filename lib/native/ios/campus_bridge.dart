@@ -36,6 +36,7 @@ import 'package:kiwi/kiwi.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'campus_snapshots.dart';
+import 'evening_preview.dart';
 import 'timetable_editor.dart';
 
 const _channel = MethodChannel('com.fariszr.dualmate/campus');
@@ -114,6 +115,18 @@ class CampusSession {
   }
 
   Future<void> start() async {
+    // Android defaults both preferences to true. A class reminder should not
+    // implicitly opt a student into either type of summary on iOS.
+    if (await preferences.get<bool>(
+          PreferencesProvider.NotifyAboutScheduleChanges,
+        ) ==
+        null) {
+      await preferences.setNotifyAboutScheduleChanges(false);
+    }
+    if (await preferences.get<bool>(PreferencesProvider.NotifyAboutNextDay) ==
+        null) {
+      await preferences.setNotifyAboutNextDay(false);
+    }
     await LocalePreferenceSync(preferencesProvider: preferences).syncNow();
     week.addListener(_sendWeek);
     reminders.addListener(_sendWeek);
@@ -124,6 +137,8 @@ class CampusSession {
     WidgetNavigationPayloadStore.instance.addListener(_openNotification);
     await _settings();
     _openNotification();
+    if (sources.didSetupCorrectly())
+      unawaited(c.resolve<WidgetHelper>().requestWidgetRefresh());
   }
 
   void _openNotification() {
@@ -137,6 +152,7 @@ class CampusSession {
     switch (method) {
       case 'week':
       case 'refreshWeek':
+      case 'hide':
       case 'reminder':
       case 'rename':
         await _scheduleAction(method, args);
@@ -191,14 +207,8 @@ class CampusSession {
       'theme': (await preferences.appTheme()).name,
       'prettify': await preferences.getPrettifySchedule(),
       'dhMine': await preferences.getUseDhMineForDates(),
-      'notify':
-          await preferences.get<bool>(
-            PreferencesProvider.NotifyAboutScheduleChanges,
-          ) ??
-          false,
-      'summary':
-          await preferences.get<bool>(PreferencesProvider.NotifyAboutNextDay) ??
-          false,
+      'notify': await preferences.getNotifyAboutScheduleChanges(),
+      'summary': await preferences.getNotifyAboutNextDay(),
     });
   }
 
@@ -221,7 +231,7 @@ class CampusSession {
     if (args['summary'] case bool value)
       await preferences.setNotifyAboutNextDay(value);
     await _settings();
-    if (args.containsKey('summary')) await updateWidgets();
+    if (args.containsKey('summary')) await _updatePreviews();
   }
 
   Future<void> _authorize() async {
@@ -299,29 +309,17 @@ class CampusSession {
         await week.openWeekContaining(day);
       case 'refreshWeek':
         await week.refreshVisibleWeek();
-      case 'reminder':
+      case 'hide':
         final entry = _entries.firstWhere(
           (e) => occurrenceKey(e) == args['id'],
         );
-        final minutes = args['minutes'] as int;
-        if (minutes == 0) {
-          await reminders.removeReminder(entry);
-        } else {
-          await _authorize();
-          final result = await reminders.saveReminder(
-            entry: entry,
-            offset: Duration(minutes: minutes),
-            scope: args['recurring'] == true
-                ? ClassReminderScope.recurring
-                : ClassReminderScope.oneTime,
-          );
-          if (result != ReminderActivationResult.active)
-            throw PlatformException(
-              code: result == ReminderActivationResult.permissionsRequired
-                  ? 'permission'
-                  : 'past',
-            );
+        if (await sources.setModuleIncluded(entry, false)) {
+          if (args['removeReminder'] == true)
+            await reminders.removeReminder(entry);
+          await c.resolve<WidgetHelper>().requestWidgetRefresh();
         }
+      case 'reminder':
+        await _setReminder(args);
       case 'rename':
         final rename = week.pendingRenames.firstWhere(
           (r) => r.key == (args['source'], args['old'], args['new']),
@@ -333,6 +331,29 @@ class CampusSession {
         }
     }
     _sendWeek();
+  }
+
+  Future<void> _setReminder(Map<String, dynamic> args) async {
+    final entry = _entries.firstWhere((e) => occurrenceKey(e) == args['id']);
+    final minutes = args['minutes'] as int;
+    if (minutes == 0) {
+      await reminders.removeReminder(entry);
+    } else {
+      await _authorize();
+      final result = await reminders.saveReminder(
+        entry: entry,
+        offset: Duration(minutes: minutes),
+        scope: args['recurring'] == true
+            ? ClassReminderScope.recurring
+            : ClassReminderScope.oneTime,
+      );
+      if (result != ReminderActivationResult.active)
+        throw PlatformException(
+          code: result == ReminderActivationResult.permissionsRequired
+              ? 'permission'
+              : 'past',
+        );
+    }
   }
 
   void _sendMenu() => _emit(
@@ -421,6 +442,8 @@ class CampusSession {
   }
 
   int _widgetRevision = 0;
+  late final previews = EveningPreview(c.resolve(), preferences);
+
   Future<void> updateWidgets() async {
     final revision = ++_widgetRevision;
     final start = toStartOfDay(DateTime.now());
@@ -433,13 +456,18 @@ class CampusSession {
       for (var i = 0; i < 3; i++) provider.getCachedWeek(addDays(start, i * 7)),
     ]);
     if (revision != _widgetRevision) return;
-    await publish('widgets', {
-      'events': [for (final e in entries) eventSnapshot(e)],
-      'meals': [
-        for (final week in menus)
-          for (final day in week)
-            for (final meal in day.meals) mealSnapshot(meal),
-      ],
-    });
+    final end = addDays(start, 14);
+    final meals = menus
+        .expand((week) => week)
+        .where((day) => !day.date.isBefore(start) && day.date.isBefore(end))
+        .expand((day) => day.meals);
+    await publish('widgets', widgetSnapshot(entries, meals));
+    if (await preferences.getNotifyAboutNextDay()) await previews.sync(entries);
+  }
+
+  Future<void> _updatePreviews() async {
+    final day = toStartOfDay(DateTime.now());
+    final entries = await schedule.getCachedSchedule(day, addDays(day, 9));
+    await previews.sync(entries.entries);
   }
 }
