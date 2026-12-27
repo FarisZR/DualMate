@@ -103,6 +103,7 @@ class CampusSession {
   DateTime _menuWeek = toStartOfWeek(DateTime.now());
   Future<void>? _menuReady;
   Future<void>? _weekReady;
+  bool? _wasActive;
   final _pending = <String>{};
 
   // One transition can change several properties synchronously.
@@ -137,8 +138,7 @@ class CampusSession {
     WidgetNavigationPayloadStore.instance.addListener(_openNotification);
     await _settings();
     _openNotification();
-    if (sources.didSetupCorrectly())
-      unawaited(c.resolve<WidgetHelper>().requestWidgetRefresh());
+    unawaited(c.resolve<WidgetHelper>().requestWidgetRefresh());
   }
 
   void _openNotification() {
@@ -187,8 +187,10 @@ class CampusSession {
     final active = args['active'] as bool;
     week.setAppInForeground(active);
     week.setScheduleVisible(args['schedule'] as bool);
+    if (_wasActive == active) return;
+    _wasActive = active;
+    await preferences.setIsAppAttended(active);
     if (active) {
-      await preferences.setIsAppAttended(true);
       await reminders.onAppResumed();
       _openNotification();
     }

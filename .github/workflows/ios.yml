@@ -11,7 +11,9 @@ permissions:
 
 jobs:
   simulator:
-    runs-on: macos-26
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
@@ -32,6 +34,7 @@ jobs:
               if ".iOS-2" in os for d in devices[os] if d["name"].startswith("iPhone") and d["name"].endswith(" Pro")))')
           echo "DEVICE=$device" >> "$GITHUB_ENV"
           xcrun simctl boot "$device"
+          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 || true
       - name: Prepare Flutter plugins
         run: |
           flutter build ios --simulator --debug --config-only --target=integration_test/ios_preview.dart \

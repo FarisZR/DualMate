@@ -92,6 +92,12 @@ void main() {
       });
       expect(states['settings']!['configured'], true);
       expect(states['settings']!['onboarding'], false);
+      expect(states['settings']!['notify'], false);
+      expect(states['settings']!['summary'], false);
+      await session.handle('activity', {'active': true, 'schedule': true});
+      expect(await session.preferences.getIsAppAttended(), true);
+      await session.handle('activity', {'active': false, 'schedule': false});
+      expect(await session.preferences.getIsAppAttended(), false);
       await expectLater(
         session.handle('setup', {'type': 'Ical', 'url': 'bad'}),
         throwsA(isA<PlatformException>()),

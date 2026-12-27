@@ -22,7 +22,7 @@ struct CanteenView: View {
                 Section {
                     ForEach(meals) { meal in
                         Button { selected = meal } label: { MealRow(meal: meal) }
-                            .buttonStyle(.plain).accessibilityIdentifier("mealRow")
+                            .buttonStyle(.plain)
                     }
                     if meals.isEmpty && !menu.failed {
                         if menu.loading { ProgressView().frame(maxWidth: .infinity) }
@@ -109,7 +109,7 @@ private struct MealRow: View {
                     case "healthy": Text("Balanced meal")
                     default: EmptyView()
                     }
-                }.font(.subheadline)
+                }.font(.subheadline).foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 5).contentShape(Rectangle())

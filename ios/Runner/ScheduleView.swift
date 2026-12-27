@@ -43,7 +43,7 @@ struct ScheduleView: View {
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { showingWeek.toggle() } label: {
-                    if showingWeek { Label("Day", systemImage: "calendar.day.timeline.left") }
+                    if showingWeek { Label("Day", systemImage: "calendar") }
                     else { Label("Week", systemImage: "list.bullet") }
                 }
                 Button { editing = true } label: { Label("Timetables", systemImage: "slider.horizontal.3") }
@@ -71,7 +71,7 @@ struct ScheduleView: View {
                 Section {
                     ForEach(events) { event in
                         Button { selected = event } label: { EventRow(event: event) }
-                            .buttonStyle(.plain).accessibilityIdentifier("classRow")
+                            .buttonStyle(.plain)
                     }
                     if events.isEmpty && !week.failed {
                         if week.loading { ProgressView().frame(maxWidth: .infinity) }

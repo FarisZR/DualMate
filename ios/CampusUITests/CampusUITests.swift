@@ -9,32 +9,41 @@ final class CampusUITests: XCTestCase {
 
     func testDay() {
         launch(language: "en")
-        let row = app.buttons.matching(identifier: "classRow").firstMatch
+        let row = button(containing: "Software Engineering")
         XCTAssertTrue(row.waitForExistence(timeout: 35), app.debugDescription)
         capture("schedule")
         row.tap()
+        capture("class")
         tap(app.buttons["Done"])
         tap(app.buttons["Week"])
         capture("week")
         app.swipeUp()
+        settle()
         tap(app.tabBars.buttons["Canteen"])
-        let meal = app.buttons.matching(identifier: "mealRow").firstMatch
+        let meal = button(containing: "Kichererbsencurry")
         XCTAssertTrue(meal.waitForExistence(timeout: 12), app.debugDescription)
         capture("canteen")
         meal.tap()
+        capture("meal")
         tap(app.buttons["Done"])
         tap(app.buttons["Filter"])
+        #if ISIM
+        tap(app.buttons["menu-Vegan"])
+        #else
         tap(app.buttons["Vegan"])
+        #endif
+        XCTAssertTrue(meal.exists)
+        XCTAssertFalse(button(containing: "Grill").exists)
         capture("vegan")
     }
 
     func testStudy() {
         launch(language: "de")
         tap(app.tabBars.buttons["Termine"])
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Web Engineering")).firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(button(containing: "Web Engineering").waitForExistence(timeout: 20), app.debugDescription)
         capture("termine")
         tap(app.tabBars.buttons["Noten"])
-        let module = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Software Engineering")).firstMatch
+        let module = button(containing: "Software Engineering")
         XCTAssertTrue(module.waitForExistence(timeout: 20), app.debugDescription)
         capture("noten")
         module.tap()
@@ -43,17 +52,35 @@ final class CampusUITests: XCTestCase {
         capture("einstellungen")
     }
 
+    private func button(containing text: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
     private func launch(language: String) {
-        app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", language == "de" ? "de_DE" : "en_GB"]
+        let locale = language == "de" ? "de_DE" : "en_GB"
+        app.launchArguments = ["-AppleLanguages", "(\(language))", "-AppleLocale", locale]
+        #if ISIM
+        app.launchEnvironment = [
+            "ISIM_LANGUAGES": language, "ISIM_LOCALE": locale,
+            "ISIM_APPEARANCE": language == "de" ? "dark" : "light",
+        ]
+        #endif
         app.launch()
     }
 
     private func tap(_ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 25), app.debugDescription)
         element.tap()
+        settle()
+    }
+
+    private func settle() {
+        // Leave a beat in the recording for navigation and sheet transitions.
+        Thread.sleep(forTimeInterval: 0.8)
     }
 
     private func capture(_ name: String) {
+        settle()
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
