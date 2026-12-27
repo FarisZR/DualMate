@@ -3,7 +3,7 @@ import SwiftUI
 struct ScheduleView: View {
     let settings: CampusSettings
     @EnvironmentObject private var campus: CampusService
-    @State private var showingWeek = false
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var selected: CampusEvent?
     @State private var editing = false
     @State private var showingSettings = false
@@ -14,45 +14,68 @@ struct ScheduleView: View {
     }
 
     var body: some View {
-        List {
-            if settings.configured {
-                DayPicker(day: $campus.scheduleDay, daysWithContent: week?.events.map(\.start) ?? [])
-                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
-                    .listRowBackground(Color.clear)
-                if let week {
-                    if week.failed { RefreshNotice { campus.perform("refreshWeek") } }
-                    if week.paused {
-                        Button("Reminders paused") { campus.error = CampusError(id: "permission") }
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 6) {
+                    if settings.configured {
+                        weekControls
+                        if let week {
+                            if week.failed { RefreshNotice { campus.perform("refreshWeek") } }
+                            if week.paused {
+                                Button("Reminders paused") { campus.error = CampusError(id: "permission") }
+                            }
+                            if let rename = week.renames.first { renameReview(rename).padding(.horizontal) }
+                            if week.events.isEmpty {
+                                if week.loading {
+                                    ProgressView().padding()
+                                } else if !week.failed {
+                                    ContentUnavailableView("No classes", systemImage: "sun.max")
+                                }
+                            } else if textSize.isAccessibilitySize {
+                                ForEach(week.events) { event in
+                                    Button {
+                                        selected = event
+                                    } label: {
+                                        EventRow(event: event, dateFirst: true)
+                                    }
+                                    .buttonStyle(.plain)
+                                    Divider()
+                                }.padding(.horizontal)
+                            } else {
+                                TimeGrid(week: week, availableHeight: geometry.size.height - 60) { selected = $0 }
+                            }
+                        } else {
+                            ProgressView().padding()
+                        }
+                    } else {
+                        ContentUnavailableView(
+                            "Add a timetable", systemImage: "calendar.badge.plus",
+                            description: Text("Connect Rapla, iCal or Dualis to see your classes."))
+                        Button("Set up timetable") { editing = true }.buttonStyle(.borderedProminent)
                     }
-                    if let rename = week.renames.first { renameReview(rename) }
-                    agenda(week)
-                } else {
-                    ProgressView().frame(maxWidth: .infinity)
                 }
-            } else {
-                Section {
-                    ContentUnavailableView(
-                        "Add a timetable", systemImage: "calendar.badge.plus",
-                        description: Text("Connect Rapla, iCal or Dualis to see your classes."))
-                    Button("Set up timetable") { editing = true }.frame(maxWidth: .infinity)
-                }
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .top)
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 40).onEnded { value in
+                        let delta = value.translation
+                        guard settings.configured, abs(delta.width) > max(56, abs(delta.height) * 1.5) else {
+                            return
+                        }
+                        campus.scheduleDay = day.adding(days: delta.width < 0 ? 7 : -7)
+                    })
             }
+            .refreshable { if settings.configured { await campus.send("refreshWeek") } }
         }
         .navigationTitle("Schedule")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Today") { campus.scheduleDay = Date() }
-            }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    showingWeek.toggle()
-                } label: {
-                    if showingWeek {
-                        Label("Day", systemImage: "calendar")
-                    } else {
-                        Label("Week", systemImage: "list.bullet")
-                    }
+            if settings.configured {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Today") { campus.scheduleDay = Date() }
                 }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showingSettings = true
                 } label: {
@@ -66,7 +89,6 @@ struct ScheduleView: View {
         .onChange(of: settings.configured) { _, configured in
             if configured { campus.perform("week", ["day": day.millis]) }
         }
-        .refreshable { if settings.configured { await campus.send("refreshWeek") } }
         .sheet(isPresented: $showingSettings) {
             NavigationStack {
                 SettingsView()
@@ -84,40 +106,26 @@ struct ScheduleView: View {
         }
     }
 
-    @ViewBuilder
-    private func agenda(_ week: Week) -> some View {
-        let days = showingWeek ? (0..<7).map { week.start.adding(days: $0) } : [day]
-        ForEach(days, id: \.self) { date in
-            let events = week.events.filter {
-                $0.start.sameDay(date)
-                    || ($0.start < Calendar.current.startOfDay(for: date)
-                        && $0.end > Calendar.current.startOfDay(for: date))
+    private var weekControls: some View {
+        HStack {
+            Button {
+                campus.scheduleDay = day.adding(days: -7)
+            } label: {
+                Label("Previous week", systemImage: "chevron.left").frame(width: 44, height: 44)
             }
-            if !events.isEmpty || !showingWeek {
-                Section {
-                    ForEach(events) { event in
-                        Button {
-                            selected = event
-                        } label: {
-                            EventRow(event: event)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    if events.isEmpty && !week.failed {
-                        if week.loading {
-                            ProgressView().frame(maxWidth: .infinity)
-                        } else {
-                            Label("No classes", systemImage: "sun.max").foregroundStyle(.secondary)
-                        }
-                    }
-                } header: {
-                    Text(date, format: .dateTime.weekday(.wide).day().month(.wide))
-                }
+            Spacer()
+            Text(day.monday..<day.monday.adding(days: 6), format: .interval.day().month(.abbreviated))
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("weekRange")
+            Spacer()
+            Button {
+                campus.scheduleDay = day.adding(days: 7)
+            } label: {
+                Label("Next week", systemImage: "chevron.right").frame(width: 44, height: 44)
             }
         }
-        if showingWeek && week.events.isEmpty && !week.failed {
-            Label("No classes", systemImage: "sun.max").foregroundStyle(.secondary)
-        }
+        .labelStyle(.iconOnly).padding(.horizontal, 8)
     }
 
     private func renameReview(_ rename: Week.Rename) -> some View {

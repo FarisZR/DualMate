@@ -50,6 +50,6 @@ The current-time line is `onSurface`.
 The iOS app uses SwiftUI in a UIKit scene. A single Flutter engine runs the Dart services without a Flutter view. Only the Android entry point builds the Material app. Keep data selection and refresh policy in the shared Dart view models. The iOS adapter in `lib/native/ios` publishes snapshots over the `com.fariszr.dualmate/campus` channel and handles actions. Keep the Swift types in `ios/Runner/CampusModels.swift` in sync.
 
 - Schedule, Canteen, Dates and Grades each have a navigation stack. Settings opens from the gear in Schedule. Use SwiftUI’s adaptive tabs on iOS 18 and later, with native tab items on iOS 17. Use standard tabs, toolbar buttons, menus, forms and sheets. On iOS 26 these get Liquid Glass from the system. Leave the backgrounds of the bars alone.
-- The schedule uses an agenda with a day and a week view. Use the system date picker for longer jumps and accessibility text sizes.
+- Schedule opens on the weekly timetable. Fit all teaching days side by side, with one time axis. Swipe or use the arrows to change weeks, and use Today to return. At accessibility text sizes, show the same week as a list so the full titles remain readable.
 - Add SwiftUI strings in both `ios/Runner/en.lproj` and `ios/Runner/de.lproj`. The app and widgets share the translations. Campus names and menu entries come from the sources.
 - UI state belongs to the scene. Credentials stay in Keychain and configured URLs never return in snapshots.

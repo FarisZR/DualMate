@@ -59,7 +59,9 @@
 - Read providers in `didChangeDependencies`, not from a timer. `mounted` doesn't make a late lookup safe.
 - Services for background work and notifications register after the first frame. A page may open before they exist.
 
-## iOS refresh and alerts
+## iOS timetable, refresh and alerts
+
+The weekly timetable reads its day range and hours from `WeeklyScheduleViewModel`. Start with Monday to Friday, extend through the last weekend class, and widen the 07:00 to 17:00 time range to fit classes. Both platforms use `ScheduleEntryAlignmentAlgorithm` for overlapping classes. On iOS markers appear above the time grid.
 
 The system grants background refresh time opportunistically. DualMate requests a refresh after four hours and runs the shared schedule and canteen tasks when iOS grants time. A student who disables Background App Refresh can still pull to refresh.
 

@@ -6,6 +6,7 @@ import 'package:dualmate/schedule/model/schedule_entry.dart';
 import 'package:dualmate/schedule/model/schedule_marker_event.dart';
 import 'package:dualmate/schedule/reminders/class_reminder.dart';
 import 'package:dualmate/schedule/ui/customization/timetable_customization_view_model.dart';
+import 'package:dualmate/schedule/ui/weeklyschedule/widgets/schedule_entry_alignment.dart';
 
 typedef Snapshot = Map<String, Object?>;
 
@@ -27,6 +28,31 @@ Snapshot eventSnapshot(ScheduleEntry entry, [ClassReminderRule? rule]) => {
   'minutes': rule?.offset.inMinutes,
   'recurring': rule?.scope == ClassReminderScope.recurring,
 };
+
+/// Both native calendars use the same overlap columns. All-day events belong
+/// above the time grid so they don't narrow every other event on their day.
+List<Snapshot> calendarEvents(
+  List<ScheduleEntry> entries,
+  ClassReminderRule? Function(ScheduleEntry) ruleFor,
+) {
+  final timed = entries.where((e) => !ScheduleMarkerEvent.isMarkerEntry(e));
+  final columns = ScheduleEntryAlignmentAlgorithm().layoutEntries(
+    timed.toList(),
+  );
+  final byEntry =
+      Map<ScheduleEntry, ScheduleEntryAlignmentInformation>.identity()
+        ..addEntries(columns.map((value) => MapEntry(value.entry, value)));
+  return [
+    for (final entry in entries)
+      {
+        ...eventSnapshot(entry, ruleFor(entry)),
+        if (byEntry[entry] case ScheduleEntryAlignmentInformation column) ...{
+          'left': column.leftColumn,
+          'right': column.rightColumn,
+        },
+      },
+  ];
+}
 
 Snapshot mealSnapshot(Meal meal) => {
   'date': meal.date.millisecondsSinceEpoch,

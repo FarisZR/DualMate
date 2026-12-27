@@ -15,10 +15,16 @@ final class CampusUITests: XCTestCase {
         row.tap()
         capture("class")
         tap(app.buttons["Done"])
-        tap(app.buttons["Week"])
-        capture("week")
-        app.swipeUp()
-        settle()
+        #if !ISIM
+            let range = app.staticTexts["weekRange"]
+            let current = range.label
+            app.swipeLeft()
+            settle()
+            XCTAssertNotEqual(range.label, current)
+            tap(app.buttons["Today"])
+            XCTAssertEqual(range.label, current)
+            XCTAssertTrue(row.waitForExistence(timeout: 12))
+        #endif
         tap(app.tabBars.buttons["Canteen"])
         let meal = button(containing: "Kichererbsencurry")
         XCTAssertTrue(meal.waitForExistence(timeout: 12), app.debugDescription)
@@ -49,6 +55,7 @@ final class CampusUITests: XCTestCase {
         module.tap()
         capture("modul")
         tap(app.tabBars.buttons["Stundenplan"])
+        capture("stundenplan")
         tap(app.buttons["Einstellungen"])
         XCTAssertTrue(app.buttons["Stundenpläne"].waitForExistence(timeout: 8), app.debugDescription)
         capture("einstellungen")

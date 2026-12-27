@@ -59,6 +59,30 @@ void main() {
     },
   );
   test(
+    'overlapping lectures share the time grid while markers stay above it',
+    () {
+      final entry = ScheduleEntry(
+        start: DateTime(2026, 10, 26, 9),
+        end: DateTime(2026, 10, 26, 11),
+        title: 'Software Engineering',
+        details: '',
+        professor: '',
+        room: '',
+        type: ScheduleEntryType.Class,
+      );
+      final events = calendarEvents([
+        entry,
+        entry.copyWith(title: 'Maths'),
+        entry.copyWith(title: 'Klausurwoche', type: ScheduleEntryType.Exam),
+      ], (_) => null);
+      expect(events[0]['left'], 0);
+      expect(events[0]['right'], 0.5);
+      expect(events[1]['left'], 0.5);
+      expect(events[1]['right'], 1);
+      expect(events.last.containsKey('left'), false);
+    },
+  );
+  test(
     'iOS uses shared offline data, filtering, credentials and module drafts',
     () async {
       final dir = await Directory.systemTemp.createTemp('campus-test');
@@ -122,7 +146,11 @@ void main() {
         (meals.first as Map).keys,
         unorderedEquals(['id', 'date', 'name', 'price']),
       );
-      expect((states['week']!['events'] as List).first['title'], isNotEmpty);
+      final week = states['week']!;
+      expect((week['events'] as List).first['title'], isNotEmpty);
+      expect(week['days'], session.week.clippedDateEnd!.weekday);
+      expect(week['startHour'], session.week.displayStartHour);
+      expect(week['endHour'], session.week.displayEndHour);
       if (isPerformanceFixtureMode) {
         for (final filter in ['noPork', 'vegetarian', 'vegan']) {
           await session.handle('menu', {'day': day, 'filter': filter});

@@ -287,15 +287,16 @@ class CampusSession {
     'week',
     () => {
       'start': week.currentDateStart.millisecondsSinceEpoch,
+      'days': week.clippedDateEnd?.weekday ?? DateTime.friday,
+      'startHour': week.displayStartHour,
+      'endHour': week.displayEndHour,
       'loading': week.isUpdating,
       'failed':
           week.visibleWeekMayMissClasses ||
           week.visibleWeekLoadFailed ||
           week.initializeFailed,
       'paused': reminders.remindersPaused,
-      'events': [
-        for (final e in _entries) eventSnapshot(e, reminders.ruleFor(e)),
-      ],
+      'events': calendarEvents(_entries, reminders.ruleFor),
       'renames': [
         for (final r in week.pendingRenames)
           {'source': r.sourceIdentity, 'old': r.oldTitle, 'new': r.newTitle},

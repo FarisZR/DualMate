@@ -21,6 +21,7 @@
 		7C6E775027B21390B0C5AF50 /* CampusModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBDE3B115AB629DBC0529C6A /* CampusModels.swift */; };
 		8E7E96A25735A47E366B587D /* TimetablesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66C0B1C0C3920FCCAA881277 /* TimetablesView.swift */; };
 		96ECB9AA0EEA7BBCB131D3B4 /* ScheduleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E9A2A736E16DF918A78E514 /* ScheduleView.swift */; };
+		CFC502DCF8CD40E58EA07738 /* CalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBBDAD5CF2A743279FD495F9 /* CalendarView.swift */; };
 		9719BC625955A3DE898D9506 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 897B8998E8AEBCF078ED0F23 /* SettingsView.swift */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
@@ -85,6 +86,7 @@
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		1807CA692006D85E6DCA5746 /* GradesView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GradesView.swift; sourceTree = "<group>"; };
 		1E9A2A736E16DF918A78E514 /* ScheduleView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScheduleView.swift; sourceTree = "<group>"; };
+		DBBDAD5CF2A743279FD495F9 /* CalendarView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CalendarView.swift; sourceTree = "<group>"; };
 		260C750A14203F222F988F6E /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		45BBFE47C0E2BA31164AB90B /* DatesView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DatesView.swift; sourceTree = "<group>"; };
@@ -246,6 +248,7 @@
 				F5F23ECAE8E60B578D8EB6A8 /* CampusService.swift */,
 				9A93D6771621CE8F9991538A /* CampusView.swift */,
 				1E9A2A736E16DF918A78E514 /* ScheduleView.swift */,
+				DBBDAD5CF2A743279FD495F9 /* CalendarView.swift */,
 				B548CD9574C807064E2A1065 /* CanteenView.swift */,
 				45BBFE47C0E2BA31164AB90B /* DatesView.swift */,
 				1807CA692006D85E6DCA5746 /* GradesView.swift */,
@@ -498,6 +501,7 @@
 				6D33D12FB560359CD4123ADE /* CampusService.swift in Sources */,
 				CADC1E81BC4BD5A60ACC7AA3 /* CampusView.swift in Sources */,
 				96ECB9AA0EEA7BBCB131D3B4 /* ScheduleView.swift in Sources */,
+				CFC502DCF8CD40E58EA07738 /* CalendarView.swift in Sources */,
 				5D03EC795E656B3D00EDD8C0 /* CanteenView.swift in Sources */,
 				CDC4435342359AFC719D98EF /* DatesView.swift in Sources */,
 				AB9E5EF3CAA3E570411EE5B4 /* GradesView.swift in Sources */,

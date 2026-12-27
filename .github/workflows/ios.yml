@@ -47,14 +47,16 @@ jobs:
       - name: Exercise both languages and record the simulator
         run: |
           mkdir -p build/captures
+          runner=$(find build/ios-test/Build/Products -name '*.xctestrun' -print -quit)
+          test -n "$runner"
           result=0
           for test in Day Study; do
             if [ "$test" = Study ]; then xcrun simctl ui "$DEVICE" appearance dark; fi
             xcrun simctl io "$DEVICE" recordVideo --codec=h264 "build/captures/$test.mp4" &
             pid=$!
-            xcodebuild test-without-building -workspace ios/Runner.xcworkspace -scheme Runner \
+            xcodebuild test-without-building -xctestrun "$runner" \
               -destination "platform=iOS Simulator,id=$DEVICE" -parallel-testing-enabled NO \
-              -derivedDataPath build/ios-test -resultBundlePath "build/$test.xcresult" \
+              -resultBundlePath "build/$test.xcresult" \
               -only-testing:"CampusUITests/CampusUITests/test$test" || result=1
             kill -INT "$pid" || true
             wait "$pid" || true

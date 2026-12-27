@@ -16,6 +16,7 @@ struct CampusEvent: Decodable, Identifiable {
     let start, end: Date
     let marker, recurring: Bool
     let minutes: Int?
+    let left, right: Double?
 }
 
 struct Week: Decodable {
@@ -23,6 +24,7 @@ struct Week: Decodable {
         let source, old, new: String
     }
     let start: Date
+    let days, startHour, endHour: Int
     let events: [CampusEvent]
     let renames: [Rename]
     let loading, failed, paused: Bool

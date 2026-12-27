@@ -124,44 +124,70 @@ class _CampusSchedule extends ScheduleSource {
     }
 
     for (int i = -7; i < 22; i++) {
-      if (i != 0 && addDays(today, i).weekday > 5) continue;
-      add(
-        i,
-        8,
-        15,
-        'Software Engineering',
-        'B 2.14',
-        'Prof. A. Weber',
-        ScheduleEntryType.Class,
-      );
-      add(
-        i,
-        10,
-        15,
-        'Datenbanken',
-        'Labor 3',
-        'Dr. L. Roth',
-        ScheduleEntryType.Class,
-      );
-      add(
-        i,
-        13,
-        0,
-        'Projektseminar',
-        'A 1.06',
-        'Prof. M. Hahn',
-        ScheduleEntryType.SpecialEvent,
-      );
-      if (i.isEven)
+      final day = addDays(today, i).weekday;
+      if (day > DateTime.friday) continue;
+      if (day == DateTime.monday || day == DateTime.thursday) {
         add(
           i,
+          8,
           15,
+          'Software Engineering',
+          'B 2.14',
+          'Prof. A. Weber',
+          ScheduleEntryType.Class,
+        );
+      }
+      if (day == DateTime.tuesday || day == DateTime.friday) {
+        add(
+          i,
+          9,
+          0,
+          'Datenbanken',
+          'Labor 3',
+          'Dr. L. Roth',
+          ScheduleEntryType.Class,
+        );
+        add(
+          i,
+          11,
+          0,
+          'Rechnernetze',
+          'D 1.04',
+          'Dr. I. Kern',
+          ScheduleEntryType.Class,
+        );
+      } else {
+        add(
+          i,
+          10,
           15,
           'Mathematik II',
           'B 2.14',
           'Prof. J. Wolf',
           ScheduleEntryType.Class,
         );
+      }
+      if (day.isOdd && day != DateTime.friday) {
+        add(
+          i,
+          13,
+          0,
+          'Projektseminar',
+          'A 1.06',
+          'Prof. M. Hahn',
+          ScheduleEntryType.SpecialEvent,
+        );
+      } else if (day.isEven) {
+        add(
+          i,
+          14,
+          15,
+          'Informatik',
+          'C 1.01',
+          'Dr. K. Klein',
+          ScheduleEntryType.Class,
+        );
+      }
     }
     add(
       2,

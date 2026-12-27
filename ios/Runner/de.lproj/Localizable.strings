@@ -32,7 +32,6 @@
 "DHmine" = "DHmine";
 "Dark" = "Dunkel";
 "Dates" = "Termine";
-"Day" = "Tag";
 "Dismiss" = "Verwerfen";
 "Done" = "Fertig";
 "DualMate saves your login in Keychain to refresh your timetable." = "DualMate speichert deine Anmeldedaten im Schlüsselbund, um den Stundenplan zu aktualisieren.";
@@ -121,7 +120,6 @@
 "Vegan" = "Vegan";
 "Vegetarian" = "Vegetarisch";
 "Version" = "Version";
-"Week" = "Woche";
 "Year" = "Jahr";
 "Your day at DHBW" = "Dein Tag an der DHBW";
 "iCal" = "iCal";
