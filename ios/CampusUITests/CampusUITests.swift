@@ -15,16 +15,19 @@ final class CampusUITests: XCTestCase {
         row.tap()
         capture("class")
         tap(app.buttons["Done"])
-        #if !ISIM
-            let range = app.staticTexts["weekRange"]
-            let current = range.label
+        let range = app.staticTexts["weekRange"]
+        let current = range.label
+        #if ISIM
+            tap(app.buttons["Next week"])
+        #else
             app.swipeLeft()
             settle()
-            XCTAssertNotEqual(range.label, current)
-            tap(app.buttons["Today"])
-            XCTAssertEqual(range.label, current)
-            XCTAssertTrue(row.waitForExistence(timeout: 12))
         #endif
+        XCTAssertNotEqual(range.label, current)
+        XCTAssertTrue(row.waitForExistence(timeout: 12))
+        tap(app.buttons["Today"])
+        XCTAssertEqual(range.label, current)
+        XCTAssertTrue(row.waitForExistence(timeout: 12))
         tap(app.tabBars.buttons["Canteen"])
         let meal = button(containing: "Kichererbsencurry")
         XCTAssertTrue(meal.waitForExistence(timeout: 12), app.debugDescription)

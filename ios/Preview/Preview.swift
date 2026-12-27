@@ -8,6 +8,13 @@ private final class Replay {
     weak var campus: CampusService?
 
     func send(_ method: String, _ args: [String: Any]) async throws {
+        if method == "week", let day = args["day"] as? Int64 {
+            let monday = Date(timeIntervalSince1970: Double(day) / 1000).monday.millis
+            let key = monday == Date().monday.millis ? "week" : "week.\(monday)"
+            guard let data = snapshots[key] else { throw CampusError(id: "unavailable") }
+            try campus?.receive("week", data)
+            return
+        }
         guard method == "menu", let filter = args["filter"] as? String,
             let data = snapshots[filter == "all" ? "menu" : "menu." + filter]
         else { return }

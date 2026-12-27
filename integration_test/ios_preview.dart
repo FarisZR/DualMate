@@ -43,7 +43,7 @@ Future<void> seedCampus() async {
   );
   final start = toStartOfWeek(DateTime.now());
   await c.resolve<ScheduleProvider>().getUpdatedSchedule(
-    start,
+    addDays(start, -7),
     addDays(start, 56),
     CancellationToken(),
   );
@@ -123,7 +123,7 @@ class _CampusSchedule extends ScheduleSource {
       );
     }
 
-    for (int i = -7; i < 22; i++) {
+    for (int i = -14; i < 22; i++) {
       final day = addDays(today, i).weekday;
       if (day > DateTime.friday) continue;
       if (day == DateTime.monday || day == DateTime.thursday) {

@@ -151,6 +151,23 @@ void main() {
       expect(week['days'], session.week.clippedDateEnd!.weekday);
       expect(week['startHour'], session.week.displayStartHour);
       expect(week['endHour'], session.week.displayEndHour);
+
+      final monday = toStartOfWeek(DateTime.now());
+      for (final offset in [-7, 7, 0]) {
+        final start = addDays(monday, offset);
+        await session.handle('week', {'day': start.millisecondsSinceEpoch});
+        final visible = states['week']!;
+        expect(visible['start'], start.millisecondsSinceEpoch);
+        final entries = visible['events'] as List;
+        expect(entries, isNotEmpty);
+        for (final entry in entries) {
+          final date = DateTime.fromMillisecondsSinceEpoch(entry['start']);
+          expect(toStartOfWeek(date), start);
+          expect(date.weekday, lessThanOrEqualTo(visible['days'] as int));
+        }
+        if (offset != 0)
+          states['week.${start.millisecondsSinceEpoch}'] = visible;
+      }
       if (isPerformanceFixtureMode) {
         for (final filter in ['noPork', 'vegetarian', 'vegan']) {
           await session.handle('menu', {'day': day, 'filter': filter});

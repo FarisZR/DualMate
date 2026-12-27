@@ -1,11 +1,6 @@
 name: iOS
 on:
   workflow_dispatch:
-  push:
-    branches-ignore: [main]
-    paths:
-      - 'ios/**'
-      - '.github/workflows/ios.yml'
 permissions:
   contents: read
 
