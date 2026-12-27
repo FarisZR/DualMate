@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:dualmate/native/ios/campus_bridge.dart';
+
 import 'dart:async';
 
 import 'package:dualmate/ui/root_page.dart';
@@ -42,6 +46,12 @@ Future<void> main() async {
     FlutterError.dumpErrorToConsole(details);
     reportException(details.exception, details.stack ?? StackTrace.current);
   };
+
+  if (Platform.isIOS) {
+    // SwiftUI owns the scene. The headless engine keeps the same Dart services.
+    await startCampusBridge();
+    return;
+  }
 
   final rootApp = RootPage(startupStopwatch: _startupStopwatch);
   var appStartedViaSentryRunner = false;

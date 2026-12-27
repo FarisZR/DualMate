@@ -1,0 +1,145 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dualmate/common/appstart/app_initializer.dart';
+import 'package:dualmate/common/appstart/performance_fixture_mode.dart';
+import 'package:dualmate/common/background/background_work_scheduler.dart';
+import 'package:dualmate/common/util/date_utils.dart';
+import 'package:dualmate/dualis/service/fake_account_dualis_scraper_decorator.dart';
+import 'package:dualmate/native/ios/campus_bridge.dart';
+import 'package:dualmate/native/ios/campus_snapshots.dart';
+import 'package:dualmate/schedule/business/schedule_source_provider.dart';
+import 'package:dualmate/schedule/model/schedule_entry.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kiwi/kiwi.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import '../../../integration_test/ios_preview.dart' show seedCampus;
+
+class _Documents extends PathProviderPlatform {
+  final String path;
+  _Documents(this.path);
+  @override
+  Future<String> getApplicationDocumentsPath() async => path;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'occurrences keep their time, room and marker status across the bridge',
+    () {
+      final entry = ScheduleEntry(
+        start: DateTime(2026, 10, 26, 9),
+        end: DateTime(2026, 10, 26, 11),
+        title: 'Klausurwoche',
+        details: 'B5',
+        professor: 'Doe',
+        room: 'B 3',
+        type: ScheduleEntryType.Exam,
+      );
+      final snapshot = eventSnapshot(entry);
+      expect(snapshot['marker'], true);
+      expect(snapshot['room'], 'B 3');
+      expect(snapshot['title'], 'Klausurwoche');
+      expect(snapshot['start'], entry.start.millisecondsSinceEpoch);
+      expect(
+        occurrenceKey(entry),
+        isNot(occurrenceKey(entry.copyWith(sourceIdentity: 'second'))),
+      );
+    },
+  );
+  test(
+    'iOS uses shared offline data, filtering, credentials and module drafts',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('campus-test');
+      addTearDown(() => dir.delete(recursive: true));
+      PathProviderPlatform.instance = _Documents(dir.path);
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      await initializeAppBase(false);
+      final c = KiwiContainer();
+      if (!isPerformanceFixtureMode)
+        await c.resolve<ScheduleSourceProvider>().setupForIcal(
+          'https://example.org/sample.ics',
+        );
+      await seedCampus();
+      await initializeAppBackground(
+        false,
+        createWorkScheduler: createWorkScheduler,
+      );
+      final states = <String, Snapshot>{};
+      final session = CampusSession(c, (topic, data) async {
+        states[topic] = data;
+      });
+      await session.start();
+      addTearDown(() {
+        session.week.dispose();
+        session.dates.dispose();
+        session.menu.dispose();
+        session.grades.dispose();
+      });
+      expect(states['settings']!['configured'], true);
+      expect(states['settings']!['onboarding'], false);
+      await expectLater(
+        session.handle('setup', {'type': 'Ical', 'url': 'bad'}),
+        throwsA(isA<PlatformException>()),
+      );
+      await session.handle('edit', {'action': 'open'});
+      final source = (states['editor']!['sources'] as List).first;
+      await session.handle('edit', {
+        'action': 'toggle',
+        'id': source['id'],
+        'title': 'Datenbanken',
+        'selected': false,
+      });
+      expect(states['editor']!['dirty'], true);
+      expect(session.sources.timetables.first.includes('Datenbanken'), true);
+      final day = DateTime.now().millisecondsSinceEpoch;
+      await session.handle('week', {'day': day});
+      await session.updateWidgets();
+      expect((states['widgets']!['events'] as List).first['room'], isNotEmpty);
+      expect((states['widgets']!['meals'] as List), isNotEmpty);
+      expect((states['week']!['events'] as List).first['title'], isNotEmpty);
+      if (isPerformanceFixtureMode) {
+        await session.handle('menu', {'day': day, 'filter': 'vegan'});
+        expect((states['menu']!['meals'] as List).length, 5);
+        await session.handle('menu', {'day': day, 'filter': 'all'});
+        await session.handle('dates', {});
+        expect(states['dates']!['events'], isNotEmpty);
+      }
+      await session.handle('grades', {});
+      await pumpEventQueue();
+      for (
+        var attempt = 0;
+        attempt < 100 && !session.grades.hasStudyGrades;
+        attempt++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(states['grades']!['state'], 'LoggedIn');
+      expect(states['grades']!['gpa'], isNotNull);
+      expect(
+        jsonEncode(states),
+        isNot(contains(FakeAccountDualisScraperDecorator.demoPassword)),
+      );
+      expect(jsonEncode(states), isNot(contains('sample.ics')));
+      final output = Platform.environment['CAMPUS_SNAPSHOTS'];
+      if (output != null && isPerformanceFixtureMode) {
+        await File(output).writeAsString(jsonEncode(states));
+      }
+      await session.handle('logout', {});
+      expect((await session.grades.loadCredentials()).allFieldsFilled(), false);
+      expect(states['grades']!['all'], isEmpty);
+      expect(
+        toStartOfWeek(DateTime.now()).millisecondsSinceEpoch,
+        states['week']!['start'],
+      );
+    },
+  );
+}

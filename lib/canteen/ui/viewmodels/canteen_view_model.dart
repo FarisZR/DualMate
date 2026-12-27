@@ -123,6 +123,9 @@ class CanteenViewModel extends BaseViewModel {
     return _weeklyRenderStates.containsKey(weekStart);
   }
 
+  bool failedToLoadWeek(DateTime weekStart) =>
+      _weeklyRenderStates[weekStart]?.error != null;
+
   bool isLoadingWeek(DateTime weekStart) {
     return _weeklyRenderStates[weekStart]?.isLoading ?? false;
   }

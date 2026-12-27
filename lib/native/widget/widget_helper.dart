@@ -12,9 +12,15 @@ class WidgetHelper {
   WidgetHelper({bool? isAndroid})
     : _isAndroid = isAndroid ?? Platform.isAndroid;
 
+  // WidgetKit consumes an atomic snapshot of the same filtered data as the app.
+  Future<void> Function()? publishSnapshot;
+
   Future<void> requestWidgetRefresh() async {
-    if (!_isAndroid) return;
     try {
+      if (!_isAndroid) {
+        await publishSnapshot?.call();
+        return;
+      }
       await platform.invokeMethod('requestWidgetRefresh');
     } on Exception catch (exception, trace) {
       if (kDebugMode) {

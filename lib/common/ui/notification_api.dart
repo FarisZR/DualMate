@@ -76,7 +76,11 @@ class NotificationApi {
       'outline_event_note_24',
     );
 
-    const initializationSettingsIOS = DarwinInitializationSettings();
+    const initializationSettingsIOS = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
 
     final initializationSettings = InitializationSettings(
       android: initializationSettingsAndroid,
@@ -148,6 +152,11 @@ class NotificationApi {
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
+    final ios = plugin
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >();
+    if (ios != null) return ios.requestPermissions(alert: true, sound: true);
     return androidPlugin?.requestNotificationsPermission();
   }
 
@@ -158,6 +167,13 @@ class NotificationApi {
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
+    // iOS has one app-wide authorization and no Android notification channels.
+    if (plugin
+            .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin
+            >() !=
+        null)
+      return true;
     final channels = await androidPlugin?.getNotificationChannels();
     if (channels == null) return false;
     final matching = channels.where(
@@ -228,6 +244,11 @@ class NotificationApi {
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
+    final ios = _localNotificationsPlugin
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >();
+    if (ios != null) return (await ios.checkPermissions())?.isEnabled ?? false;
     return await androidPlugin?.areNotificationsEnabled() ?? false;
   }
 
@@ -270,6 +291,12 @@ class NotificationApi {
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
+    if (_localNotificationsPlugin
+            .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin
+            >() !=
+        null)
+      return true;
     return await androidPlugin?.canScheduleExactNotifications() ?? false;
   }
 
@@ -298,7 +325,10 @@ class NotificationApi {
       priority: Priority.high,
       category: AndroidNotificationCategory.reminder,
     );
-    const details = NotificationDetails(android: androidDetails);
+    const details = NotificationDetails(
+      android: androidDetails,
+      iOS: DarwinNotificationDetails(),
+    );
     await _localNotificationsPlugin.zonedSchedule(
       id: id,
       title: title,

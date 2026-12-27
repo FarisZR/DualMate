@@ -1,0 +1,71 @@
+name: iOS
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - name: Prepare simulator and plugins
+        run: |
+          xcodebuild -version
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          devices=json.load(sys.stdin)["devices"]
+          print(next(d["udid"] for os in sorted(devices, reverse=True)
+              if ".iOS-2" in os for d in devices[os] if d["name"].startswith("iPhone") and d["name"].endswith(" Pro")))')
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+          flutter pub get
+          flutter build ios --simulator --debug --config-only --target=integration_test/ios_preview.dart \
+            --dart-define=PERF_TEST_OFFLINE_FIXTURES=true --dart-define=ICAL_URL=https://example.org/sample.ics
+          cd ios
+          pod install
+      - name: Build SwiftUI, Flutter and WidgetKit
+        run: |
+          xcodebuild build-for-testing -quiet -workspace ios/Runner.xcworkspace -scheme Runner \
+            -configuration Debug -destination "platform=iOS Simulator,id=$DEVICE" \
+            -derivedDataPath build/ios-test -only-testing:CampusUITests
+      - name: Exercise both languages and record the simulator
+        run: |
+          mkdir -p build/captures
+          result=0
+          for test in Day Study; do
+            if [ "$test" = Study ]; then xcrun simctl ui "$DEVICE" appearance dark; fi
+            xcrun simctl io "$DEVICE" recordVideo --codec=h264 "build/captures/$test.mp4" &
+            pid=$!
+            xcodebuild test-without-building -workspace ios/Runner.xcworkspace -scheme Runner \
+              -destination "platform=iOS Simulator,id=$DEVICE" -parallel-testing-enabled NO \
+              -derivedDataPath build/ios-test -resultBundlePath "build/$test.xcresult" \
+              -only-testing:"CampusUITests/CampusUITests/test$test" || result=1
+            kill -INT "$pid" || true
+            wait "$pid" || true
+            xcrun xcresulttool export attachments --path "build/$test.xcresult" --output-path "build/captures/$test"
+          done
+          exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulator
+          path: |
+            build/captures
+            ios/Podfile.lock
+            ios/Runner.xcodeproj/project.pbxproj
+            ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme
+          retention-days: 7

@@ -140,7 +140,7 @@ class _ThrowingScheduleProvider implements ScheduleProvider {
   }
 }
 
-class _FakeWidgetHelper implements WidgetHelper {
+class _FakeWidgetHelper extends WidgetHelper {
   int refreshCalls = 0;
   final bool throwOnRefresh;
 
