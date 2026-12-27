@@ -13,6 +13,25 @@ import '../../schedule_test_data.dart';
 import '../../../support/fake_work_scheduler_service.dart';
 
 void main() {
+  test(
+    'evening preview uses calendar days across the spring clock change',
+    () async {
+      final api = _RecordingNotificationApi();
+      final now = DateTime(2026, 3, 29, 20);
+      await NextDayInformationNotification(
+        api,
+        _FakeScheduleEntryRepository([
+          _entry(DateTime(2026, 3, 30, 9), 'Recht'),
+        ]),
+        FakeWorkSchedulerService(available: false),
+        _FakePreferencesProvider(),
+        _filterHiding({}),
+        now: () => now,
+      ).run();
+      expect(api.message.toLowerCase(), contains('tomorrow'));
+    },
+  );
+
   for (final visible in [true, false]) {
     test('tomorrow filters overlapping lessons, visible=$visible', () async {
       final now = DateTime(2026, 10, 23, 20);

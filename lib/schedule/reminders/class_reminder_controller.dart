@@ -55,6 +55,7 @@ class ClassReminderController extends ChangeNotifier {
     required ScheduleSourceProvider sourceProvider,
     required ClassReminderScheduler scheduler,
     required NotificationApi? Function() notificationApi,
+    ReminderCapacity? capacity,
     DateTime Function()? now,
   }) : _repository = repository,
        _scheduleProvider = scheduleProvider,
@@ -62,6 +63,7 @@ class ClassReminderController extends ChangeNotifier {
        _scheduler = scheduler,
        _coordinator = ClassReminderCoordinator(
          repository: repository,
+         capacity: capacity,
          scheduler: scheduler,
          now: now,
        ),
@@ -563,5 +565,19 @@ class ClassReminderController extends ChangeNotifier {
     _scheduleProvider.removeScheduleUpdatedCallback(_scheduleUpdated);
     _sourceProvider.removeDidChangeScheduleSourceCallback(_sourceChanged);
     super.dispose();
+  }
+}
+
+// A configuration change can still be reloading the rules when the student
+// confirms a change to reminders. Wait before mutating or scheduling them.
+extension TimetableReminderUpdates on ClassReminderController {
+  Future<void> reconcileAfterSourceChange({ScheduleEntry? removeFor}) async {
+    await waitForSourceChange();
+    if (removeFor != null) {
+      await removeReminder(removeFor);
+      await queue.drain();
+    } else {
+      await reconcileUpcoming(waitForCompletion: true);
+    }
   }
 }

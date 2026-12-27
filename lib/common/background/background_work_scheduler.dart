@@ -26,6 +26,19 @@ Future<void> runRegisteredTask(String name) async {
   await container.resolve<TaskCallback>(name).run();
 }
 
+Future<bool> runRegisteredRefreshes(List<String> names) async {
+  final container = KiwiContainer();
+  final outcomes = await Future.wait(
+    names.map((name) async {
+      if (!container.isRegistered<TaskCallback>(name: name)) return false;
+      final task = container.resolve<TaskCallback>(name);
+      if (task is! RefreshTask) return false;
+      return task.refresh();
+    }),
+  );
+  return outcomes.every((success) => success);
+}
+
 /// Runs registered tasks through Android WorkManager, even while the app is
 /// closed. Scheduling a task again under the same id replaces the old one.
 class BackgroundWorkScheduler extends WorkSchedulerService {

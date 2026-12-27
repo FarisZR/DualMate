@@ -59,6 +59,17 @@ class ClassReminderRepository implements ClassReminderRepositoryApi {
     return rows.map((row) => row['sourceIdentity'] as String).toSet();
   }
 
+  Future<List<ScheduledClassNotification>> loadPendingManifest(
+    DateTime now,
+  ) async {
+    final rows = await _database.queryRows(
+      manifestTable,
+      where: 'scheduledTime>?',
+      whereArgs: [now.millisecondsSinceEpoch],
+    );
+    return rows.map(_manifestFromMap).toList(growable: false);
+  }
+
   Future<List<ScheduledClassNotification>> loadManifestForSource(
     String sourceIdentity,
   ) async {

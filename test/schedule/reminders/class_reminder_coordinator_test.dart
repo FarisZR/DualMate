@@ -11,6 +11,61 @@ void main() {
   final windowStart = DateTime(2026, 7, 20);
   final windowEnd = DateTime(2026, 7, 27);
 
+  test('global alarm capacity keeps the earliest times and refills released slots', () async {
+    ClassReminderRule rule(String source) => ClassReminderRule(
+      id: source,
+      scope: ClassReminderScope.recurring,
+      canonicalTitle: 'Recht',
+      offset: const Duration(minutes: 15),
+      sourceIdentity: source,
+    );
+    final repository = _MemoryRepository([rule('a')]);
+    final scheduler = _RecordingScheduler();
+    final other = _manifest(rule('b'), DateTime(2026, 7, 22, 10));
+    final pending = {other.notificationId};
+    final coordinator = ClassReminderCoordinator(
+      repository: repository,
+      scheduler: scheduler,
+      now: () => now,
+      capacity: ReminderCapacity(
+        slots: 2,
+        loadManifest: (_) async => [other, ...repository.manifest],
+        pendingIds: () async => pending,
+      ),
+    );
+    Future<void> reconcile(List<int> days) async {
+      await coordinator.reconcile(
+        schedule: Schedule.fromList([
+          for (final day in days) _entry(DateTime(2026, 7, day, 10), 'Recht'),
+        ]),
+        start: windowStart,
+        end: windowEnd,
+        sourceIdentity: 'a',
+      );
+    }
+
+    await reconcile([24, 23, 20]);
+    expect(repository.manifest.single.classStart.day, 20);
+    // The OS lost the first request. A matching manifest alone is insufficient.
+    await reconcile([24, 23, 20]);
+    expect(scheduler.scheduled, hasLength(2));
+    pending.add(repository.manifest.single.notificationId);
+    await reconcile([24, 21, 20]);
+    expect(scheduler.cancelled, [other.notificationId]);
+    expect(
+      repository.manifest.map((row) => row.classStart.day),
+      unorderedEquals([20, 21]),
+    );
+    pending
+      ..clear()
+      ..addAll(repository.manifest.map((row) => row.notificationId));
+    await reconcile([21, 24]);
+    expect(
+      repository.manifest.map((row) => row.classStart.day),
+      unorderedEquals([21, 24]),
+    );
+  });
+
   test(
     'every canonical Recht occurrence receives a recurring reminder',
     () async {

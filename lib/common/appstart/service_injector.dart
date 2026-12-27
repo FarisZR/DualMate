@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dualmate/canteen/business/canteen_location_service.dart';
 import 'package:dualmate/canteen/business/canteen_provider.dart';
 import 'package:dualmate/canteen/data/canteen_meal_repository.dart';
@@ -22,6 +24,7 @@ import 'package:dualmate/schedule/business/schedule_source_provider.dart';
 import 'package:dualmate/schedule/data/schedule_entry_repository.dart';
 import 'package:dualmate/schedule/data/schedule_query_information_repository.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_controller.dart';
+import 'package:dualmate/schedule/reminders/class_reminder_coordinator.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_repository.dart';
 import 'package:dualmate/schedule/reminders/class_reminder_scheduler.dart';
 import 'package:dualmate/schedule/reminders/platform_class_reminder_scheduler.dart';
@@ -80,6 +83,16 @@ void injectServices(bool isBackground) {
       scheduleProvider: c.resolve(),
       sourceProvider: c.resolve(),
       scheduler: c.resolve<ClassReminderScheduler>(),
+      capacity: Platform.isIOS
+          ? ReminderCapacity(
+              slots: NotificationApi.iosClassSlots,
+              loadManifest: c
+                  .resolve<ClassReminderRepository>()
+                  .loadPendingManifest,
+              pendingIds: () =>
+                  c.resolve<NotificationApi>().pendingNotificationIds(),
+            )
+          : null,
       notificationApi: () => c.isRegistered<NotificationApi>()
           ? c.resolve<NotificationApi>()
           : null,

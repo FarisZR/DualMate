@@ -60,3 +60,12 @@ Sentry is on in normal builds, in the project `fariszr/dualmate`. `localrelease`
 - Never send grades, timetable content, calendar links, credentials or room names. `sentry_scrubber.dart` removes them, but don't rely on it for new data. Screenshots, session replay and user ids stay off.
 - The scrubber must leave Sentry's own typed contexts alone, or performance data is dropped silently.
 - A site being offline is expected and not reported (`ExpectedExternalFailure`). Parser errors are.
+
+## iOS development
+
+The iOS target supports iOS 17 and later. Build with Xcode 26 or later for the system Liquid Glass controls. The existing release workflow only publishes Android builds.
+
+- On a Mac with Flutter and CocoaPods installed, use `flutter build ios --simulator --debug` and open `ios/Runner.xcworkspace`. For a physical device select a signing team for Runner and the widget extension, and enable the app group `group.com.fariszr.dualmate` on both. The old upstream app and its group have different identifiers and separate storage.
+- On Linux with Flutter, isim and its Swift toolchain, run `scripts/preview_ios.sh`. The script runs the Dart services against a temporary SQLite database and renders each SwiftUI tab and the accessibility layout for Schedule from those snapshots in `build/ios-preview`. For UI-only iterations on the same day, `scripts/preview_ios.sh --reuse-data --device iphone17pro --dark` skips the Dart step. The previews use isim’s controls. They cannot exercise Flutter’s iOS engine, plugins or Apple’s final glass rendering. isim also stops drawing lists at the top edge of the tab bar and leaves a plain strip behind it, even for a stock `List`. On iOS the content continues underneath.
+- Run `scripts/preview_ios.sh --reuse-data --test --device iphone17pro` for the SwiftUI walkthroughs on Linux. The tests replay Dart snapshots for the previous, current and next weeks and the menu filters. Other changes to the underlying data still require an integrated run. The generated project and XCTest screenshots stay in `build/ios-preview`.
+- The manual iOS workflow uses an Apple simulator, a separate debug entry point in `integration_test/ios_preview.dart` and fake campus data. The tests switch between English and German, change weeks, open details and filter meals. Download the captures from the workflow run for visual review. Keep the screenshots and recordings out of git.

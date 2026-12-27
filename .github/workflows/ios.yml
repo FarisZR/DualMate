@@ -1,0 +1,66 @@
+name: iOS
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - name: Boot iPhone simulator
+        run: |
+          xcodebuild -version
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          devices=json.load(sys.stdin)["devices"]
+          print(next(d["udid"] for os in sorted(devices, reverse=True)
+              if ".iOS-2" in os for d in devices[os] if d["name"].startswith("iPhone") and d["name"].endswith(" Pro")))')
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+      - name: Prepare Flutter plugins
+        run: |
+          flutter build ios --simulator --debug --config-only --target=integration_test/ios_preview.dart \
+            --dart-define=PERF_TEST_OFFLINE_FIXTURES=true --dart-define=ICAL_URL=https://example.org/sample.ics
+      - name: Build SwiftUI, Flutter and WidgetKit
+        run: |
+          xcodebuild build-for-testing -quiet -workspace ios/Runner.xcworkspace -scheme Runner \
+            -configuration Debug -destination "platform=iOS Simulator,id=$DEVICE" \
+            -derivedDataPath build/ios-test -only-testing:CampusUITests
+      - name: Exercise both languages and record the simulator
+        run: |
+          mkdir -p build/captures
+          runner=$(find build/ios-test/Build/Products -name '*.xctestrun' -print -quit)
+          test -n "$runner"
+          result=0
+          for test in Day Canteen Study; do
+            if [ "$test" = Study ]; then xcrun simctl ui "$DEVICE" appearance dark; fi
+            xcrun simctl io "$DEVICE" recordVideo --codec=h264 "build/captures/$test.mp4" &
+            pid=$!
+            xcodebuild test-without-building -xctestrun "$runner" \
+              -destination "platform=iOS Simulator,id=$DEVICE" -parallel-testing-enabled NO \
+              -resultBundlePath "build/$test.xcresult" \
+              -only-testing:"CampusUITests/CampusUITests/test$test" || result=1
+            kill -INT "$pid" || true
+            wait "$pid" || true
+            xcrun xcresulttool export attachments --path "build/$test.xcresult" --output-path "build/captures/$test"
+          done
+          exit "$result"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ios-simulator
+          path: build/captures
+          retention-days: 7

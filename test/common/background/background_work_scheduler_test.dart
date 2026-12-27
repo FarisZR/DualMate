@@ -31,19 +31,38 @@ void main() {
     },
   );
 
+  test(
+    'native refresh reports a partial failure after attempting both tasks',
+    () async {
+      final first = _RecordingTask('schedule', success: false);
+      final second = _RecordingTask('canteen');
+      KiwiContainer()
+        ..registerInstance<TaskCallback>(first, name: first.getName())
+        ..registerInstance<TaskCallback>(second, name: second.getName());
+      expect(await runRegisteredRefreshes(['schedule', 'canteen']), false);
+      expect(first.runs, 1);
+      expect(second.runs, 1);
+      expect(await runRegisteredRefreshes(['canteen']), true);
+    },
+  );
+
   test('a background run for an unknown task does nothing', () async {
     await expectLater(runRegisteredTask('RemovedTask'), completes);
   });
 }
 
-class _RecordingTask extends TaskCallback {
-  _RecordingTask(this._name);
+class _RecordingTask extends RefreshTask {
+  _RecordingTask(this._name, {this.success = true});
+  final bool success;
 
   final String _name;
   int runs = 0;
 
   @override
-  Future<void> run() async => runs++;
+  Future<bool> refresh() async {
+    runs++;
+    return success;
+  }
 
   @override
   Future<void> schedule() async {}

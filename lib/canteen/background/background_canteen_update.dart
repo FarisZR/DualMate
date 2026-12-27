@@ -5,7 +5,7 @@ import 'package:dualmate/common/logging/app_diagnostics.dart';
 import 'package:dualmate/common/util/cancellation_token.dart';
 import 'package:dualmate/common/util/date_utils.dart';
 
-class BackgroundCanteenUpdate extends TaskCallback {
+class BackgroundCanteenUpdate extends RefreshTask {
   static const String name = 'BackgroundCanteenUpdate';
   final CanteenProvider _canteenProvider;
   final WorkSchedulerService _scheduler;
@@ -13,7 +13,8 @@ class BackgroundCanteenUpdate extends TaskCallback {
 
   BackgroundCanteenUpdate(this._canteenProvider, this._scheduler);
 
-  Future<void> updateCanteen() async {
+  @override
+  Future<bool> refresh() async {
     var today = toStartOfDay(DateTime.now());
     var token = CancellationToken();
 
@@ -49,16 +50,12 @@ class BackgroundCanteenUpdate extends TaskCallback {
       print(
         "Background canteen update next: retry in ${_retryInterval.inHours}h",
       );
-      return;
+      return false;
     }
 
     print("Finished updating canteen data");
     print("Background canteen update status: success");
-  }
-
-  @override
-  Future<void> run() async {
-    await updateCanteen();
+    return true;
   }
 
   @override

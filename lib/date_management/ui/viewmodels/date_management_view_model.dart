@@ -84,7 +84,7 @@ class DateManagementViewModel extends BaseViewModel {
       return _allDates;
     }
 
-    return _visibleImportantEvents
+    return visibleImportantEvents
         .map(
           (event) => DateEntry(
             description: event.title,
@@ -99,7 +99,7 @@ class DateManagementViewModel extends BaseViewModel {
         .toList(growable: false);
   }
 
-  List<ImportantEvent> get _visibleImportantEvents {
+  List<ImportantEvent> get visibleImportantEvents {
     final events = <ImportantEvent>[];
     final seenKeys = <Object>{};
     void add(ImportantEvent event) {

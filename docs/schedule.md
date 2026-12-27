@@ -58,3 +58,11 @@
 - Don't notify in a constructor or while building.
 - Read providers in `didChangeDependencies`, not from a timer. `mounted` doesn't make a late lookup safe.
 - Services for background work and notifications register after the first frame. A page may open before they exist.
+
+## iOS timetable, refresh and alerts
+
+The weekly timetable reads its day range and hours from `WeeklyScheduleViewModel`. Start with Monday to Friday, extend through the last weekend class, and widen the 07:00 to 17:00 time range to fit classes. Both platforms use `ScheduleEntryAlignmentAlgorithm` for overlapping classes. On iOS markers appear above the time grid.
+
+The system grants background refresh time opportunistically. DualMate requests a refresh after four hours and runs the shared schedule and canteen tasks when iOS grants time. The task reports failure to iOS if either update fails. A student who disables Background App Refresh can still pull to refresh.
+
+Class reminders use the same rules and notification IDs as Android. iOS asks for notification access on the first opt-in. Change alerts and evening previews start off. Reserve seven of the 64 pending iOS notification slots for evening previews from the filtered cache. Keep the nearest 57 class alarms across all timetables. Reconciliation fills slots as earlier alarms fire and resubmits missing requests. The OS can then deliver the 20:00 message without waking DualMate at a precise time.
