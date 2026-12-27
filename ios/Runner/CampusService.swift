@@ -77,6 +77,16 @@ final class CampusService: ObservableObject {
         }
     }
 
+    func week(starting monday: Date) -> Week {
+        let known = week.map { [$0] + ($0.nearby ?? []) } ?? []
+        return known.first { $0.start.sameDay(monday) } ?? .empty(monday)
+    }
+
+    func menu(starting monday: Date, at location: String) -> MenuWeek? {
+        let known = menu.map { [$0] + ($0.nearby ?? []) } ?? []
+        return known.first { $0.start.sameDay(monday) && $0.location == location }
+    }
+
     func perform(_ method: String, _ args: [String: Any] = [:]) {
         Task { await send(method, args) }
     }

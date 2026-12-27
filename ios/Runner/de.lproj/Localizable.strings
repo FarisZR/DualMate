@@ -31,8 +31,8 @@
 "DHBW email" = "DHBW-E-Mail";
 "DHmine" = "DHmine";
 "Dark" = "Dunkel";
-"Day" = "Tag";
 "Dates" = "Termine";
+"Day" = "Tag";
 "Dismiss" = "Verwerfen";
 "Done" = "Fertig";
 "DualMate saves your login in Keychain to refresh your timetable." = "DualMate speichert deine Anmeldedaten im Schlüsselbund, um den Stundenplan zu aktualisieren.";
@@ -54,6 +54,7 @@
 "Hide class" = "Vorlesung ausblenden";
 "Holiday" = "Feiertag";
 "Keep" = "Übernehmen";
+"Lecturer" = "Dozent/in";
 "Light" = "Hell";
 "Load more dates" = "Weitere Termine laden";
 "Location" = "Standort";
@@ -92,6 +93,7 @@
 "Remove" = "Entfernen";
 "Renamed class?" = "Umbenannte Vorlesung?";
 "Report a problem" = "Problem melden";
+"Room" = "Raum";
 "Save" = "Speichern";
 "Schedule changes" = "Stundenplanänderungen";
 "Schedule" = "Stundenplan";

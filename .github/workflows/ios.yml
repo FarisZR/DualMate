@@ -45,7 +45,7 @@ jobs:
           runner=$(find build/ios-test/Build/Products -name '*.xctestrun' -print -quit)
           test -n "$runner"
           result=0
-          for test in Day Study; do
+          for test in Day Canteen Study; do
             if [ "$test" = Study ]; then xcrun simctl ui "$DEVICE" appearance dark; fi
             xcrun simctl io "$DEVICE" recordVideo --codec=h264 "build/captures/$test.mp4" &
             pid=$!

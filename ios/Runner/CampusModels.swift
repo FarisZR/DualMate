@@ -4,6 +4,7 @@ struct CampusSettings: Decodable {
     struct Location: Decodable, Identifiable {
         let id, name: String
         let subtitle: String?
+        var label: String { [name, subtitle].compactMap { $0 }.joined(separator: " · ") }
     }
     let onboarding, configured, prettify, dhMine, notify, summary: Bool
     let location, theme: String
@@ -28,6 +29,14 @@ struct Week: Decodable {
     let events: [CampusEvent]
     let renames: [Rename]
     let loading, failed, paused: Bool
+    let nearby: [Week]?
+
+    /// Draw the grid right away while a week that isn't cached loads.
+    static func empty(_ start: Date) -> Week {
+        Week(
+            start: start, days: 5, startHour: 7, endHour: 17, events: [], renames: [],
+            loading: true, failed: false, paused: false, nearby: nil)
+    }
 }
 
 struct Meal: Decodable, Identifiable {
@@ -44,6 +53,7 @@ struct MenuWeek: Decodable {
     let loading, failed: Bool
     let location, filter: String
     let meals: [Meal]
+    let nearby: [MenuWeek]?
 }
 
 struct Dates: Decodable {
@@ -124,9 +134,7 @@ extension Date {
     func sameDay(_ date: Date) -> Bool {
         Calendar.current.isDate(self, inSameDayAs: date)
     }
-    var monday: Date {
-        let calendar = Calendar.current
-        let weekday = calendar.component(.weekday, from: self)
-        return calendar.startOfDay(for: self).adding(days: -((weekday + 5) % 7))
-    }
+    /// Monday is 0.
+    var weekdayIndex: Int { (Calendar.current.component(.weekday, from: self) + 5) % 7 }
+    var monday: Date { Calendar.current.startOfDay(for: self).adding(days: -weekdayIndex) }
 }

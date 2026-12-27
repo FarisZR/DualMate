@@ -12,46 +12,83 @@ final class CampusUITests: XCTestCase {
         let row = button(containing: "Software Engineering")
         XCTAssertTrue(row.waitForExistence(timeout: 35), app.debugDescription)
         capture("schedule")
-        row.tap()
+        let weekday = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'Mon'")).firstMatch
+        XCTAssertGreaterThanOrEqual(
+            weekday.frame.minY, app.buttons["Settings"].frame.maxY, "The weekdays start below the toolbar")
+        onScreen("Software Engineering").tap()
         capture("class")
         tap(app.buttons["Done"])
-        let range = app.staticTexts["weekRange"]
-        let current = range.label
+        // Today only shows up away from the current week.
+        let today = app.buttons["Today"]
+        XCTAssertFalse(today.exists)
         app.swipeLeft()
-        settle()
-        XCTAssertNotEqual(range.label, current)
+        XCTAssertTrue(today.waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertTrue(row.waitForExistence(timeout: 12))
-        tap(app.buttons["Today"])
-        XCTAssertEqual(range.label, current)
+        capture("next-week")
+        tap(today)
+        XCTAssertTrue(today.waitForNonExistence(timeout: 12))
         XCTAssertTrue(row.waitForExistence(timeout: 12))
+    }
+
+    func testCanteen() {
+        launch(language: "en")
         tap(app.tabBars.buttons["Canteen"])
         let meal = button(containing: "Kichererbsencurry")
         XCTAssertTrue(meal.waitForExistence(timeout: 12), app.debugDescription)
         capture("canteen")
-        meal.tap()
+        // Swiping the meals changes the day and skips the weekend, also
+        // after it was open. On a weekend the app itself starts there.
+        tap(onScreen("Sunday"))
+        tap(onScreen("Friday"))
+        app.swipeLeft()
+        settle()
+        XCTAssertTrue(onScreen("Monday").isSelected, app.debugDescription)
+        XCTAssertTrue(meal.waitForExistence(timeout: 12))
+        capture("canteen-monday")
+        app.swipeRight()
+        settle()
+        XCTAssertTrue(onScreen("Friday").isSelected, app.debugDescription)
+        onScreen("Kichererbsencurry").tap()
         capture("meal")
         tap(app.buttons["Done"])
+        // The strip keeps up when the next swipe starts before the last one ends.
+        app.swipeRight(velocity: .fast)
+        app.swipeRight(velocity: .fast)
+        settle()
+        #if ISIM
+            // isim doesn't expose the heading of a list section.
+            XCTAssertTrue(onScreen("Wednesday").isSelected, app.debugDescription)
+        #else
+            let shown = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'day '"))
+                .allElementsBoundByIndex.first { app.frame.contains($0.frame) }
+            XCTAssertTrue(shown.map { app.buttons[$0.label].isSelected } ?? false, app.debugDescription)
+        #endif
+        capture("canteen-fast")
+        tap(onScreen("Friday"))
         tap(app.buttons["Filter"])
         #if ISIM
             tap(app.buttons["menu-Vegan"])
         #else
             tap(app.buttons["Vegan"])
         #endif
-        XCTAssertTrue(meal.exists)
-        XCTAssertFalse(button(containing: "Grill").exists)
+        XCTAssertTrue(isOnScreen("Kichererbsencurry"))
+        XCTAssertFalse(isOnScreen("Grill"))
         capture("vegan")
-        #if ISIM
-            // isim exposes the entire date picker row as one accessibility element.
-            let dates = button(containing: "Next week")
-            let previous = dates.label
-            dates.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.19)).tap()
-            settle()
-            XCTAssertNotEqual(dates.label, previous)
-        #else
-            tap(app.buttons["Next week"])
-        #endif
-        XCTAssertTrue(meal.waitForExistence(timeout: 12))
-        XCTAssertFalse(button(containing: "Grill").exists)
+        // Monday was drawn before the filter changed.
+        app.swipeLeft()
+        settle()
+        XCTAssertTrue(onScreen("Monday").isSelected, app.debugDescription)
+        XCTAssertTrue(isOnScreen("Kichererbsencurry"))
+        XCTAssertFalse(isOnScreen("Grill"))
+        capture("vegan-monday")
+        app.swipeRight()
+        settle()
+        // The filter stays on when the day strip moves to the next week.
+        onScreen("Friday").press(forDuration: 0.05, thenDragTo: onScreen("Monday"))
+        settle()
+        XCTAssertTrue(isOnScreen("Kichererbsencurry"), app.debugDescription)
+        XCTAssertFalse(isOnScreen("Grill"))
     }
 
     func testStudy() {
@@ -59,6 +96,8 @@ final class CampusUITests: XCTestCase {
         tap(app.tabBars.buttons["Termine"])
         XCTAssertTrue(button(containing: "Web Engineering").waitForExistence(timeout: 20), app.debugDescription)
         capture("termine")
+        app.swipeUp(velocity: .slow)
+        capture("termine-scrolled")
         tap(app.tabBars.buttons["Noten"])
         let module = button(containing: "Software Engineering")
         XCTAssertTrue(module.waitForExistence(timeout: 20), app.debugDescription)
@@ -74,6 +113,18 @@ final class CampusUITests: XCTestCase {
 
     private func button(containing text: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    // The pages on both sides of the visible one hold the same classes and meals.
+    private func onScreen(_ text: String) -> XCUIElement {
+        visible(text) ?? button(containing: text)
+    }
+
+    private func isOnScreen(_ text: String) -> Bool { visible(text) != nil }
+
+    private func visible(_ text: String) -> XCUIElement? {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text))
+            .allElementsBoundByIndex.first { app.frame.contains($0.frame) }
     }
 
     private func launch(language: String) {

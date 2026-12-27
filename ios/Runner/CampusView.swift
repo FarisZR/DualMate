@@ -49,13 +49,13 @@ struct CampusView: View {
     private func tabs(_ settings: CampusSettings) -> some View {
         if #available(iOS 18, *) {
             TabView(selection: $campus.tab) {
-                Tab("Schedule", systemImage: "clock.fill", value: CampusTab.schedule) {
+                Tab("Schedule", systemImage: "calendar", value: CampusTab.schedule) {
                     NavigationStack { ScheduleView(settings: settings) }
                 }
                 Tab("Canteen", systemImage: "fork.knife", value: CampusTab.canteen) {
                     NavigationStack { CanteenView(settings: settings) }
                 }
-                Tab("Dates", systemImage: "calendar", value: CampusTab.dates) {
+                Tab("Dates", systemImage: "calendar.badge.clock", value: CampusTab.dates) {
                     NavigationStack { DatesView(settings: settings) }
                 }
                 Tab("Grades", systemImage: "graduationcap.fill", value: CampusTab.grades) {
@@ -63,14 +63,15 @@ struct CampusView: View {
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
+            .clearBehindTabBar()
         } else {
             TabView(selection: $campus.tab) {
                 NavigationStack { ScheduleView(settings: settings) }
-                    .tabItem { Label("Schedule", systemImage: "clock.fill") }.tag(CampusTab.schedule)
+                    .tabItem { Label("Schedule", systemImage: "calendar") }.tag(CampusTab.schedule)
                 NavigationStack { CanteenView(settings: settings) }
                     .tabItem { Label("Canteen", systemImage: "fork.knife") }.tag(CampusTab.canteen)
                 NavigationStack { DatesView(settings: settings) }
-                    .tabItem { Label("Dates", systemImage: "calendar") }.tag(CampusTab.dates)
+                    .tabItem { Label("Dates", systemImage: "calendar.badge.clock") }.tag(CampusTab.dates)
                 NavigationStack { GradesView() }
                     .tabItem { Label("Grades", systemImage: "graduationcap.fill") }.tag(CampusTab.grades)
             }
@@ -79,6 +80,13 @@ struct CampusView: View {
 }
 
 extension View {
+    /// iOS fades content out before it reaches the tab bar. That leaves the
+    /// glass almost nothing to refract, because the screens are black and white.
+    @ViewBuilder
+    fileprivate func clearBehindTabBar() -> some View {
+        if #available(iOS 26, *) { scrollEdgeEffectHidden(true, for: .bottom) } else { self }
+    }
+
     func campusAlerts(_ campus: CampusService) -> some View {
         alert(item: Binding(get: { campus.error }, set: { campus.error = $0 })) { error in
             if error.id == "permission" {
@@ -106,91 +114,50 @@ struct RefreshNotice: View {
     }
 }
 
-struct DayPicker: View {
+/// Stays above the list while the student scrolls through the meals.
+struct DayStrip: View {
     @Binding var day: Date
-    let daysWithContent: [Date]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Nil until the week has loaded.
+    let served: (Date) -> Bool?
     @Environment(\.dynamicTypeSize) private var size
-    @State private var picking = false
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Button {
-                    picking = true
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(day, format: .dateTime.month(.wide).year()).font(.headline)
-                        Image(systemName: "chevron.down").font(.caption.bold())
-                    }
-                }
-                .foregroundStyle(.primary)
-                Spacer()
-                Button {
-                    move(-7)
-                } label: {
-                    Label("Previous week", systemImage: "chevron.left").frame(minWidth: 44, minHeight: 44)
-                }
-                Button {
-                    move(7)
-                } label: {
-                    Label("Next week", systemImage: "chevron.right").frame(minWidth: 44, minHeight: 44)
-                }
-            }
-            .labelStyle(.iconOnly)
-            if !size.isAccessibilitySize {
+        if size.isAccessibilitySize {
+            DatePicker("Day", selection: $day, in: PagedWeek.menuDays, displayedComponents: .date)
+                .padding(.horizontal).padding(.bottom, 8)
+        } else {
+            WeekPager(day: $day, range: PagedWeek.menu, height: 66) { monday in
                 HStack(spacing: 0) {
-                    ForEach(0..<7, id: \.self) { offset in
-                        dayButton(day.monday.adding(days: offset))
-                    }
+                    ForEach(0..<7, id: \.self) { button(monday.adding(days: $0)) }
                 }
-                .gesture(
-                    DragGesture(minimumDistance: 30).onEnded { value in
-                        if abs(value.translation.width) > abs(value.translation.height) {
-                            move(value.translation.width < 0 ? 7 : -7)
-                        }
-                    })
-            } else {
-                DatePicker("Day", selection: $day, displayedComponents: .date)
+                .padding(.horizontal, 8)
             }
-        }
-        .buttonStyle(.plain)
-        .sheet(isPresented: $picking) {
-            NavigationStack {
-                DatePicker("Day", selection: $day, displayedComponents: .date)
-                    .datePickerStyle(.graphical).padding()
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { picking = false }
-                        }
-                    }
-            }.presentationDetents([.medium, .large])
+            .frame(height: 66)
         }
     }
 
-    private func move(_ amount: Int) {
-        withAnimation(reduceMotion ? nil : .snappy) { day = day.adding(days: amount) }
-    }
-
-    private func dayButton(_ date: Date) -> some View {
+    private func button(_ date: Date) -> some View {
         let selected = date.sameDay(day)
-        let hasItems = daysWithContent.contains { date.sameDay($0) }
+        let today = date.sameDay(Date())
+        let closed = served(date) == false
         return Button {
             day = date
         } label: {
-            VStack(spacing: 4) {
-                Text(date, format: .dateTime.weekday(.abbreviated))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+            VStack(spacing: 2) {
+                Text(date, format: .dateTime.weekday(.abbreviated)).font(.caption).foregroundStyle(Color.secondary)
                 Text(date, format: .dateTime.day())
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(selected ? Color.white : (date.sameDay(Date()) ? .red : .primary))
-                    .frame(maxWidth: .infinity, minHeight: 36)
-                    .background { if selected { Circle().fill(Color(red: 0.81, green: 0.12, blue: 0.21)) } }
-                Circle().fill(hasItems ? Color.secondary : .clear).frame(width: 4, height: 4)
+                    .font(.title3.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(
+                        selected
+                            ? Color(.systemBackground) : today ? .red : closed ? Color(.tertiaryLabel) : .primary
+                    )
+                    .frame(minWidth: 38, minHeight: 38)
+                    .background { if selected { Circle().fill(today ? Color.red : .primary) } }
             }
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity).contentShape(Rectangle())
         }
-        .accessibilityLabel(Text(date, style: .date))
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(date, format: .dateTime.weekday(.wide).day().month(.wide)))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

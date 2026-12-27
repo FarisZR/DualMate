@@ -6,7 +6,7 @@ struct LocationPicker: View {
     var body: some View {
         Picker("Location", selection: $selection) {
             ForEach(settings.locations) { item in
-                Text([item.name, item.subtitle].compactMap { $0 }.joined(separator: " · ")).tag(item.id)
+                Text(item.label).tag(item.id)
             }
         }.pickerStyle(.navigationLink)
     }
@@ -72,8 +72,15 @@ struct SettingsView: View {
                 Button {
                     editing = true
                 } label: {
-                    Label("Timetables", systemImage: "calendar.badge.plus")
+                    LabeledContent {
+                        Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    } label: {
+                        Text("Timetables").foregroundStyle(Color.primary)
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 Toggle("Shorten class names", isOn: campus.preference("prettify", settings.prettify))
                 Toggle("Use DHmine for dates", isOn: campus.preference("dhMine", settings.dhMine))
             }

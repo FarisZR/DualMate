@@ -6,22 +6,75 @@ struct CanteenView: View {
     @EnvironmentObject private var campus: CampusService
     @State private var selected: Meal?
     private var day: Date { campus.menuDay }
-    private var menu: MenuWeek? {
-        guard let menu = campus.menu, menu.location == settings.location, menu.start.sameDay(day.monday) else {
-            return nil
-        }
-        return menu
+    private var menu: MenuWeek? { campus.menu(starting: day.monday, at: settings.location) }
+
+    private var place: String {
+        guard let place = settings.selected else { return "" }
+        return place.subtitle ?? place.name
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if widthClass == .regular { header }
+            DayStrip(day: $campus.menuDay) { date in
+                guard let menu = campus.menu(starting: date.monday, at: settings.location), !menu.loading,
+                    !menu.failed, menu.filter == "all"
+                else { return nil }
+                return menu.meals.contains { $0.date.sameDay(date) }
+            }
+            GeometryReader { geometry in
+                let bottom = geometry.safeAreaInsets.bottom
+                DayPager(day: $campus.menuDay, height: geometry.size.height + bottom) {
+                    meals(on: $0, bottomInset: bottom)
+                }
+                .ignoresSafeArea(.container, edges: .bottom)
+            }
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle(widthClass == .regular ? "" : place)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if widthClass != .regular {
+                if !day.sameDay(Date()) { ToolbarItem(placement: .topBarLeading) { today } }
+                ToolbarTitleMenu { locations }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Picker("Filter", selection: Binding(get: { menu?.filter ?? "all" }, set: filter)) {
+                        ForEach(["all", "noPork", "vegetarian", "vegan"], id: \.self) { key in
+                            Text(filterName(key)).tag(key)
+                        }
+                    }
+                } label: {
+                    Label(
+                        "Filter",
+                        systemImage: menu?.filter ?? "all" == "all"
+                            ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                }
+            }
+        }
+        .task(id: day.monday) { await campus.send("menu", ["day": day.millis]) }
+        .onChange(of: settings.location) { _, _ in campus.perform("menu", ["day": day.millis]) }
+        .sheet(item: $selected) { meal in
+            NavigationStack {
+                List {
+                    MealRow(meal: meal)
+                    Section("Notes and allergens") {
+                        if meal.notes.isEmpty { Text("No information available") }
+                        ForEach(meal.notes, id: \.self) { Text($0) }
+                    }
+                }
+                .navigationTitle("Meal").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { selected = nil } } }
+            }.presentationDetents([.medium, .large])
+        }
+    }
+
+    private func meals(on date: Date, bottomInset: CGFloat) -> some View {
         List {
-            DayPicker(day: $campus.menuDay, daysWithContent: menu?.meals.map(\.date) ?? [])
-                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
-                .listRowBackground(Color.clear)
-            LocationPicker(settings: settings, selection: campus.preference("location", settings.location))
-            if let menu {
-                if menu.failed { RefreshNotice { campus.perform("refreshMenu", ["day": day.millis]) } }
-                let meals = menu.meals.filter { $0.date.sameDay(day) }
+            if let menu = campus.menu(starting: date.monday, at: settings.location) {
+                if menu.failed { RefreshNotice { campus.perform("refreshMenu", ["day": date.millis]) } }
+                let meals = menu.meals.filter { $0.date.sameDay(date) }
                 Section {
                     ForEach(meals) { meal in
                         Button {
@@ -37,55 +90,50 @@ struct CanteenView: View {
                         } else if menu.filter != "all" {
                             Button("Clear filter") { filter("all") }
                         } else {
-                            Label("No menu for this day", systemImage: "fork.knife").foregroundStyle(.secondary)
+                            Label("No menu for this day", systemImage: "fork.knife")
+                                .foregroundStyle(Color.secondary)
                         }
                     }
                 } header: {
-                    if menu.filter == "all" {
-                        Text(day, format: .dateTime.weekday(.wide).day().month(.wide))
-                    } else {
-                        Text(filterName(menu.filter))
+                    HStack {
+                        Text(date, format: .dateTime.weekday(.wide).day().month(.wide))
+                        Spacer()
+                        if menu.filter != "all" { Text(filterName(menu.filter)) }
                     }
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        .navigationTitle("Canteen")
-        .toolbar {
-            ToolbarItem(placement: widthClass == .regular ? .topBarTrailing : .topBarLeading) {
-                Button("Today") { campus.menuDay = Date() }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Picker("Filter", selection: Binding(get: { menu?.filter ?? "all" }, set: filter)) {
-                        ForEach(["all", "noPork", "vegetarian", "vegan"], id: \.self) { key in
-                            Text(filterName(key)).tag(key)
-                        }
-                    }
-                } label: {
-                    Label(
-                        "Filter",
-                        systemImage: menu?.filter == "all"
-                            ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+        .contentMargins(.bottom, bottomInset, for: .scrollContent)
+        .refreshable { await campus.send("refreshMenu", ["day": date.millis]) }
+    }
+
+    // The tab bar takes the place of the title on iPad.
+    private var header: some View {
+        HStack {
+            Menu {
+                locations
+            } label: {
+                HStack {
+                    Text(place).font(.title.bold()).foregroundStyle(Color.primary)
+                    Image(systemName: "chevron.down.circle.fill").foregroundStyle(Color.secondary)
                 }
             }
+            .buttonStyle(.plain).accessibilityAddTraits(.isHeader)
+            Spacer()
+            today
         }
-        .task(id: day.monday) { await campus.send("menu", ["day": day.millis]) }
-        .onChange(of: settings.location) { _, _ in campus.perform("menu", ["day": day.millis]) }
-        .refreshable { await campus.send("refreshMenu", ["day": day.millis]) }
-        .sheet(item: $selected) { meal in
-            NavigationStack {
-                List {
-                    MealRow(meal: meal)
-                    Section("Notes and allergens") {
-                        if meal.notes.isEmpty { Text("No information available") }
-                        ForEach(meal.notes, id: \.self) { Text($0) }
-                    }
-                }
-                .navigationTitle("Meal").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { selected = nil } } }
-            }.presentationDetents([.medium, .large])
+        .padding(.horizontal).padding(.vertical, 8)
+    }
+
+    private var today: some View {
+        Button("Today") { campus.menuDay = Date() }
+    }
+
+    private var locations: some View {
+        Picker("Location", selection: campus.preference("location", settings.location)) {
+            ForEach(settings.locations) { Text($0.label).tag($0.id) }
         }
     }
 
@@ -106,31 +154,38 @@ struct CanteenView: View {
 private struct MealRow: View {
     let meal: Meal
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(meal.category).font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(meal.name).font(.headline).foregroundStyle(Color.primary)
+                Spacer(minLength: 0)
                 if meal.price > 0 {
-                    Text(meal.price, format: .currency(code: "EUR")).font(.headline).foregroundStyle(.primary)
-                        .fixedSize()
+                    Text(meal.price, format: .currency(code: "EUR")).foregroundStyle(Color.primary).fixedSize()
                 }
             }
-            Text(meal.name).font(.headline).foregroundStyle(.primary)
-            ForEach(meal.types, id: \.self) { type in
-                Group {
-                    switch type {
-                    case "vegan": Label("Vegan", systemImage: "leaf.fill").foregroundStyle(.green)
-                    case "vegetarian": Label("Vegetarian", systemImage: "leaf").foregroundStyle(.green)
-                    case "pork": Text("Pork")
-                    case "beef": Text("Beef")
-                    case "poultry": Text("Poultry")
-                    case "fish": Text("Fish")
-                    case "healthy": Text("Balanced meal")
-                    default: EmptyView()
-                    }
-                }.font(.subheadline).foregroundStyle(.secondary)
-            }
+            description.font(.subheadline).foregroundStyle(Color.secondary)
         }
-        .padding(.vertical, 5).contentShape(Rectangle())
+        .padding(.vertical, 4).contentShape(Rectangle())
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+    }
+
+    private var description: Text {
+        meal.types.compactMap(name).reduce(Text(meal.category)) { $0 + Text(" · ") + $1 }
+    }
+
+    private func name(_ type: String) -> Text? {
+        switch type {
+        case "vegan": return leaf("leaf.fill") + Text("Vegan")
+        case "vegetarian": return leaf("leaf") + Text("Vegetarian")
+        case "pork": return Text("Pork")
+        case "beef": return Text("Beef")
+        case "poultry": return Text("Poultry")
+        case "fish": return Text("Fish")
+        case "healthy": return Text("Balanced meal")
+        default: return nil
+        }
+    }
+
+    private func leaf(_ symbol: String) -> Text {
+        Text(Image(systemName: symbol)).foregroundColor(.green) + Text(verbatim: " ")
     }
 }

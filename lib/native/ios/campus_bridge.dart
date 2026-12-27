@@ -304,8 +304,34 @@ class CampusSession {
         for (final r in week.pendingRenames)
           {'source': r.sourceIdentity, 'old': r.oldTitle, 'new': r.newTitle},
       ],
+      'nearby': [
+        _nearbyWeek(toPreviousWeek(week.currentDateStart)),
+        _nearbyWeek(toNextWeek(week.currentDateStart)),
+      ].nonNulls.toList(),
     },
   );
+
+  /// The neighbours are drawn while a swipe is under way. They only hold what
+  /// is cached, so an empty one counts as loading until the student opens it.
+  Snapshot? _nearbyWeek(DateTime start) {
+    final schedule = week.getCachedWeek(start, toNextWeek(start));
+    if (schedule == null) return null;
+    final hours = WeeklyScheduleViewModel.resolveDisplayHours(schedule);
+    return {
+      'start': start.millisecondsSinceEpoch,
+      'days': WeeklyScheduleViewModel.resolveWeeklyDisplayRange(
+        start,
+        schedule,
+      ).end.weekday,
+      'startHour': hours.start,
+      'endHour': hours.end,
+      'loading': schedule.entries.isEmpty,
+      'failed': false,
+      'paused': reminders.remindersPaused,
+      'events': calendarEvents(schedule.entries, reminders.ruleFor),
+      'renames': const <Snapshot>[],
+    };
+  }
 
   Future<void> _scheduleAction(String method, Map<String, dynamic> args) async {
     await (_weekReady ??= week.initialize());
@@ -337,6 +363,7 @@ class CampusSession {
           await schedule.dismissPendingRename(rename);
         }
     }
+    await week.prefetchAdjacentWeeks(week.currentDateStart);
     _sendWeek();
   }
 
@@ -366,24 +393,38 @@ class CampusSession {
   void _sendMenu() => _emit(
     'menu',
     () => {
-      'start': _menuWeek.millisecondsSinceEpoch,
+      ..._menuSnapshot(_menuWeek),
       'suggested': menu
           .nearestVisibleContentDay(
             menu.today,
             precomputedDays: menu.contentDaysForWeek(_menuWeek),
           )
           ?.millisecondsSinceEpoch,
-      'location': menu.selectedLocation.id,
-      'loading': menu.isLoadingWeek(_menuWeek),
-      'failed': menu.failedToLoadWeek(_menuWeek),
-      'filter': menu.filter.name,
-      'meals': [
-        for (final day in menu.contentDaysForWeek(_menuWeek))
-          for (final meal in menu.mealsForDay(_menuWeek, day))
-            mealSnapshot(meal),
+      // Swiping past Friday shows Monday’s meals. A week without any counts
+      // as loading until the student opens it.
+      'nearby': [
+        for (final start in [addDays(_menuWeek, -7), addDays(_menuWeek, 7)])
+          if (menu.hasWeekData(start))
+            {
+              ..._menuSnapshot(start),
+              'loading': menu.contentDaysForWeek(start).isEmpty,
+              'failed': false,
+            },
       ],
     },
   );
+
+  Snapshot _menuSnapshot(DateTime start) => {
+    'start': start.millisecondsSinceEpoch,
+    'location': menu.selectedLocation.id,
+    'loading': menu.isLoadingWeek(start),
+    'failed': menu.failedToLoadWeek(start),
+    'filter': menu.filter.name,
+    'meals': [
+      for (final day in menu.contentDaysForWeek(start))
+        for (final meal in menu.mealsForDay(start, day)) mealSnapshot(meal),
+    ],
+  };
 
   Future<void> _prepareMenu() async {
     await menu.prepareForNavigation();
@@ -400,6 +441,7 @@ class CampusSession {
       forceRefresh: method == 'refreshMenu',
       allowNetworkRefresh: !isPerformanceFixtureMode,
     );
+    menu.prefetchAdjacentWeeks(_menuWeek);
     _sendMenu();
   }
 

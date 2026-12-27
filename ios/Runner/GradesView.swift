@@ -31,11 +31,6 @@ struct GradesView: View {
         }
         .navigationTitle("Grades")
         .task { await campus.send("grades") }
-        .confirmationDialog("Sign out of Dualis?", isPresented: $confirming) {
-            Button("Sign out", role: .destructive) { campus.perform("logout") }
-        } message: {
-            Text("A Dualis timetable will keep using its saved login.")
-        }
     }
 
     private var signIn: some View {
@@ -64,7 +59,7 @@ struct GradesView: View {
                     HStack(alignment: .top, spacing: 20) {
                         metric("Average", gpa)
                         if let main = grades.mainGpa { metric("Core modules", main) }
-                        if let credits = grades.credits { metric("Credits", credits) }
+                        if let credits = grades.credits, (grades.total ?? 0) <= 0 { metric("Credits", credits) }
                     }
                     .padding(.vertical, 6)
                     if let total = grades.total, let credits = grades.credits, total > 0 {
@@ -113,7 +108,12 @@ struct GradesView: View {
                 Button {
                     confirming = true
                 } label: {
-                    Label("Sign out", systemImage: "person.crop.circle")
+                    Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+                .confirmationDialog("Sign out of Dualis?", isPresented: $confirming, titleVisibility: .visible) {
+                    Button("Sign out", role: .destructive) { campus.perform("logout") }
+                } message: {
+                    Text("A Dualis timetable will keep using its saved login.")
                 }
             }
         }
@@ -129,10 +129,14 @@ struct GradesView: View {
 
 private struct GradeValue: View {
     let grade, state: String
+    // Dualis writes 1,7 in both languages.
+    private var localized: String {
+        Double(grade.replacingOccurrences(of: ",", with: "."))?.formatted(.number.precision(.fractionLength(1))) ?? grade
+    }
     var body: some View {
         Group {
             if !grade.isEmpty {
-                Text(grade).font(.headline.monospacedDigit())
+                Text(localized).font(.headline.monospacedDigit())
             } else if state == "Passed" {
                 Text("Passed")
             } else if state == "Failed" {

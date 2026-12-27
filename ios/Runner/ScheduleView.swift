@@ -8,87 +8,53 @@ struct ScheduleView: View {
     @State private var selected: CampusEvent?
     @State private var editing = false
     @State private var showingSettings = false
-    private var day: Date { campus.scheduleDay }
-    private var week: Week? {
-        guard let week = campus.week, week.start.sameDay(day.monday) else { return nil }
-        return week
-    }
+    private var monday: Date { campus.scheduleDay.monday }
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 6) {
-                    if settings.configured {
-                        weekControls
-                        if let week {
-                            if week.failed { RefreshNotice { campus.perform("refreshWeek") } }
-                            if week.paused {
-                                Button("Reminders paused") { campus.error = CampusError(id: "permission") }
-                            }
-                            if let rename = week.renames.first { renameReview(rename).padding(.horizontal) }
-                            if week.events.isEmpty {
-                                if week.loading {
-                                    ProgressView().padding()
-                                } else if !week.failed {
-                                    ContentUnavailableView("No classes", systemImage: "sun.max")
-                                }
-                            } else if textSize.isAccessibilitySize {
-                                ForEach(week.events) { event in
-                                    Button {
-                                        selected = event
-                                    } label: {
-                                        EventRow(event: event)
-                                    }
-                                    .buttonStyle(.plain)
-                                    Divider()
-                                }.padding(.horizontal)
-                            } else {
-                                TimeGrid(week: week, availableHeight: geometry.size.height - 60) { selected = $0 }
-                            }
-                        } else {
-                            ProgressView().padding()
+        Group {
+            if settings.configured {
+                VStack(spacing: 0) {
+                    if widthClass == .regular { header }
+                    GeometryReader { geometry in
+                        let bottom = geometry.safeAreaInsets.bottom
+                        WeekPager(day: $campus.scheduleDay, height: geometry.size.height + bottom) {
+                            page($0, bottomInset: bottom)
                         }
-                    } else {
-                        ContentUnavailableView(
-                            "Add a timetable", systemImage: "calendar.badge.plus",
-                            description: Text("Connect Rapla, iCal or Dualis to see your classes."))
-                        Button("Set up timetable") { editing = true }.buttonStyle(.borderedProminent)
+                        .ignoresSafeArea(.container, edges: .bottom)
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .top)
-                .contentShape(Rectangle())
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 40).onEnded { value in
-                        let delta = value.translation
-                        guard settings.configured, abs(delta.width) > max(56, abs(delta.height) * 1.5) else {
-                            return
-                        }
-                        campus.scheduleDay = day.adding(days: delta.width < 0 ? 7 : -7)
-                    })
+            } else {
+                ContentUnavailableView {
+                    Label("Add a timetable", systemImage: "calendar.badge.plus")
+                } description: {
+                    Text("Connect Rapla, iCal or Dualis to see your classes.")
+                } actions: {
+                    Button("Set up timetable") { editing = true }.buttonStyle(.borderedProminent)
+                }
             }
-            .refreshable { if settings.configured { await campus.send("refreshWeek") } }
         }
-        .navigationTitle("Schedule")
+        .navigationTitle(widthClass == .regular ? Text(verbatim: "") : title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if settings.configured {
-                ToolbarItem(placement: widthClass == .regular ? .topBarTrailing : .topBarLeading) {
-                    Button("Today") { campus.scheduleDay = Date() }
+            if settings.configured && widthClass != .regular {
+                if !monday.sameDay(Date().monday) {
+                    ToolbarItem(placement: .topBarLeading) { today }
                 }
+                // The same as a swipe, for students who can't make the gesture.
+                ToolbarTitleMenu { nextWeek; previousWeek }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    showingSettings = true
-                } label: {
-                    Label("Settings", systemImage: "gearshape")
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if settings.configured {
+                    Button("Timetables", systemImage: "slider.horizontal.3") { editing = true }
                 }
+                Button("Settings", systemImage: "gearshape") { showingSettings = true }
             }
         }
-        .task(id: day.monday) {
-            if settings.configured { await campus.send("week", ["day": day.millis]) }
+        .task(id: monday) {
+            if settings.configured { await campus.send("week", ["day": monday.millis]) }
         }
         .onChange(of: settings.configured) { _, configured in
-            if configured { campus.perform("week", ["day": day.millis]) }
+            if configured { campus.perform("week", ["day": monday.millis]) }
         }
         .sheet(isPresented: $showingSettings) {
             NavigationStack {
@@ -107,26 +73,88 @@ struct ScheduleView: View {
         }
     }
 
-    private var weekControls: some View {
-        HStack {
-            Button {
-                campus.scheduleDay = day.adding(days: -7)
-            } label: {
-                Label("Previous week", systemImage: "chevron.left").frame(width: 44, height: 44)
-            }
+    private var title: Text {
+        settings.configured ? Text(monday, format: .dateTime.month(.wide).year()) : Text("Schedule")
+    }
+
+    // The tab bar takes the place of the title on iPad.
+    private var header: some View {
+        HStack(spacing: 20) {
+            title.font(.title.bold()).accessibilityAddTraits(.isHeader)
             Spacer()
-            Text(day.monday..<day.monday.adding(days: 6), format: .interval.day().month(.abbreviated))
-                .font(.headline)
-                .multilineTextAlignment(.center)
-                .accessibilityIdentifier("weekRange")
-            Spacer()
-            Button {
-                campus.scheduleDay = day.adding(days: 7)
-            } label: {
-                Label("Next week", systemImage: "chevron.right").frame(width: 44, height: 44)
+            previousWeek.labelStyle(.iconOnly)
+            today
+            nextWeek.labelStyle(.iconOnly)
+        }
+        .padding(.horizontal).padding(.vertical, 8)
+    }
+
+    private var today: some View {
+        Button("Today") { campus.scheduleDay = Date() }
+    }
+
+    private var previousWeek: some View {
+        Button("Previous week", systemImage: "chevron.left") { move(-7) }
+    }
+
+    private var nextWeek: some View {
+        Button("Next week", systemImage: "chevron.right") { move(7) }
+    }
+
+    private func move(_ days: Int) {
+        campus.scheduleDay = campus.scheduleDay.adding(days: days)
+    }
+
+    @ViewBuilder
+    private func page(_ start: Date, bottomInset: CGFloat) -> some View {
+        let week = campus.week(starting: start)
+        Group {
+            if textSize.isAccessibilitySize {
+                agenda(week).contentMargins(.bottom, bottomInset, for: .scrollContent)
+            } else {
+                WeekGrid(week: week, bottomInset: bottomInset) {
+                    selected = $0
+                } notices: {
+                    notices(week)
+                }
             }
         }
-        .labelStyle(.iconOnly).padding(.horizontal, 8)
+        .overlay {
+            if week.events.isEmpty && !week.failed {
+                if week.loading {
+                    ProgressView()
+                } else {
+                    ContentUnavailableView("No classes", systemImage: "sun.max").fixedSize()
+                }
+            }
+        }
+    }
+
+    // A column is too narrow for large text, so list the week instead.
+    private func agenda(_ week: Week) -> some View {
+        List {
+            notices(week)
+            ForEach(week.events) { event in
+                Button {
+                    selected = event
+                } label: {
+                    EventRow(event: event)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .listStyle(.plain)
+        .refreshable { await campus.send("refreshWeek") }
+    }
+
+    @ViewBuilder
+    private func notices(_ week: Week) -> some View {
+        if week.failed { RefreshNotice { campus.perform("refreshWeek") }.padding(8) }
+        if week.paused {
+            Button("Reminders paused", systemImage: "bell.slash") { campus.error = CampusError(id: "permission") }
+                .font(.callout).padding(8)
+        }
+        if let rename = week.renames.first { renameReview(rename).padding() }
     }
 
     private func renameReview(_ rename: Week.Rename) -> some View {
@@ -149,6 +177,7 @@ extension CampusEvent {
     var color: Color {
         switch type {
         case "Exam": return .orange
+        case "Online": return .teal
         case "SpecialEvent": return .blue
         case "PublicHoliday": return .gray
         default: return .red
@@ -163,6 +192,10 @@ extension CampusEvent {
         default: return "Class"
         }
     }
+    func touches(_ day: Date) -> Bool { start < day.adding(days: 1) && end > day }
+    func elapsed(at now: Date) -> Double {
+        min(1, max(0, now.timeIntervalSince(start) / max(1, end.timeIntervalSince(start))))
+    }
 }
 
 struct EventRow: View {
@@ -170,41 +203,51 @@ struct EventRow: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let layout =
-            size.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
-        layout {
-            if size.isAccessibilitySize {
-                Text(event.start, format: .dateTime.weekday(.wide).day().month(.wide))
-                if event.marker {
-                    Text("All day")
-                } else {
-                    Text(event.start..<event.end, format: .interval.hour().minute())
-                }
-            } else {
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text(event.start, format: .dateTime.day()).font(.title2.bold())
+        HStack(alignment: .top, spacing: 12) {
+            if !size.isAccessibilitySize {
+                VStack(spacing: 0) {
                     Text(event.start, format: .dateTime.weekday(.abbreviated))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Color.secondary)
+                    Text(event.start, format: .dateTime.day())
+                        .font(.title2.monospacedDigit()).foregroundStyle(Color.primary)
                 }
-                .monospacedDigit().frame(minWidth: 38, alignment: .trailing)
+                .frame(width: 38)
             }
-            VStack(alignment: .leading, spacing: 5) {
-                Text(event.title).font(.headline).foregroundStyle(.primary)
-                if !event.room.isEmpty { Label(event.room, systemImage: "mappin.and.ellipse") }
-                if !event.professor.isEmpty { Label(event.professor, systemImage: "person") }
-                if !event.start.sameDay(event.end) {
-                    Text(event.start..<event.end, format: .interval.day().month())
+            VStack(alignment: .leading, spacing: 3) {
+                if size.isAccessibilitySize {
+                    Text(event.start, format: .dateTime.weekday(.wide).day().month(.wide))
                 }
+                // A plain button's style would turn .primary into the row's gray.
+                Text(event.title).font(.headline).foregroundStyle(Color.primary)
+                when
+                if !place.isEmpty { Text(place) }
             }
-            .font(.subheadline).foregroundStyle(.secondary)
-            .padding(.leading, 13)
+            .font(.subheadline).foregroundStyle(Color.secondary)
+            .padding(.leading, 12)
             .overlay(alignment: .leading) { Capsule().fill(event.color).frame(width: 4) }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if event.minutes != nil { Image(systemName: "bell.fill").foregroundStyle(.secondary) }
+            if event.minutes != nil { Image(systemName: "bell.fill").foregroundStyle(Color.secondary) }
         }
-        .padding(.vertical, 7).contentShape(Rectangle())
+        .padding(.vertical, 4).contentShape(Rectangle())
+        .alignmentGuide(.listRowSeparatorLeading) { _ in size.isAccessibilitySize ? 0 : 50 }
         .accessibilityElement(children: .combine)
+    }
+
+    private var place: String {
+        [event.room, event.professor].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    // Name the exams. Color alone doesn't reach every student.
+    private var when: Text {
+        let time = event.hours
+        return event.type == "Exam" ? Text(event.kind).bold() + Text(" · ") + time : time
+    }
+}
+
+extension CampusEvent {
+    var hours: Text {
+        if !start.sameDay(end) { return Text(start..<end, format: .interval.day().month()) }
+        return marker ? Text("All day") : Text(start..<end, format: .interval.hour().minute())
     }
 }
 
@@ -224,19 +267,15 @@ struct EventDetail: View {
         NavigationStack {
             Form {
                 Section {
-                    Text(event.title).font(.title2.bold())
-                    Text(event.start, format: .dateTime.weekday(.wide).day().month(.wide).year())
-                    if !event.start.sameDay(event.end) {
-                        Text(event.end, style: .date)
-                    } else if !event.marker {
-                        HStack {
-                            Text(event.start, style: .time)
-                            Text("–")
-                            Text(event.end, style: .time)
-                        }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(event.title).font(.title2.bold())
+                        Text(event.start, format: .dateTime.weekday(.wide).day().month(.wide).year())
+                        event.hours
                     }
-                    if !event.room.isEmpty { Label(event.room, systemImage: "mappin.and.ellipse") }
-                    if !event.professor.isEmpty { Label(event.professor, systemImage: "person") }
+                    .foregroundStyle(Color.primary).padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
+                    if !event.room.isEmpty { LabeledContent("Room", value: event.room) }
+                    if !event.professor.isEmpty { LabeledContent("Lecturer", value: event.professor) }
                     if !event.details.isEmpty { Text(event.details).textSelection(.enabled) }
                 }
                 if allowReminder && !event.marker && (event.start > Date() || event.minutes != nil) {

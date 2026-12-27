@@ -184,7 +184,21 @@ void main() {
       for (final offset in [-7, 7, 0]) {
         final start = addDays(monday, offset);
         await session.handle('week', {'day': start.millisecondsSinceEpoch});
+        await pumpEventQueue();
         final visible = states['week']!;
+        // Swiping needs the weeks on both sides before they are opened.
+        final nearby = (visible['nearby'] as List).cast<Snapshot>();
+        expect(nearby.map((week) => week['start']), [
+          addDays(start, -7).millisecondsSinceEpoch,
+          addDays(start, 7).millisecondsSinceEpoch,
+        ]);
+        for (final week in nearby) {
+          expect(week['loading'], (week['events'] as List).isEmpty);
+          for (final entry in week['events'] as List) {
+            final date = DateTime.fromMillisecondsSinceEpoch(entry['start']);
+            expect(toStartOfWeek(date).millisecondsSinceEpoch, week['start']);
+          }
+        }
         expect(visible['start'], start.millisecondsSinceEpoch);
         final entries = visible['events'] as List;
         expect(entries, isNotEmpty);
@@ -201,14 +215,53 @@ void main() {
           final start = addDays(monday, offset).millisecondsSinceEpoch;
           for (final filter in ['noPork', 'vegetarian', 'vegan', 'all']) {
             await session.handle('menu', {'day': start, 'filter': filter});
+            final weekStart = addDays(monday, offset);
+            // The neighbours load after the week the student is looking at. The
+            // sample menu covers three weeks, so the outer ones miss one side.
+            for (
+              var attempt = 0;
+              attempt < 100 &&
+                  (states['menu']!['nearby'] as List)
+                          .where((week) => week['loading'] == false)
+                          .length <
+                      (offset == 0 ? 2 : 1);
+              attempt++
+            ) {
+              await Future<void>.delayed(const Duration(milliseconds: 20));
+            }
             final menu = states['menu']!;
             expect(menu['start'], start);
-            expect(menu['filter'], filter);
-            expect((menu['meals'] as List).length, switch (filter) {
-              'vegan' => 5,
-              'vegetarian' => 10,
-              _ => 15,
-            });
+            final nearby = menu['nearby'] as List;
+            expect(
+              nearby.map((week) => week['start']),
+              containsAll([
+                for (final side in [-7, 7])
+                  if ((offset + side).abs() <= 7)
+                    addDays(weekStart, side).millisecondsSinceEpoch,
+              ]),
+            );
+            for (final week in [menu, ...nearby]) {
+              expect(week['filter'], filter);
+              expect(week['location'], menu['location']);
+              final meals = week['meals'] as List;
+              if (week['loading'] == true) {
+                expect(offset, isNot(0));
+                expect(meals, isEmpty);
+                continue;
+              }
+              expect(meals.length, switch (filter) {
+                'vegan' => 5,
+                'vegetarian' => 10,
+                _ => 15,
+              });
+              for (final meal in meals) {
+                final date = DateTime.fromMillisecondsSinceEpoch(meal['date']);
+                expect(
+                  toStartOfWeek(date).millisecondsSinceEpoch,
+                  week['start'],
+                );
+              }
+            }
             states['menu.$start.$filter'] = menu;
           }
         }
